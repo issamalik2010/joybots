@@ -503,8 +503,8 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
     if (!b->enemy || b->enemy_lost_time > 0.0f)
         return;
 
-    /* Never disrupt active stuck-escape maneuvers */
-    if (b->escape_until > level.time || b->stuck_accum > 0.30f)
+    /* Never disrupt active stuck-escape maneuvers or mid-air jump arcs */
+    if (b->escape_until > level.time || b->stuck_accum > 0.30f || b->air_jumping)
         return;
 
     dist = VectorDistance(bot_ent->s.origin, b->enemy->s.origin);

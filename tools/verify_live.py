@@ -118,6 +118,10 @@ def parse_status(text):
         "bots_d": 0,
         "bots_n": 0,
         "nodes": 0,
+        "cap_nodes": 0,
+        "jump_nodes": 0,
+        "air_nodes": 0,
+        "jump_edges": 0,
         "fixtures": 0,
         "discovered": 0,
         "auto_dm": 0,
@@ -140,13 +144,15 @@ def parse_status(text):
             info["bots_total"], info["bots_d"], info["bots_n"],
         ) = vals
     m = re.search(
-        r"Map Knowledge:\s+(\d+)\s+nodes,\s+(\d+)\s+fixtures\s+\((\d+)\s+discovered\),\s+auto_dm=(\d+),\s+auto_per_team=(\d+)",
+        r"Map Knowledge:\s+(\d+)\s+nodes\s+\(cap=(\d+)\s+jump=(\d+)\s+air=(\d+)\s+jump_edges=(\d+)\),\s+(\d+)\s+fixtures\s+\((\d+)\s+discovered\),\s+auto_dm=(\d+),\s+auto_per_team=(\d+)",
         text,
     )
     if m:
-        info["nodes"], info["fixtures"], info["discovered"], info["auto_dm"], info["auto_team"] = [
-            int(x) for x in m.groups()
-        ]
+        (
+            info["nodes"], info["cap_nodes"], info["jump_nodes"], info["air_nodes"],
+            info["jump_edges"], info["fixtures"], info["discovered"],
+            info["auto_dm"], info["auto_team"],
+        ) = [int(x) for x in m.groups()]
     for bm in re.finditer(
         r"\[slot\s+(\d+)\]\s+(\S+)\s+team=(\d+)\s+role=(\d+)\s+goal=(\d+)\s+hp=\s*(-?\d+)\s+arm=\s*(\d+)\s+cash=\$(\d+)\+(\d+)\s+frags=(-?\d+)\s+dep=\$(\d+)\s+stole=\$(\d+)\s+moved=(\d+)u\s+stuck=(\d+)\s+spin=(\d+)\s+hmg=(\d+)\s+cool=(\d+)",
         text,
@@ -317,6 +323,20 @@ def check_bot_names(bots, label):
             raise AssertionError(f"[{label}] Bot name exceeds 13-char scoreboard limit: {b['name']!r}")
 
 
+def check_jbk_v2(jbk_path, min_nodes, label):
+    assert jbk_path.exists(), f"[{label}] {jbk_path} not written"
+    raw = jbk_path.read_bytes()
+    assert len(raw) >= 20, f"[{label}] {jbk_path} truncated"
+    magic, version, map_hash, num_nodes, num_items = struct.unpack("<IIIii", raw[:20])
+    assert magic == 0x314B424A, f"[{label}] bad JBK magic: {hex(magic)}"
+    assert version == 2, f"[{label}] expected .jbk v2, got v{version}"
+    assert num_nodes >= min_nodes, f"[{label}] expected >= {min_nodes} nodes in .jbk v2, got {num_nodes}"
+    # Verify variable-length compact serialization is strictly smaller than fixed-12-edge v1 layout
+    v1_fixed = 20 + num_nodes * (24 + 12 * 16) + num_items * 56
+    assert len(raw) < v1_fixed, f"[{label}] .jbk v2 ({len(raw)}B) not smaller than v1 fixed ({v1_fixed}B)"
+    print(f"  [{label}] .jbk v{version} verified: {num_nodes} nodes, {num_items} items, {len(raw)}B (vs v1 {v1_fixed}B)")
+
+
 def count_weapon_kills(log_text):
     counts = {"hmg": 0, "tommy": 0, "shotgun": 0, "pistol": 0, "bazooka": 0, "flame": 0, "grenade": 0, "pipe": 0}
     for ln in log_text.splitlines():
@@ -392,7 +412,8 @@ def run_test_1_dm_nod():
     assert tot_wk >= 5 and pistol_share <= 0.30, f"Pistol share too high on kpdm5: {wk}"
     assert len(gg_lines) >= 3, f"Expected >=3 match-end GG lines at intermission, got {gg_lines}"
     assert st2["discovered"] > 0, "Zero fixtures discovered"
-    assert jbk.exists() and jbk.stat().st_size > 1000, "kpdm5.jbk not saved"
+    check_jbk_v2(jbk, 100, "T1_kpdm5")
+    print(f"  Nav telemetry: cap={st2['cap_nodes']} jump_nodes={st2['jump_nodes']} air_nodes={st2['air_nodes']} jump_edges={st2['jump_edges']}")
     print("  [PASS] TEST 1")
 
 
@@ -431,9 +452,9 @@ def run_test_2_dm_navless_and_persistence():
     assert st_late["nodes"] > st_early["nodes"] + 15, f"ReaperBot graph did not grow: {st_early['nodes']} -> {st_late['nodes']}"
     assert st_late["discovered"] > 0, "No fixtures honestly discovered on nav-less map"
     assert min_moved >= 1800, f"Nav-less movement too low: {min_moved}u"
-    assert jbk.exists() and jbk.stat().st_size > 500, "10th_street.jbk was not written"
+    check_jbk_v2(jbk, 30, "T2A_10th_street")
 
-    # Pass B: reload same map from disk and verify persistent .jbk restores exact learned graph!
+    # Pass B: reload same map from disk and verify persistent .jbk v2 restores exact learned graph!
     sv2 = KPServer("kpded2.exe", BASE_PORT + 4, [
         "+exec", "server.cfg", "+set", "teamplay", "0", "+map", "10th_street"
     ])
@@ -446,10 +467,10 @@ def run_test_2_dm_navless_and_persistence():
         log_b = sv2.stop()
 
     check_log_hygiene(log_b, "T2B_10th_street_reload")
-    assert "loaded persistent knowledge" in log_b and "10th_street.jbk" in log_b, "Did not reload 10th_street.jbk!"
+    assert "loaded persistent knowledge v2" in log_b and "10th_street.jbk" in log_b, "Did not reload 10th_street.jbk v2!"
     assert st_reload["nodes"] >= st_late["nodes"], f"Reloaded node count shrunk: {st_reload['nodes']} < {st_late['nodes']}"
     assert st_reload["discovered"] >= st_late["discovered"], "Reloaded discovered count shrunk!"
-    print(f"  Pass B (.jbk reload): restored {st_reload['nodes']} nodes, {st_reload['discovered']}/{st_reload['fixtures']} fixtures")
+    print(f"  Pass B (.jbk v2 reload): restored {st_reload['nodes']} nodes (cap={st_reload['cap_nodes']} jump={st_reload['jump_nodes']} air={st_reload['air_nodes']} jump_edges={st_reload['jump_edges']}), {st_reload['discovered']}/{st_reload['fixtures']} fixtures")
     print("  [PASS] TEST 2")
 
 
@@ -504,7 +525,8 @@ def run_test_3_bagman():
         assert total_dep > 0 or dep_events > 0, f"No Bagman cash deposits on {mapname}!"
         assert total_frags >= 4 and wk["hmg"] >= 2, f"Bagman bots not firing HMG effectively on {mapname}: frags={total_frags} wk={wk}"
         assert len(roles) >= 2, f"Expected diverse Bagman roles, got {roles}"
-        assert jbk.exists(), f"{mapname}.jbk was not saved"
+        check_jbk_v2(jbk, 25, f"T3_{mapname}")
+        print(f"    Nav telemetry: cap={st['cap_nodes']} jump_nodes={st['jump_nodes']} air_nodes={st['air_nodes']} jump_edges={st['jump_edges']}")
     print("  [PASS] TEST 3")
 
 

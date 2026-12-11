@@ -21,15 +21,16 @@
 #define JB_MAX_TAUNT_LEN        96
 #define JB_MAX_MAP_ZONES        24
 
-#define JB_MAX_NODES            1536
+#define JB_NODE_INIT_CAP        512
+#define JB_NODE_HARD_CAP        262144
 #define JB_MAX_EDGES            12
-#define JB_MAX_PATH             128
+#define JB_MAX_PATH             256
 #define JB_MAX_ITEMS_KNOWN      256
 #define JB_MAX_TABOO            16
-#define JB_GRID_DIM             32
+#define JB_GRID_DIM             64
 
 #define JB_JBK_MAGIC            0x314B424Au /* "JBK1" */
-#define JB_JBK_VERSION          1
+#define JB_JBK_VERSION          2
 
 /* Weapon slots matching demo miner order */
 enum {
@@ -68,7 +69,8 @@ enum {
     JB_NODE_ITEM,
     JB_NODE_SAFE_D,
     JB_NODE_SAFE_N,
-    JB_NODE_CASHSPAWN
+    JB_NODE_CASHSPAWN,
+    JB_NODE_AIR
 };
 
 #define JB_NF_VERIFIED  (1u << 0)
@@ -193,12 +195,14 @@ typedef struct {
  * Persistent ReaperBot Map Knowledge Graph
  * ========================================================================= */
 typedef struct {
-    short       to;
-    byte        move_type;
-    byte        is_hint;
-    unsigned short successes;
-    unsigned short failures;
-    float       dist;
+    int             to;
+    byte            move_type;
+    byte            is_hint;
+    unsigned short  successes;
+    unsigned short  failures;
+    float           dist;
+    float           launch_yaw;     /* Takeoff yaw (deg) for JB_EDGE_JUMP */
+    float           launch_speed;   /* Horizontal launch speed (u/s) for JB_EDGE_JUMP */
 } jb_edge_t;
 
 typedef struct {
@@ -219,7 +223,7 @@ typedef struct {
     byte        armor_slot;     /* 0=head, 1=jacket, 2=legs */
     byte        discovered;     /* 1 once any bot/player saw or touched it */
     byte        available;      /* last known availability */
-    short       nearest_node;
+    int         nearest_node;
     float       respawn_interval;
     float       last_seen_time;
     float       next_expected_spawn;
@@ -235,7 +239,8 @@ typedef struct {
     float           last_save_time;
 
     int             num_nodes;
-    jb_node_t       nodes[JB_MAX_NODES];
+    int             cap_nodes;
+    jb_node_t       *nodes;
 
     int             num_items;
     jb_known_item_t items[JB_MAX_ITEMS_KNOWN];
@@ -258,21 +263,35 @@ typedef struct {
     vec3_t          safe_raid_pos[3];
     edict_t         *safe_raider[3];
 
-    /* Spatial grid hash for fast O(1) node queries */
-    short           grid_head[JB_GRID_DIM * JB_GRID_DIM];
-    short           grid_next[JB_MAX_NODES];
+    /* Spatial grid hash for fast O(1) node queries (dynamically linked via grid_next) */
+    int             grid_head[JB_GRID_DIM * JB_GRID_DIM];
+    int             *grid_next;
 } jb_map_knowledge_t;
 
 /* =========================================================================
  * Per-Actor Trail Tracker (tracks BOTH humans and bots for ReaperBot learning)
  * ========================================================================= */
+#define JB_MAX_AIR_SAMPLES      64
+
 typedef struct {
     int         last_node;
     vec3_t      last_pos;
+    vec3_t      last_ground_pos;
+    vec3_t      last_ground_vel;
     float       last_sample_time;
     qboolean    was_on_ground;
     qboolean    was_on_ladder;
     qboolean    jumped_since_node;
+
+    /* Ledge-takeoff & airborne arc tracking (sampled every tick while airborne) */
+    qboolean    in_air_arc;
+    qboolean    air_was_jump;
+    vec3_t      takeoff_pos;
+    float       takeoff_yaw;
+    float       takeoff_speed;
+    float       takeoff_time;
+    vec3_t      air_samples[JB_MAX_AIR_SAMPLES];
+    int         num_air_samples;
 } jb_trail_t;
 
 /* =========================================================================
@@ -312,13 +331,22 @@ typedef struct {
     vec3_t          goal_pos;
 
     /* Path following */
-    short           path[JB_MAX_PATH];
+    int             path[JB_MAX_PATH];
     int             path_len;
     int             path_idx;
     int             last_path_idx;
     float           path_progress_time;
     int             cur_node;
     int             prev_node;
+
+    /* Active JB_EDGE_JUMP & Q2 air-control execution */
+    qboolean        air_jumping;
+    int             jump_from_node;
+    int             jump_to_node;
+    int             jump_land_node;
+    float           jump_launch_yaw;
+    float           jump_launch_speed;
+    float           jump_start_time;
 
     /* Continuous smooth steering & curiosity exploration */
     vec3_t          explore_dir;
@@ -474,7 +502,8 @@ void        JB_NavRecordActor(edict_t *ent);
 void        JB_NavScanSight(edict_t *bot_ent, jb_bot_t *b);
 void        JB_NavLinkLiveItems(void);
 int         JB_NavFindNearestNode(vec3_t pos, float max_dist, qboolean require_los, edict_t *passent);
-int         JB_NavFindPath(jb_bot_t *b, int start_node, int goal_node, short *out_path, int max_path);
+int         JB_NavFindPath(jb_bot_t *b, int start_node, int goal_node, int *out_path, int max_path);
+qboolean    JB_NavGetEdgeInfo(int from_node, int to_node, byte *move_type_out, float *launch_yaw_out, float *launch_speed_out);
 int         JB_NavPickExplorationNode(edict_t *bot_ent, jb_bot_t *b);
 void        JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qboolean has_target, usercmd_t *ucmd, vec3_t wish_move_out);
 void        JB_NavAddTaboo(jb_bot_t *b, int node, float duration);

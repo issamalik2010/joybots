@@ -651,10 +651,20 @@ void JB_OnPlayerKilled(edict_t *targ, edict_t *attacker, int mod)
     int targ_slot = (targ && g_edicts) ? (int)(targ - g_edicts - 1) : -1;
     (void)mod;
 
+    if (targ_slot >= 0 && targ_slot < MAX_CLIENTS)
+    {
+        jb_trails[targ_slot].last_node = -1;
+        jb_trails[targ_slot].in_air_arc = false;
+        jb_trails[targ_slot].air_was_jump = false;
+        jb_trails[targ_slot].num_air_samples = 0;
+        jb_trails[targ_slot].was_on_ground = false;
+    }
+
     if (bt)
     {
         bt->enemy = NULL;
         bt->path_len = 0;
+        bt->air_jumping = false;
         bt->goal_lock_until = 0.0f;
 
         if (attacker && attacker != targ && att_slot >= 0 && att_slot < MAX_CLIENTS)

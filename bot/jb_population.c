@@ -369,11 +369,21 @@ void JB_PopPrintStatus(void)
                JB_CountActiveHumans(0), JB_CountActiveHumans(1), JB_CountActiveHumans(2),
                JB_CountBots(0), JB_CountBots(1), JB_CountBots(2));
     {
-        int disc = 0;
+        int disc = 0, air_n = 0, jump_n = 0, jump_e = 0, j;
         for (i = 0; i < jb_nav.num_items; i++)
             if (jb_nav.items[i].discovered) disc++;
-        gi.dprintf("  Map Knowledge: %d nodes, %d fixtures (%d discovered), auto_dm=%d, auto_per_team=%d\n",
-                   jb_nav.num_nodes, jb_nav.num_items,
+        if (jb_nav.nodes)
+        {
+            for (i = 0; i < jb_nav.num_nodes; i++)
+            {
+                if (jb_nav.nodes[i].type == JB_NODE_AIR) air_n++;
+                else if (jb_nav.nodes[i].type == JB_NODE_JUMP) jump_n++;
+                for (j = 0; j < jb_nav.nodes[i].num_edges; j++)
+                    if (jb_nav.nodes[i].edges[j].move_type == JB_EDGE_JUMP) jump_e++;
+            }
+        }
+        gi.dprintf("  Map Knowledge: %d nodes (cap=%d jump=%d air=%d jump_edges=%d), %d fixtures (%d discovered), auto_dm=%d, auto_per_team=%d\n",
+                   jb_nav.num_nodes, jb_nav.cap_nodes, jump_n, air_n, jump_e, jb_nav.num_items,
                    disc, jb_nav.recommended_dm, jb_nav.recommended_per_team);
     }
     for (i = 0; i < (int)maxclients->value; i++)

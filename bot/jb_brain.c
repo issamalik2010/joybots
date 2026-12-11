@@ -210,10 +210,13 @@ static qboolean jb_pick_safe_guard_pos(edict_t *bot_ent, jb_bot_t *b, int team, 
         return false;
     VectorCopy(jb_nav.safe_pos[team], safe_p);
 
-    for (i = 0; i < jb_nav.num_nodes; i++)
+    for (i = 0; jb_nav.nodes && i < jb_nav.num_nodes; i++)
     {
-        float d = VectorDistance(jb_nav.nodes[i].origin, safe_p);
+        float d;
         float sc;
+        if (jb_nav.nodes[i].type == JB_NODE_AIR)
+            continue;
+        d = VectorDistance(jb_nav.nodes[i].origin, safe_p);
         if (d < 200.0f || d > 520.0f) /* Stay cleanly outside 128u anti-safecamper zone! */
             continue;
         if (JB_NavIsTaboo(b, i))
@@ -683,7 +686,7 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
     if (best_type == JB_GOAL_EXPLORE)
     {
         int enode = JB_NavPickExplorationNode(bot_ent, b);
-        if (enode >= 0)
+        if (jb_nav.nodes && enode >= 0 && enode < jb_nav.num_nodes)
             VectorCopy(jb_nav.nodes[enode].origin, best_pos);
     }
 
@@ -760,7 +763,7 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
     if (b->cur_node < 0)
         b->cur_node = JB_NavFindNearestNode(bot_ent->s.origin, 220.0f, false, NULL);
 
-    if (level.time >= b->next_path_time)
+    if (level.time >= b->next_path_time && !b->air_jumping)
     {
         int goal_node = -1;
         if (b->goal_item_idx >= 0 && b->goal_item_idx < jb_nav.num_items &&
@@ -831,21 +834,81 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
             b->crouch_until = level.time + 0.35f;
     }
 
-    /* Advance along A* path waypoints smoothly (2D+Z tolerant) + detect stalled waypoints */
-    while (b->path_len > 0 && b->path_idx < b->path_len)
+    /* Advance along A* path waypoints smoothly (handling JB_NODE_AIR mid-air bends & takeoff lips) */
+    while (jb_nav.nodes && b->path_len > 0 && b->path_idx < b->path_len)
     {
         int wn = b->path[b->path_idx];
-        float dx, dy, dz, d2d;
+        float dx, dy, dz, d2d, d3d;
+        qboolean is_air_wp, is_takeoff_wp = false;
+        qboolean reached = false;
+
         if (wn < 0 || wn >= jb_nav.num_nodes)
         {
             b->path_len = 0;
             break;
         }
+
+        is_air_wp = (jb_nav.nodes[wn].type == JB_NODE_AIR);
+        if (!is_air_wp && b->path_idx + 1 < b->path_len)
+        {
+            byte next_et = JB_EDGE_WALK;
+            if (JB_NavGetEdgeInfo(wn, b->path[b->path_idx + 1], &next_et, NULL, NULL) &&
+                next_et == JB_EDGE_JUMP)
+            {
+                is_takeoff_wp = true;
+            }
+        }
+
         dx = bot_ent->s.origin[0] - jb_nav.nodes[wn].origin[0];
         dy = bot_ent->s.origin[1] - jb_nav.nodes[wn].origin[1];
         dz = fabsf(bot_ent->s.origin[2] - jb_nav.nodes[wn].origin[2]);
         d2d = sqrtf(dx * dx + dy * dy);
-        if (d2d < 52.0f && dz < 60.0f)
+        d3d = sqrtf(dx * dx + dy * dy + dz * dz);
+
+        if (is_air_wp)
+        {
+            if (!bot_ent->groundentity)
+            {
+                if (d3d < 78.0f)
+                {
+                    reached = true;
+                }
+                else if (b->path_idx + 1 < b->path_len && d3d < 150.0f)
+                {
+                    int ln = b->path[b->path_idx + 1];
+                    if (ln >= 0 && ln < jb_nav.num_nodes)
+                    {
+                        vec3_t to_bot, to_land;
+                        VectorSubtract(bot_ent->s.origin, jb_nav.nodes[wn].origin, to_bot);
+                        VectorSubtract(jb_nav.nodes[ln].origin, jb_nav.nodes[wn].origin, to_land);
+                        if (DotProduct(to_bot, to_land) > 0.0f)
+                            reached = true;
+                    }
+                }
+            }
+            else if (!b->air_jumping)
+            {
+                /* Landed early before reaching mid-air bend node -> replan from ground cleanly */
+                if (b->prev_node >= 0)
+                    JB_NavRecordEdgeResult(b->prev_node, wn, false);
+                b->path_len = 0;
+                b->path_idx = 0;
+                b->next_path_time = 0.0f;
+                break;
+            }
+        }
+        else if (is_takeoff_wp)
+        {
+            /* Wait until close to exact ledge lip so JB_NavSteer triggers the jump cleanly */
+            if (d2d < 26.0f && dz < 36.0f)
+                reached = true;
+        }
+        else if (d2d < 52.0f && dz < 60.0f)
+        {
+            reached = true;
+        }
+
+        if (reached)
         {
             if (b->prev_node >= 0 && b->prev_node != wn)
                 JB_NavRecordEdgeResult(b->prev_node, wn, true);
@@ -871,41 +934,63 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
             JB_NavAddTaboo(b, wn, 16.0f);
         b->path_len = 0;
         b->path_idx = 0;
+        b->air_jumping = false;
         b->goal_lock_until = 0.0f;
         b->next_path_time = 0.0f;
         b->path_progress_time = level.time;
     }
 
     /* Pick immediate steering target:
-     * Direct LOS to goal within 280u -> walk straight to goal;
+     * Direct LOS to goal within 280u -> walk straight to goal (unless executing a jump/air-bend edge!);
      * Otherwise follow next A* waypoint;
      * Otherwise pure ReaperBot corridor exploration! */
-    if (b->goal_type != JB_GOAL_EXPLORE)
     {
-        float dgoal = VectorDistance(bot_ent->s.origin, b->goal_pos);
-        qboolean is_safe_goal = (b->goal_type == JB_GOAL_BM_DEPOSIT || b->goal_type == JB_GOAL_BM_RAID_SAFE);
-        float direct_range = is_safe_goal ? 340.0f : 260.0f;
-        if (dgoal < direct_range)
+        qboolean path_has_jump = b->air_jumping;
+        if (!path_has_jump && jb_nav.nodes && b->path_len > 0 && b->path_idx < b->path_len)
         {
-            vec3_t a, c;
-            trace_t tr;
-            VectorCopy(bot_ent->s.origin, a); a[2] += 18.0f;
-            VectorCopy(b->goal_pos, c); c[2] += 18.0f;
-            tr = gi.trace(a, vec3_origin, vec3_origin, c, bot_ent, MASK_SOLID);
-            if (tr.fraction == 1.0f || tr.ent == b->goal_ent ||
-                (is_safe_goal && tr.fraction >= 0.78f && fabsf(b->goal_pos[2] - bot_ent->s.origin[2]) < 72.0f))
+            int wn = b->path[b->path_idx];
+            if (wn >= 0 && wn < jb_nav.num_nodes)
             {
-                VectorCopy(b->goal_pos, steer_target);
-                has_steer_target = true;
+                byte et = JB_EDGE_WALK;
+                if (jb_nav.nodes[wn].type == JB_NODE_AIR || jb_nav.nodes[wn].type == JB_NODE_JUMP)
+                    path_has_jump = true;
+                else if (b->path_idx + 1 < b->path_len &&
+                         JB_NavGetEdgeInfo(wn, b->path[b->path_idx + 1], &et, NULL, NULL) &&
+                         et == JB_EDGE_JUMP)
+                    path_has_jump = true;
+            }
+        }
+
+        if (b->goal_type != JB_GOAL_EXPLORE && !path_has_jump)
+        {
+            float dgoal = VectorDistance(bot_ent->s.origin, b->goal_pos);
+            qboolean is_safe_goal = (b->goal_type == JB_GOAL_BM_DEPOSIT || b->goal_type == JB_GOAL_BM_RAID_SAFE);
+            float direct_range = is_safe_goal ? 340.0f : 260.0f;
+            if (dgoal < direct_range)
+            {
+                vec3_t a, c;
+                trace_t tr;
+                VectorCopy(bot_ent->s.origin, a); a[2] += 18.0f;
+                VectorCopy(b->goal_pos, c); c[2] += 18.0f;
+                tr = gi.trace(a, vec3_origin, vec3_origin, c, bot_ent, MASK_SOLID);
+                if (tr.fraction == 1.0f || tr.ent == b->goal_ent ||
+                    (is_safe_goal && tr.fraction >= 0.78f && fabsf(b->goal_pos[2] - bot_ent->s.origin[2]) < 72.0f))
+                {
+                    VectorCopy(b->goal_pos, steer_target);
+                    has_steer_target = true;
+                }
             }
         }
     }
 
-    if (!has_steer_target && b->path_len > 0 && b->path_idx < b->path_len)
+    if (!has_steer_target && jb_nav.nodes && b->path_len > 0 && b->path_idx < b->path_len)
     {
         int wn = b->path[b->path_idx];
-        VectorCopy(jb_nav.nodes[wn].origin, steer_target);
-        has_steer_target = true;
+        if (wn >= 0 && wn < jb_nav.num_nodes)
+        {
+            VectorCopy(jb_nav.nodes[wn].origin, steer_target);
+            has_steer_target = true;
+        }
     }
     else if (!has_steer_target && b->goal_type != JB_GOAL_EXPLORE &&
              VectorDistance(bot_ent->s.origin, b->goal_pos) > 48.0f &&
