@@ -124,6 +124,7 @@ void JB_CombatUpdateTarget(edict_t *bot_ent, jb_bot_t *b, float dt)
             b->enemy = best;
             b->enemy_first_seen = level.time;
         }
+        b->kill_linger_until = 0.0f; /* New live threat immediately breaks post-kill linger */
         VectorCopy(best->s.origin, b->enemy_last_pos);
         b->enemy_seen_time = level.time;
         b->enemy_lost_time = 0.0f;
@@ -436,13 +437,15 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
     if (is_pipe && dist > 82.0f)
         return;
 
-    /* Don't fire Bazooka if a wall is directly in our face */
-    if (is_bazooka)
+    /* Don't fire Bazooka or Grenade Launcher at point-blank range or into a wall right in our face! */
+    if (is_bazooka || is_grenade)
     {
         vec3_t fwd, check;
         trace_t tr;
+        if (dist < 165.0f)
+            return;
         AngleVectors(b->cur_angles, fwd, NULL, NULL);
-        VectorMA(eye, 128.0f, fwd, check);
+        VectorMA(eye, 144.0f, fwd, check);
         tr = gi.trace(eye, vec3_origin, vec3_origin, check, bot_ent, MASK_SOLID);
         if (tr.fraction < 1.0f)
             return;
@@ -493,11 +496,23 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
 /* =========================================================================
  * Persona Combat Movement (Strafe Rhythm, Range-Keeping, Jump & Crouch)
  * ========================================================================= */
+static qboolean jb_goal_is_real_weapon(const jb_bot_t *b)
+{
+    if (!b || b->goal_type != JB_GOAL_ITEM || !b->goal_ent || !b->goal_ent->inuse || !b->goal_ent->classname)
+        return false;
+    if (strncmp(b->goal_ent->classname, "weapon_", 7) != 0)
+        return false;
+    if (!strcmp(b->goal_ent->classname, "weapon_pistol") || !strcmp(b->goal_ent->classname, "weapon_crowbar"))
+        return false;
+    return true;
+}
+
 void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
 {
     float dist, pref_dist, agg;
     qboolean evasive_flee = false;
     qboolean underarmed = false;
+    qboolean grabbing_weapon = false;
     (void)dt;
 
     if (!b->enemy || b->enemy_lost_time > 0.0f)
@@ -509,10 +524,14 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
 
     dist = VectorDistance(bot_ent->s.origin, b->enemy->s.origin);
     underarmed = !JB_BotHasRealWeapon(bot_ent);
+    grabbing_weapon = (underarmed && jb_goal_is_real_weapon(b) &&
+                       VectorDistance(bot_ent->s.origin, b->goal_pos) < 520.0f) ? true : false;
 
-    /* 1. Flee-to-weapon discipline: real Kingpin players (3.2% pistol shots in demos) run for
-     * HMG/Shotgun/Tommygun on spawn rather than dueling armed opponents with the Pistol! */
-    if (underarmed && b->enemy->health >= 35 && dist > 150.0f)
+    /* 1. Flee-to-weapon discipline: real Kingpin players (3.2% pistol shots in demos) sprint straight
+     * for a nearby Shotgun/Tommy/HMG rather than dueling armed opponents with the Pistol! */
+    if (grabbing_weapon)
+        evasive_flee = true;
+    else if (underarmed && b->enemy->health >= 35 && dist > 150.0f)
         evasive_flee = true;
 
     /* 2. Bagman carrier extraction & low-HP disengage: keep running our nav route with light juking! */
@@ -532,6 +551,12 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
 
     if (evasive_flee)
     {
+        /* If sprinting to grab a nearby Shotgun/Tommy/HMG, NEVER backpedal away from it — commit cleanly! */
+        if (grabbing_weapon)
+        {
+            ucmd->sidemove = (short)(ucmd->sidemove * 0.85f + b->strafe_dir * 65.0f);
+            return;
+        }
         /* Keep running full speed along our weapon/retreat/banking nav path while juking laterally.
          * If our nav forward happens to charge straight toward a close enemy while underarmed, peel away! */
         if (underarmed && dist < 380.0f && ucmd->forwardmove > 120)
@@ -542,9 +567,13 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
             VectorSubtract(b->enemy->s.origin, bot_ent->s.origin, to_e);
             to_e[2] = 0.0f; VectorNormalize(to_e);
             if (DotProduct(fwd, to_e) > 0.55f &&
-                (b->goal_type != JB_GOAL_ITEM || VectorDistance(bot_ent->s.origin, b->goal_pos) > 190.0f))
+                (b->goal_type != JB_GOAL_ITEM || VectorDistance(bot_ent->s.origin, b->goal_pos) > 280.0f))
             {
-                ucmd->forwardmove = (short)(-240.0f * b->profile.move_pace);
+                vec3_t back_end;
+                trace_t btr;
+                VectorMA(bot_ent->s.origin, -56.0f, fwd, back_end);
+                btr = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, back_end, bot_ent, MASK_PLAYERSOLID);
+                ucmd->forwardmove = (btr.fraction > 0.65f) ? (short)(-240.0f * b->profile.move_pace) : 0;
                 ucmd->sidemove = (short)(b->strafe_dir * 260.0f * b->profile.move_pace);
                 return;
             }
@@ -568,29 +597,38 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
     /* High-aggression players push tighter; cautious players hold slightly further range */
     pref_dist *= (1.20f - agg * 0.42f);
 
-    /* Check side wall clearance before committing combat strafe */
+    /* Check side, forward, and backward wall clearance so combat movement NEVER pins bots into walls! */
     {
-        vec3_t right, check_end;
+        vec3_t fwd, right, check_end;
         trace_t tr;
-        AngleVectors(b->cur_angles, NULL, right, NULL);
+        float strafe_amp;
+        AngleVectors(b->cur_angles, fwd, right, NULL);
+        fwd[2] = 0.0f; VectorNormalize(fwd);
         right[2] = 0.0f; VectorNormalize(right);
+
         VectorMA(bot_ent->s.origin, b->strafe_dir * 68.0f, right, check_end);
         tr = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, check_end, bot_ent, MASK_PLAYERSOLID);
         if (tr.fraction < 0.70f)
             b->strafe_dir = -b->strafe_dir;
-    }
 
-    /* Persona-distinct strafe speed & range-keeping */
-    {
-        float strafe_amp = 185.0f + b->profile.strafe_freq * 80.0f;
+        /* Persona-distinct strafe speed & range-keeping */
+        strafe_amp = 185.0f + b->profile.strafe_freq * 80.0f;
         if (strafe_amp > 320.0f) strafe_amp = 320.0f;
         ucmd->sidemove = (short)(b->strafe_dir * strafe_amp * b->profile.move_pace);
-    }
 
-    if (dist < pref_dist * 0.62f && pref_dist > 140.0f)
-        ucmd->forwardmove = (short)(-220.0f * b->profile.move_pace);
-    else if (dist > pref_dist * 1.22f)
-        ucmd->forwardmove = (short)((230.0f + agg * 90.0f) * b->profile.move_pace);
+        if (dist < pref_dist * 0.62f && pref_dist > 140.0f)
+        {
+            VectorMA(bot_ent->s.origin, -56.0f, fwd, check_end);
+            tr = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, check_end, bot_ent, MASK_PLAYERSOLID);
+            ucmd->forwardmove = (tr.fraction > 0.65f) ? (short)(-220.0f * b->profile.move_pace) : 0;
+        }
+        else if (dist > pref_dist * 1.22f)
+        {
+            VectorMA(bot_ent->s.origin, 56.0f, fwd, check_end);
+            tr = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, check_end, bot_ent, MASK_PLAYERSOLID);
+            ucmd->forwardmove = (tr.fraction > 0.65f) ? (short)((230.0f + agg * 90.0f) * b->profile.move_pace) : 0;
+        }
+    }
 
     /* Persona crouch-shooting signature (e.g. Rossi/TainT crouch-peek visibly; low-crouch personas stay upright) */
     if (b->profile.crouch_rate >= 0.22f && dist > 190.0f && dist < 850.0f &&

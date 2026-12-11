@@ -1635,14 +1635,21 @@ void ClientEndServerFrame (edict_t *ent)
 		goto updatescore;
 	}
 
-	if (ent->client->chase_target && ent->client->chasemode == EYECAM_CHASE && !ent->client->chase_target->deadflag)
-	{
-		G_SetStats (ent);
-		goto updatescore;
-	}
-
 	if (ent->client->chase_target)
+	{
+		if (ent->client->chase_target->deadflag || ent->client->chasemode == EYECAM_CHASE)
+		{
+			if (ent->client->chase_target->deadflag)
+			{
+				VectorClear(ent->client->ps.viewoffset);
+				VectorClear(ent->client->ps.kick_angles);
+				ent->client->ps.fov = 90;
+			}
+			G_SetStats (ent);
+			goto updatescore;
+		}
 		ent->client->ps.fov = 90;
+	}
 
 	AngleVectors (ent->client->v_angle, forward, right, up);
 

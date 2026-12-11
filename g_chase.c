@@ -33,63 +33,51 @@ void UpdateChaseCam(edict_t *ent)
 	VectorCopy(targ->s.origin, ownerv);
 
 	// 3rd-person death/ragdoll camera whenever the chased player/bot is dead:
-	// follow their falling body/ragdoll in 3rd person and snap right back on respawn!
+	// anchor native PMF_CHASECAM right on the fallen body and snap back cleanly on respawn!
 	if (targ->deadflag)
 	{
-		vec3_t look_target, dir, aim;
+		vec3_t anchor;
+		float yaw;
 
 		if (ent->client->prechase_ps.fov)
 			ent->client->ps = ent->client->prechase_ps;
 		ent->client->ps.gunindex = 0;
-		ent->client->ps.pmove.pm_flags &= ~PMF_CHASECAM;
+		VectorClear(ent->client->ps.viewoffset);
 
-		VectorCopy(targ->s.origin, look_target);
-		look_target[2] += 10.0f;
+		/* Anchor spectator right on the fallen body so native 3rd-person PMF_CHASECAM
+		 * orbits cleanly around it (and lines up with KPX ragdoll tracking). */
+		VectorCopy(targ->s.origin, anchor);
+		anchor[2] += 12.0f;
+		if (gi.pointcontents(anchor) & CONTENTS_SOLID)
+			VectorCopy(targ->s.origin, anchor);
+		VectorCopy(anchor, ent->s.origin);
 
 		if (ent->client->chasemode == FREE_CHASE)
 		{
-			AngleVectors(ent->client->v_angle, forward, NULL, NULL);
-			VectorNormalize(forward);
-			VectorMA(look_target, -140.0f, forward, o);
-			if (o[2] < look_target[2] + 16.0f)
-				o[2] = look_target[2] + 16.0f;
-
-			trace = gi.trace(look_target, mins, maxs, o, targ, MASK_SOLID);
-			VectorCopy(trace.endpos, ent->s.origin);
-
+			ent->client->ps.pmove.pm_type = PM_SPECTATOR;
 			for (i = 0; i < 3; i++)
 				ent->client->ps.pmove.delta_angles[i] = ANGLE2SHORT(ent->client->v_angle[i] - ent->client->resp.cmd_angles[i]);
+			VectorCopy(ent->client->v_angle, ent->client->ps.viewangles);
 		}
 		else
 		{
-			VectorSet(angles, 22.0f, targ->client->v_angle[YAW], 0.0f);
-			AngleVectors(angles, forward, NULL, up);
-			VectorNormalize(forward);
-			VectorMA(look_target, -135.0f, forward, o);
-			VectorMA(o, 22.0f, up, o);
-
-			trace = gi.trace(look_target, mins, maxs, o, targ, MASK_SOLID);
-			VectorCopy(trace.endpos, ent->s.origin);
-
-			VectorSubtract(look_target, trace.endpos, dir);
-			if (VectorLength(dir) > 1.0f)
-				vectoangles(dir, aim);
-			else
-				VectorCopy(angles, aim);
-			aim[ROLL] = 0.0f;
-
+			yaw = targ->client ? targ->client->killer_yaw : targ->s.angles[YAW];
+			VectorSet(angles, 22.0f, yaw, 0.0f);
+			ent->client->ps.pmove.pm_type = PM_FREEZE;
 			for (i = 0; i < 3; i++)
-				ent->client->ps.pmove.delta_angles[i] = ANGLE2SHORT(aim[i] - ent->client->resp.cmd_angles[i]);
-			VectorCopy(aim, ent->client->ps.viewangles);
-			VectorCopy(aim, ent->client->v_angle);
+				ent->client->ps.pmove.delta_angles[i] = ANGLE2SHORT(angles[i] - ent->client->resp.cmd_angles[i]);
+			VectorCopy(angles, ent->client->ps.viewangles);
+			VectorCopy(angles, ent->client->v_angle);
 		}
 
 		ent->viewheight = 0;
-		ent->client->ps.pmove.pm_type = PM_FREEZE;
-		ent->client->ps.pmove.pm_flags |= PMF_NO_PREDICTION;
+		ent->client->ps.pmove.pm_flags |= (PMF_NO_PREDICTION | PMF_CHASECAM);
 		gi.linkentity(ent);
 		return;
 	}
+
+	/* Ensure PMF_CHASECAM is cleared once the chased target respawns */
+	ent->client->ps.pmove.pm_flags &= ~PMF_CHASECAM;
 
 	// normal locked chase mode...
 	if (ent->client->chasemode == LOCKED_CHASE)
@@ -265,6 +253,7 @@ void ChaseStop(edict_t *ent)
 		ent->client->ps = ent->client->prechase_ps;
 		ent->client->prechase_ps.fov = 0;
 	}
+	ent->client->ps.pmove.pm_flags &= ~PMF_CHASECAM;
 	ent->client->chase_target = NULL;
 	ent->client->resp.scoreboard_frame = 0;
 }

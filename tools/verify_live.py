@@ -317,23 +317,25 @@ def check_log_hygiene(log_text, label):
 
 def check_bot_names(bots, label):
     for b in bots:
-        if not b["name"].startswith("\xab"):
-            raise AssertionError(f"[{label}] Bot name missing 0xAB unspoofable prefix: {b['name']!r}")
+        if not b["name"].startswith("+"):
+            raise AssertionError(f"[{label}] Bot name missing 7-bit '+' prefix: {b['name']!r}")
+        if ord(b["name"][0]) >= 0x80:
+            raise AssertionError(f"[{label}] Bot name byte 0 >= 0x80 would route system lines into chat area: {b['name']!r}")
         if len(b["name"]) > 13:
             raise AssertionError(f"[{label}] Bot name exceeds 13-char scoreboard limit: {b['name']!r}")
 
 
-def check_jbk_v2(jbk_path, min_nodes, label):
+def check_jbk_v3(jbk_path, min_nodes, label):
     assert jbk_path.exists(), f"[{label}] {jbk_path} not written"
     raw = jbk_path.read_bytes()
     assert len(raw) >= 20, f"[{label}] {jbk_path} truncated"
     magic, version, map_hash, num_nodes, num_items = struct.unpack("<IIIii", raw[:20])
     assert magic == 0x314B424A, f"[{label}] bad JBK magic: {hex(magic)}"
-    assert version == 2, f"[{label}] expected .jbk v2, got v{version}"
-    assert num_nodes >= min_nodes, f"[{label}] expected >= {min_nodes} nodes in .jbk v2, got {num_nodes}"
+    assert version == 3, f"[{label}] expected .jbk v3, got v{version}"
+    assert num_nodes >= min_nodes, f"[{label}] expected >= {min_nodes} nodes in .jbk v3, got {num_nodes}"
     # Verify variable-length compact serialization is strictly smaller than fixed-12-edge v1 layout
     v1_fixed = 20 + num_nodes * (24 + 12 * 16) + num_items * 56
-    assert len(raw) < v1_fixed, f"[{label}] .jbk v2 ({len(raw)}B) not smaller than v1 fixed ({v1_fixed}B)"
+    assert len(raw) < v1_fixed, f"[{label}] .jbk v3 ({len(raw)}B) not smaller than v1 fixed ({v1_fixed}B)"
     print(f"  [{label}] .jbk v{version} verified: {num_nodes} nodes, {num_items} items, {len(raw)}B (vs v1 {v1_fixed}B)")
 
 
@@ -412,7 +414,7 @@ def run_test_1_dm_nod():
     assert tot_wk >= 5 and pistol_share <= 0.30, f"Pistol share too high on kpdm5: {wk}"
     assert len(gg_lines) >= 3, f"Expected >=3 match-end GG lines at intermission, got {gg_lines}"
     assert st2["discovered"] > 0, "Zero fixtures discovered"
-    check_jbk_v2(jbk, 100, "T1_kpdm5")
+    check_jbk_v3(jbk, 100, "T1_kpdm5")
     print(f"  Nav telemetry: cap={st2['cap_nodes']} jump_nodes={st2['jump_nodes']} air_nodes={st2['air_nodes']} jump_edges={st2['jump_edges']}")
     print("  [PASS] TEST 1")
 
@@ -452,7 +454,7 @@ def run_test_2_dm_navless_and_persistence():
     assert st_late["nodes"] > st_early["nodes"] + 15, f"ReaperBot graph did not grow: {st_early['nodes']} -> {st_late['nodes']}"
     assert st_late["discovered"] > 0, "No fixtures honestly discovered on nav-less map"
     assert min_moved >= 1800, f"Nav-less movement too low: {min_moved}u"
-    check_jbk_v2(jbk, 30, "T2A_10th_street")
+    check_jbk_v3(jbk, 30, "T2A_10th_street")
 
     # Pass B: reload same map from disk and verify persistent .jbk v2 restores exact learned graph!
     sv2 = KPServer("kpded2.exe", BASE_PORT + 4, [
@@ -467,23 +469,27 @@ def run_test_2_dm_navless_and_persistence():
         log_b = sv2.stop()
 
     check_log_hygiene(log_b, "T2B_10th_street_reload")
-    assert "loaded persistent knowledge v2" in log_b and "10th_street.jbk" in log_b, "Did not reload 10th_street.jbk v2!"
+    assert "loaded persistent knowledge v3" in log_b and "10th_street.jbk" in log_b, "Did not reload 10th_street.jbk v3!"
     assert st_reload["nodes"] >= st_late["nodes"], f"Reloaded node count shrunk: {st_reload['nodes']} < {st_late['nodes']}"
     assert st_reload["discovered"] >= st_late["discovered"], "Reloaded discovered count shrunk!"
-    print(f"  Pass B (.jbk v2 reload): restored {st_reload['nodes']} nodes (cap={st_reload['cap_nodes']} jump={st_reload['jump_nodes']} air={st_reload['air_nodes']} jump_edges={st_reload['jump_edges']}), {st_reload['discovered']}/{st_reload['fixtures']} fixtures")
+    print(f"  Pass B (.jbk v3 reload): restored {st_reload['nodes']} nodes (cap={st_reload['cap_nodes']} jump={st_reload['jump_nodes']} air={st_reload['air_nodes']} jump_edges={st_reload['jump_edges']}), {st_reload['discovered']}/{st_reload['fixtures']} fixtures")
     print("  [PASS] TEST 2")
 
 
 def run_test_3_bagman():
-    print("\n=== TEST 3: Bagman on .nod-backed (team_stack) + NAV-LESS (team_187) ===")
-    for mapname, expect_nod, soak_s in [("team_stack", True, 58.0), ("team_187", False, 50.0)]:
+    print("\n=== TEST 3: Bagman on .nod-backed (team_stack), elevated-safe (team_jf) & NAV-LESS (team_187) ===")
+    for idx_m, (mapname, expect_nod, soak_s) in enumerate([
+        ("team_stack", True, 55.0),
+        ("team_jf", False, 60.0),
+        ("team_187", False, 48.0),
+    ]):
         jbk = KNOW_DIR / f"{mapname}.jbk"
         if jbk.exists():
             jbk.unlink()
-        if not expect_nod:
+        if not expect_nod and mapname == "team_187":
             assert not (GAME_DIR / "main" / "nav" / f"{mapname}.nod").exists()
 
-        sv = KPServer("kpded2.exe", BASE_PORT + (6 if expect_nod else 8), [
+        sv = KPServer("kpded2.exe", BASE_PORT + 6 + idx_m * 2, [
             "+exec", "server.cfg", "+set", "teamplay", "1", "+set", "cashlimit", "3000", "+map", mapname
         ])
         sv.start()
@@ -525,14 +531,14 @@ def run_test_3_bagman():
         assert total_dep > 0 or dep_events > 0, f"No Bagman cash deposits on {mapname}!"
         assert total_frags >= 4 and wk["hmg"] >= 2, f"Bagman bots not firing HMG effectively on {mapname}: frags={total_frags} wk={wk}"
         assert len(roles) >= 2, f"Expected diverse Bagman roles, got {roles}"
-        check_jbk_v2(jbk, 25, f"T3_{mapname}")
+        check_jbk_v3(jbk, 25, f"T3_{mapname}")
         print(f"    Nav telemetry: cap={st['cap_nodes']} jump_nodes={st['jump_nodes']} air_nodes={st['air_nodes']} jump_edges={st['jump_edges']}")
     print("  [PASS] TEST 3")
 
 
 def run_test_4_backfill_and_commands():
     print("\n=== TEST 4: Protocol-32 Backfill, Anti-Spoof, Team Skins, Spectator Death/Respawn, 3P Death Cam & GG ===")
-    sv = KPServer("kpded2.exe", BASE_PORT + 10, ["+exec", "server_bm.cfg", "+set", "idle_client", "300"])
+    sv = KPServer("kpded2.exe", BASE_PORT + 14, ["+exec", "server_bm.cfg", "+set", "idle_client", "300"])
     sv.start()
     try:
         assert sv.wait_ready(), "Server failed on team_stack"
@@ -542,7 +548,7 @@ def run_test_4_backfill_and_commands():
         assert st0["bots_total"] == 8 and st0["bots_d"] == 4 and st0["bots_n"] == 4
 
         # 1. Connect real UDP Protocol-32 human trying to spoof a bot name with leading '+'!
-        human = Protocol32HumanClient(BASE_PORT + 10, name="+LiveHuman")
+        human = Protocol32HumanClient(BASE_PORT + 14, name="+LiveHuman")
         assert human.connect(), "Failed to complete Protocol-32 handshake with kpded2!"
         human.pump(2.5)
         st_spec = parse_status(sv.rcon("sv jb_status"))
@@ -576,7 +582,8 @@ def run_test_4_backfill_and_commands():
         saw_dead = False
         saw_respawn = False
         t_wait = time.time()
-        while time.time() - t_wait < 45.0:
+        last_switch = t_wait
+        while time.time() - t_wait < 75.0:
             human.pump(0.35)
             st_poll = parse_status(sv.rcon("sv jb_status", wait=0.3))
             if not st_poll["humans"]:
@@ -585,14 +592,24 @@ def run_test_4_backfill_and_commands():
             assert hi["chase"] == chased_name, f"Spectator dropped chase target {chased_name!r}! Now: {hi}"
             if hi["chase_dead"] == 1:
                 assert hi["pov"] == -1, f"EYECAM pov was not disabled during chased death (ragdoll would be hidden!): {hi}"
+                assert hi["pm_chase"] == 1, f"Spectator chasing dead bot did not engage PMF_CHASECAM: {hi}"
                 if not saw_dead:
-                    print(f"    -> Observed chased bot {chased_name!r} DEAD with chase LOCKED & pov=-1 (3rd-person ragdoll cam active!)")
+                    print(f"    -> Observed chased bot {chased_name!r} DEAD with chase LOCKED, pov=-1 & PMF_CHASECAM=1!")
                 saw_dead = True
             elif saw_dead and hi["chase_dead"] == 0:
                 print(f"    -> Observed chased bot {chased_name!r} RESPAWNED with chase STILL LOCKED (pov={hi['pov']})!")
                 saw_respawn = True
                 break
-        assert saw_dead and saw_respawn, f"Did not observe full chased death->respawn cycle in 45s (saw_dead={saw_dead}, saw_respawn={saw_respawn})"
+            elif not saw_dead and (time.time() - last_switch) >= 20.0:
+                # Chased bot is dominating and still alive after 20s -> switch to next bot to verify death->respawn
+                human.send_cmd("+attack")
+                human.pump(0.4)
+                st_sw = parse_status(sv.rcon("sv jb_status", wait=0.3))
+                if st_sw["humans"] and st_sw["humans"][0]["chase"] != "none":
+                    chased_name = st_sw["humans"][0]["chase"]
+                    print(f"    -> Previous bot survived 20s; switched spectator chase to {chased_name!r}")
+                last_switch = time.time()
+        assert saw_dead and saw_respawn, f"Did not observe full chased death->respawn cycle in 75s (saw_dead={saw_dead}, saw_respawn={saw_respawn})"
 
         # 4. Join Dragons -> verify backfill (D: 1H+3B=4, N: 0H+4B=4)
         human.send_cmd("join dragons")
@@ -650,15 +667,20 @@ def run_test_4_backfill_and_commands():
         time.sleep(0.5)
         st_add = parse_status(sv.rcon("sv jb_status"))
         assert st_add["bots_total"] == 2 and st_add["bots_d"] == 1 and st_add["bots_n"] == 1, f"jb_add failed: {st_add}"
-        assert any(b["name"] == "\xabJoyeuse" and b["team"] == 1 for b in st_add["bots"]), f"Named bot Joyeuse not on Dragons: {st_add['bots']}"
+        assert any(b["name"] == "+Joyeuse" and b["team"] == 1 for b in st_add["bots"]), f"Named bot Joyeuse not on Dragons: {st_add['bots']}"
 
         sv.rcon("sv jb_team Joyeuse nikki")
         time.sleep(0.4)
         st_tm = parse_status(sv.rcon("sv jb_status"))
-        assert any(b["name"] == "\xabJoyeuse" and b["team"] == 2 for b in st_tm["bots"]), f"jb_team failed to move Joyeuse to Nikki: {st_tm['bots']}"
+        assert any(b["name"] == "+Joyeuse" and b["team"] == 2 for b in st_tm["bots"]), f"jb_team failed to move Joyeuse to Nikki: {st_tm['bots']}"
 
         pers_out = sv.rcon("sv jb_personas")
-        assert "48" in pers_out and "\xabJoyeuse" in pers_out, "jb_personas output incomplete"
+        assert "48" in pers_out and "+Joyeuse" in pers_out, "jb_personas output incomplete"
+
+        # Verify zero system connect/kill/deposit notices leaked via svc_print PRINT_CHAT (\x0c\x03)
+        leaked_chat_sys = re.findall(rb"\x0c\x03(?:[^\x00]*(?:connected|deposited|stole|entered the game)[^\x00]*)\x00", human.raw_packets)
+        assert not leaked_chat_sys, f"System messages leaked via PRINT_CHAT: {leaked_chat_sys[:5]}"
+        print("  Verified ZERO system messages leaked via PRINT_CHAT & all bot names 7-bit (<0x80)!")
 
         sv.rcon("sv jb_skill 1.35")
         sk_out = sv.rcon("sv jb_skill")
@@ -673,7 +695,7 @@ def run_test_4_backfill_and_commands():
 
 def run_test_5_autosizing_sweep():
     print("\n=== TEST 5: Automatic Map-Size Recommended Player Count Sweep ===")
-    sv = KPServer("kpded2.exe", BASE_PORT + 12, [
+    sv = KPServer("kpded2.exe", BASE_PORT + 16, [
         "+exec", "server.cfg", "+set", "jb_autofill", "0", "+set", "teamplay", "0", "+map", "1v1_01_01"
     ])
     sv.start()
@@ -696,7 +718,7 @@ def run_test_5_autosizing_sweep():
 
 def run_test_6_standalone_non_kpded2():
     print("\n=== TEST 6: Standalone Non-kpded2 Dedicated Checks (kingpin_kpx.exe v4 + stock kingpin.exe v3) ===")
-    for exe, port_off in [("kingpin_kpx.exe", 14), ("kingpin.exe", 16)]:
+    for exe, port_off in [("kingpin_kpx.exe", 18), ("kingpin.exe", 20)]:
         if not (GAME_DIR / exe).exists():
             print(f"  [SKIP] {exe} not present")
             continue

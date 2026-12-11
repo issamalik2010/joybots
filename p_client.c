@@ -1978,16 +1978,16 @@ qboolean ClientConnect (edict_t *ent, char *userinfo)
 			if ((doot->client->pers.admin == ADMIN) || doot->client->pers.rconx[0])
 			{
 				if (ent->client->pers.country)
-					gi.cprintf(doot, PRINT_CHAT, "%s (%s) connected from %s\n", ent->client->pers.netname, ent->client->pers.ip, ent->client->pers.country);
+					gi.cprintf(doot, PRINT_HIGH, "%s (%s) connected from %s\n", ent->client->pers.netname, ent->client->pers.ip, ent->client->pers.country);
 				else
-					gi.cprintf(doot, PRINT_CHAT, "%s (%s) connected\n", ent->client->pers.netname, ent->client->pers.ip);
+					gi.cprintf(doot, PRINT_HIGH, "%s (%s) connected\n", ent->client->pers.netname, ent->client->pers.ip);
 			}
 			else
 			{
 				if (ent->client->pers.country)
-					gi.cprintf(doot, PRINT_CHAT, "%s connected from %s\n", ent->client->pers.netname, ent->client->pers.country);
+					gi.cprintf(doot, PRINT_HIGH, "%s connected from %s\n", ent->client->pers.netname, ent->client->pers.country);
 				else
-					gi.cprintf(doot, PRINT_CHAT, "%s connected\n", ent->client->pers.netname);
+					gi.cprintf(doot, PRINT_HIGH, "%s connected\n", ent->client->pers.netname);
 			}
 		}
 	}

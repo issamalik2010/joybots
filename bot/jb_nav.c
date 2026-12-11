@@ -1322,6 +1322,53 @@ static float jb_point_seg_deviation(const vec3_t p, const vec3_t a, const vec3_t
     return VectorLength(diff);
 }
 
+/* True iff a player can walk smoothly from a -> b via Kingpin's 18u STEPSIZE
+ * without ever needing to jump (distinguishes stairs/ramps from >18u ledges/gaps). */
+static qboolean jb_can_walk_stairs_between(const vec3_t a, const vec3_t b, edict_t *ent)
+{
+    vec3_t cur, dir, up, fwd_end, dn_end, mins, maxs;
+    float total2d, stepped = 0.0f;
+    int iter;
+
+    VectorSubtract(b, a, dir);
+    dir[2] = 0.0f;
+    total2d = VectorLength(dir);
+    if (total2d < 12.0f)
+        return (fabsf(b[2] - a[2]) <= 18.5f) ? true : false;
+    VectorScale(dir, 1.0f / total2d, dir);
+
+    VectorSet(mins, -14.0f, -14.0f, -24.0f);
+    VectorSet(maxs,  14.0f,  14.0f,  32.0f);
+    VectorCopy(a, cur);
+
+    for (iter = 0; iter < 20 && stepped < total2d - 1.0f; iter++)
+    {
+        float seg = total2d - stepped;
+        trace_t tr_fwd, tr_dn;
+        if (seg > 20.0f) seg = 20.0f;
+
+        VectorCopy(cur, up);
+        up[2] += 18.0f;
+        VectorMA(up, seg, dir, fwd_end);
+        tr_fwd = gi.trace(up, mins, maxs, fwd_end, ent, MASK_PLAYERSOLID);
+        if (tr_fwd.startsolid || tr_fwd.fraction < 0.85f)
+            return false;
+
+        VectorCopy(tr_fwd.endpos, dn_end);
+        dn_end[2] -= 42.0f;
+        tr_dn = gi.trace(tr_fwd.endpos, mins, maxs, dn_end, ent, MASK_PLAYERSOLID);
+        if (tr_dn.fraction >= 1.0f || tr_dn.plane.normal[2] < 0.65f)
+            return false;
+        if (tr_dn.endpos[2] - cur[2] > 18.5f)
+            return false;
+
+        VectorCopy(tr_dn.endpos, cur);
+        stepped += seg;
+    }
+
+    return (jb_dist2d(cur, b) <= 28.0f && fabsf(cur[2] - b[2]) <= 24.0f) ? true : false;
+}
+
 static void jb_link_walk_pair(int from_node, int to_node, edict_t *ent)
 {
     float d, dz;
@@ -1333,8 +1380,8 @@ static void jb_link_walk_pair(int from_node, int to_node, edict_t *ent)
     if (d > 420.0f)
         return;
     dz = jb_nav.nodes[to_node].origin[2] - jb_nav.nodes[from_node].origin[2];
-    if (dz > 24.0f) etype = JB_EDGE_JUMP;
-    else if (dz < -56.0f) etype = JB_EDGE_DROP;
+    /* Ground-walked transitions (including climbing stairs/ramps!) NEVER emit JB_EDGE_JUMP! */
+    if (dz < -56.0f) etype = JB_EDGE_DROP;
     else if (fabsf(dz) > 10.0f) etype = JB_EDGE_STEP;
     else etype = JB_EDGE_WALK;
 
@@ -1346,7 +1393,8 @@ static void jb_link_walk_pair(int from_node, int to_node, edict_t *ent)
         VectorCopy(jb_nav.nodes[to_node].origin, a); a[2] += 18.0f;
         VectorCopy(jb_nav.nodes[from_node].origin, b); b[2] += 18.0f;
         rtr = gi.trace(a, vec3_origin, vec3_origin, b, ent, MASK_SOLID);
-        if (rtr.fraction == 1.0f && fabsf(dz) <= 22.0f)
+        if (rtr.fraction == 1.0f && (fabsf(dz) <= 22.0f || (dz > 0.0f && dz <= 112.0f) ||
+            jb_can_walk_stairs_between(jb_nav.nodes[to_node].origin, jb_nav.nodes[from_node].origin, ent)))
             jb_nav_add_edge(to_node, from_node, etype, false);
     }
 }
@@ -1514,7 +1562,16 @@ void JB_NavRecordActor(edict_t *ent)
             }
 
             is_corner_wrap = (chord_blocked && best_s >= 0 && d2d >= 56.0f && best_perp3d >= 18.0f) ? true : false;
-            is_real_jump = (tr->air_was_jump && (dz > 18.0f || has_gap || is_corner_wrap || d2d >= 130.0f)) ? true : false;
+            /* Never record JB_EDGE_JUMP for a hop up walkable stairs (16-18u risers)! */
+            if (tr->air_was_jump && !has_gap && !is_corner_wrap &&
+                jb_can_walk_stairs_between(a, b, ent))
+            {
+                is_real_jump = false;
+            }
+            else
+            {
+                is_real_jump = (tr->air_was_jump && (dz > 18.0f || has_gap || is_corner_wrap || d2d >= 130.0f)) ? true : false;
+            }
             is_real_drop = (!tr->air_was_jump && (dz < -48.0f || is_corner_wrap)) ? true : false;
 
             if (is_real_jump || is_real_drop)
@@ -2012,42 +2069,134 @@ int JB_NavPickExplorationNode(edict_t *bot_ent, jb_bot_t *b)
 /* =========================================================================
  * Anti-Spin Continuous Feeler Steering & Stuck Recovery
  * ========================================================================= */
-static float jb_probe_dir(edict_t *ent, float yaw_deg, float probe_dist, qboolean *step_clear_out, qboolean *hazard_out)
+/* Simulate Kingpin's PM_StepSlideMove (18u STEPSIZE) forward along fwd to distinguish
+ * walkable staircases/ramps (returns open fraction up to 1.0) from >18u ledges/walls (returns 0). */
+static float jb_stair_climb_fraction(edict_t *ent, vec3_t start, vec3_t fwd, float probe_dist)
+{
+    vec3_t cur, up, fwd_end, dn_end, mins, maxs;
+    float climbed = 0.0f;
+    int iter;
+
+    VectorSet(mins, -15.0f, -15.0f, -24.0f);
+    VectorSet(maxs,  15.0f,  15.0f,  34.0f);
+    VectorCopy(start, cur);
+
+    for (iter = 0; iter < 5 && climbed < probe_dist - 1.0f; iter++)
+    {
+        float seg = probe_dist - climbed;
+        trace_t tr_fwd, tr_dn;
+        if (seg > 22.0f) seg = 22.0f;
+
+        VectorCopy(cur, up);
+        up[2] += 18.0f;
+        VectorMA(up, seg, fwd, fwd_end);
+        tr_fwd = gi.trace(up, mins, maxs, fwd_end, ent, MASK_PLAYERSOLID);
+        if (tr_fwd.startsolid || tr_fwd.fraction < 0.85f)
+            break;
+
+        VectorCopy(tr_fwd.endpos, dn_end);
+        dn_end[2] -= 42.0f;
+        tr_dn = gi.trace(tr_fwd.endpos, mins, maxs, dn_end, ent, MASK_PLAYERSOLID);
+        if (tr_dn.fraction >= 1.0f || tr_dn.plane.normal[2] < 0.65f)
+            break;
+        if (tr_dn.endpos[2] - cur[2] > 18.5f)
+            break;
+
+        VectorCopy(tr_dn.endpos, cur);
+        climbed += seg;
+    }
+
+    if (cur[2] <= start[2] + 4.0f)
+        return 0.0f; /* Did not actually climb any stair/ramp steps */
+    return (probe_dist > 1.0f) ? (climbed / probe_dist) : 0.0f;
+}
+
+static float jb_probe_dir_ex(edict_t *ent, float yaw_deg, float probe_dist, qboolean *step_clear_out, qboolean *hazard_out, vec3_t hit_normal_out)
 {
     vec3_t ang, fwd, start, end, mins, maxs;
     trace_t tr_body;
+    float eff_frac;
+    qboolean is_walkable_stairs = false;
 
     VectorSet(ang, 0.0f, yaw_deg, 0.0f);
     AngleVectors(ang, fwd, NULL, NULL);
 
-    /* Body sweep with 18u step clearance so stairs/curbs read as open! */
-    VectorSet(mins, -15.0f, -15.0f, -6.0f);
+    /* Body sweep with 18.5u step clearance (just above Kingpin's 18u STEPSIZE) */
+    VectorSet(mins, -15.0f, -15.0f, -5.5f);
     VectorSet(maxs,  15.0f,  15.0f, 34.0f);
     VectorCopy(ent->s.origin, start);
     VectorMA(start, probe_dist, fwd, end);
     tr_body = gi.trace(start, mins, maxs, end, ent, MASK_PLAYERSOLID);
+    eff_frac = tr_body.fraction;
+
+    /* If a horizontal sweep hit a rising staircase (step #2/#3), test true Kingpin 18u step-climbing
+     * so walkable staircases read WIDE OPEN (zero sideways veering into stair rails, zero stair jumping!) */
+    if (eff_frac < 0.85f && !tr_body.startsolid && tr_body.plane.normal[2] < 0.45f)
+    {
+        float stair_frac = jb_stair_climb_fraction(ent, start, fwd, probe_dist);
+        if (stair_frac > eff_frac + 0.12f)
+        {
+            eff_frac = stair_frac;
+            if (eff_frac > 1.0f) eff_frac = 1.0f;
+            is_walkable_stairs = true;
+        }
+    }
+
+    if (hit_normal_out)
+    {
+        if (!is_walkable_stairs && eff_frac < 1.0f)
+            VectorCopy(tr_body.plane.normal, hit_normal_out);
+        else
+            VectorClear(hit_normal_out);
+    }
 
     if (step_clear_out)
     {
-        /* Detect ONLY a true jumpable ledge (19..42u tall, ABOVE Kingpin's 18u STEPSIZE)
-         * with clear full-body landing space above it — NEVER fire on stairs, slopes, or walls! */
-        trace_t tr_shin, tr_jump;
-        vec3_t shin_end, jump_end;
+        /* Exact 4-trace Kingpin jumpable-ledge test:
+         * 0. Never fire on walkable staircases!
+         * 1. Stepping +18.5u above feet for 22u forward MUST hit a steep face (<0.72 frac, normal.z < 0.45)
+         * 2. Headroom straight up (+42u) must be clear: NEVER jump under staircase overhangs/ceilings!
+         * 3. Lifted jump hull (+40u above feet, 50u forward) must clear over the obstacle!
+         * 4. Landing floor check 30u ahead must find solid walkable top 18.5..45u above feet
+         *    (e.g. team_jf's 34u safe tables, crates, boxes)! */
+        trace_t tr_up, tr_head, tr_top, tr_land;
+        vec3_t up_end, head_end, top_end, land_s, land_e;
         *step_clear_out = false;
 
-        VectorSet(mins, -14.0f, -14.0f, -4.0f);
-        VectorSet(maxs,  14.0f,  14.0f, 14.0f);
-        VectorMA(start, 44.0f, fwd, shin_end);
-        tr_shin = gi.trace(start, mins, maxs, shin_end, ent, MASK_PLAYERSOLID);
-
-        if (tr_shin.fraction < 0.78f && tr_shin.plane.normal[2] < 0.45f)
+        if (!is_walkable_stairs)
         {
-            VectorSet(mins, -15.0f, -15.0f, 22.0f);
-            VectorSet(maxs,  15.0f,  15.0f, 62.0f);
-            VectorMA(start, 68.0f, fwd, jump_end);
-            tr_jump = gi.trace(start, mins, maxs, jump_end, ent, MASK_PLAYERSOLID);
-            if (tr_jump.fraction > 0.88f && !tr_jump.startsolid)
-                *step_clear_out = true;
+            VectorSet(mins, -15.0f, -15.0f, -5.5f);
+            VectorSet(maxs,  15.0f,  15.0f, 34.0f);
+            VectorMA(start, 22.0f, fwd, up_end);
+            tr_up = gi.trace(start, mins, maxs, up_end, ent, MASK_PLAYERSOLID);
+
+            if (tr_up.fraction < 0.72f && !tr_up.startsolid && tr_up.plane.normal[2] < 0.45f)
+            {
+                VectorCopy(start, head_end);
+                head_end[2] += 42.0f;
+                tr_head = gi.trace(start, tv(-15.0f, -15.0f, 0.0f), tv(15.0f, 15.0f, 46.0f), head_end, ent, MASK_PLAYERSOLID);
+                if (tr_head.fraction >= 0.88f && !tr_head.startsolid)
+                {
+                    VectorSet(mins, -15.0f, -15.0f, 16.0f);
+                    VectorSet(maxs,  15.0f,  15.0f, 60.0f);
+                    VectorMA(start, 50.0f, fwd, top_end);
+                    tr_top = gi.trace(start, mins, maxs, top_end, ent, MASK_PLAYERSOLID);
+                    if (tr_top.fraction > 0.84f && !tr_top.startsolid)
+                    {
+                        VectorMA(start, 30.0f, fwd, land_s);
+                        land_s[2] += 18.0f;
+                        VectorCopy(land_s, land_e);
+                        land_e[2] -= 44.0f;
+                        tr_land = gi.trace(land_s, tv(-10.0f, -10.0f, 0.0f), tv(10.0f, 10.0f, 4.0f), land_e, ent, MASK_PLAYERSOLID);
+                        if (tr_land.fraction < 1.0f && !tr_land.startsolid && tr_land.plane.normal[2] >= 0.70f)
+                        {
+                            float rise = tr_land.endpos[2] - (start[2] - 24.0f);
+                            if (rise >= 18.5f && rise <= 45.0f)
+                                *step_clear_out = true;
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -2057,7 +2206,7 @@ static float jb_probe_dir(edict_t *ent, float yaw_deg, float probe_dist, qboolea
         trace_t tr_floor;
         int cont;
         *hazard_out = false;
-        VectorMA(start, 48.0f * tr_body.fraction, fwd, drop_start);
+        VectorMA(start, 48.0f * eff_frac, fwd, drop_start);
         drop_start[2] += 4.0f;
         VectorCopy(drop_start, drop_end);
         drop_end[2] -= 96.0f;
@@ -2067,7 +2216,12 @@ static float jb_probe_dir(edict_t *ent, float yaw_deg, float probe_dist, qboolea
             *hazard_out = true;
     }
 
-    return tr_body.fraction;
+    return eff_frac;
+}
+
+static float jb_probe_dir(edict_t *ent, float yaw_deg, float probe_dist, qboolean *step_clear_out, qboolean *hazard_out)
+{
+    return jb_probe_dir_ex(ent, yaw_deg, probe_dist, step_clear_out, hazard_out, NULL);
 }
 
 static void jb_pick_escape_heading(edict_t *ent, jb_bot_t *b, float blocked_yaw, float duration, qboolean prefer_side)
@@ -2133,7 +2287,7 @@ static void jb_update_stuck(edict_t *ent, jb_bot_t *b, float dt, qboolean trying
     /* Reset stuck ONLY on real 2D horizontal movement (or real ladder climbing).
      * NEVER reset on jump Z height — otherwise hopping in place hides stuck state forever! */
     moved = jb_dist2d(ent->s.origin, b->stuck_ref_pos);
-    if (moved > 44.0f || (on_ladder && fabsf(ent->s.origin[2] - b->stuck_ref_pos[2]) > 36.0f))
+    if (moved > 36.0f || (on_ladder && fabsf(ent->s.origin[2] - b->stuck_ref_pos[2]) > 32.0f))
     {
         VectorCopy(ent->s.origin, b->stuck_ref_pos);
         b->stuck_ref_time = level.time;
@@ -2143,10 +2297,10 @@ static void jb_update_stuck(edict_t *ent, jb_bot_t *b, float dt, qboolean trying
         return;
     }
 
-    if (elapsed >= 0.35f)
+    if (elapsed >= 0.25f)
     {
         b->stuck_accum += dt;
-        if (b->stuck_accum >= 1.75f && b->stuck_stage < 3)
+        if (b->stuck_accum >= 1.25f && b->stuck_stage < 3)
         {
             /* Stage 3: crouch-duck + back-out escape, taboo goal, force fresh exploration */
             int goal_node;
@@ -2168,15 +2322,15 @@ static void jb_update_stuck(edict_t *ent, jb_bot_t *b, float dt, qboolean trying
             b->goal_lock_until = 0.0f;
             b->next_goal_time = 0.0f;
             b->explore_lock_until = 0.0f;
-            b->crouch_until = level.time + 0.65f;
-            jb_pick_escape_heading(ent, b, wish_yaw, 1.40f, false);
+            b->crouch_until = level.time + 0.55f;
+            jb_pick_escape_heading(ent, b, wish_yaw, 1.15f, false);
 
             VectorCopy(ent->s.origin, b->stuck_ref_pos);
             b->stuck_ref_time = level.time;
             b->stuck_accum = 0.0f;
             b->stuck_stage = 0;
         }
-        else if (b->stuck_accum >= 0.90f && b->stuck_stage < 2)
+        else if (b->stuck_accum >= 0.65f && b->stuck_stage < 2)
         {
             /* Stage 2: fail current edge, taboo waypoint, pick clearest open back-out ray (ZERO hopping!) */
             b->stuck_stage = 2;
@@ -2192,13 +2346,13 @@ static void jb_update_stuck(edict_t *ent, jb_bot_t *b, float dt, qboolean trying
             b->path_idx = 0;
             b->goal_lock_until = 0.0f;
             b->next_path_time = 0.0f;
-            jb_pick_escape_heading(ent, b, wish_yaw, 1.20f, false);
+            jb_pick_escape_heading(ent, b, wish_yaw, 0.90f, false);
         }
-        else if (b->stuck_accum >= 0.35f && b->stuck_stage < 1)
+        else if (b->stuck_accum >= 0.25f && b->stuck_stage < 1)
         {
-            /* Stage 1: peel cleanly off doorframe/crate/corner via lateral slide (ZERO hopping in place!) */
+            /* Stage 1: peel cleanly off wall/doorframe/corner via lateral slide (ZERO hopping in place!) */
             b->stuck_stage = 1;
-            jb_pick_escape_heading(ent, b, wish_yaw, 0.55f, true);
+            jb_pick_escape_heading(ent, b, wish_yaw, 0.45f, true);
         }
     }
 }
@@ -2217,11 +2371,12 @@ static void jb_project_wish_to_ucmd(const jb_bot_t *b, const vec3_t wish_dir, fl
 
 void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qboolean has_target, usercmd_t *ucmd, vec3_t wish_move_out)
 {
-    static const float feeler_offsets[7] = { 0.0f, -25.0f, 25.0f, -55.0f, 55.0f, -88.0f, 88.0f };
+    static const float feeler_offsets[9] = { 0.0f, -25.0f, 25.0f, -55.0f, 55.0f, -90.0f, 90.0f, -125.0f, 125.0f };
     vec3_t to_target, wish_dir;
     float desired_yaw, best_yaw, best_score = -9999.0f;
     float base_speed;
     qboolean want_jump = false;
+    qboolean force_ledge_jump = false;
     qboolean approach_takeoff = false;
     qboolean on_ladder = jb_is_on_ladder(bot_ent);
     qboolean escaping = (b->escape_until > level.time && VectorLength(b->escape_dir) > 0.1f);
@@ -2376,6 +2531,28 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
             if (d_lip <= (at_takeoff_node ? 54.0f : 42.0f) && dz_lip <= 40.0f &&
                 (spd2d >= req_spd || d_lip <= 26.0f || je->launch_speed < 90.0f))
             {
+                /* Safety belt: never execute a bogus jump edge on walkable stairs or under low overhangs! */
+                qboolean skip_stair_jump = false;
+                if (n_land >= 0 && n_land < jb_nav.num_nodes &&
+                    jb_nav.nodes[n_next].type != JB_NODE_AIR &&
+                    jb_can_walk_stairs_between(bot_ent->s.origin, jb_nav.nodes[n_land].origin, bot_ent))
+                {
+                    je->move_type = JB_EDGE_STEP;
+                    skip_stair_jump = true;
+                }
+                else
+                {
+                    vec3_t head_end;
+                    trace_t tr_head;
+                    VectorCopy(bot_ent->s.origin, head_end);
+                    head_end[2] += 40.0f;
+                    tr_head = gi.trace(bot_ent->s.origin, tv(-15.0f, -15.0f, 0.0f), tv(15.0f, 15.0f, 46.0f), head_end, bot_ent, MASK_PLAYERSOLID);
+                    if (tr_head.fraction < 0.85f || tr_head.startsolid)
+                        skip_stair_jump = true;
+                }
+
+                if (!skip_stair_jump)
+                {
                 vec3_t launch_ang, dir_next;
                 float lyaw;
 
@@ -2401,7 +2578,7 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
                 wish_dir[2] = 0.0f;
                 VectorNormalize(wish_dir);
 
-                if (!b->enemy)
+                if (!b->enemy && level.time >= b->kill_linger_until)
                 {
                     b->ideal_angles[YAW] = lyaw;
                     b->ideal_angles[PITCH] = 0.0f;
@@ -2429,13 +2606,18 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
 
                 VectorCopy(wish_dir, wish_move_out);
                 return;
+                }
             }
         }
     }
 
-    /* Active escape lock breaks any tight corner/doorframe/spin immediately */
+    /* Active escape lock breaks any tight corner/doorframe/spin immediately;
+     * if our chosen escape ray itself runs into a second wall, re-pick an open ray immediately! */
     if (escaping)
     {
+        float esc_yaw = vectoyaw(b->escape_dir);
+        if (jb_probe_dir(bot_ent, esc_yaw, 52.0f, NULL, NULL) < 0.25f)
+            jb_pick_escape_heading(bot_ent, b, esc_yaw, 0.65f, false);
         VectorCopy(b->escape_dir, wish_dir);
         desired_yaw = vectoyaw(wish_dir);
     }
@@ -2452,15 +2634,17 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
                 VectorNormalize(to_target);
                 VectorCopy(to_target, wish_dir);
             }
-            /* Only jump toward an elevated waypoint if it's genuinely within single-jump ledge height
-             * (22..50u), close (<92u), NOT stuck, and has clear jumpable ledge space ahead! */
-            if (dz > 22.0f && dz <= 50.0f && d2d < 92.0f &&
-                b->stuck_accum < 0.25f && VectorLength(wish_dir) > 0.1f)
+            /* Jump onto an elevated table/crate/ledge (e.g. team_jf's 34u safe tables, elevated bags/items)
+             * ONLY when our 4-trace geometric ledge test confirms a true 19..45u vertical step with headroom! */
+            if (dz > 16.0f && dz <= 58.0f && d2d < 120.0f && VectorLength(wish_dir) > 0.1f)
             {
                 qboolean ledge_ok = false, haz = false;
                 jb_probe_dir(bot_ent, vectoyaw(wish_dir), 72.0f, &ledge_ok, &haz);
                 if (ledge_ok && !haz)
+                {
                     want_jump = true;
+                    force_ledge_jump = true;
+                }
             }
         }
         desired_yaw = (VectorLength(wish_dir) > 0.1f) ? vectoyaw(wish_dir) : b->cur_angles[YAW];
@@ -2545,33 +2729,113 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
         }
     }
 
-    /* 7-ray context feeler steering around walls, doorways, crates, and hazards.
-     * Exceptions: direct safe touch (<140u) OR final run-up onto a JB_EDGE_JUMP ledge lip (<84u). */
+    /* 9-ray context feeler steering + wall-normal tangent sliding around walls, corners, and tables.
+     * Special care for elevated Bagman safes (like team_jf's 34u countertops): ALWAYS probe straight
+     * ahead for a jumpable table so bots hop cleanly up onto the safe instead of stalling against it! */
     best_yaw = desired_yaw;
-    if (!(has_target && !escaping &&
-          (((b->goal_type == JB_GOAL_BM_DEPOSIT || b->goal_type == JB_GOAL_BM_RAID_SAFE) &&
-            jb_dist2d(bot_ent->s.origin, desired_pos) < 140.0f &&
-            fabsf(desired_pos[2] - bot_ent->s.origin[2]) < 64.0f) ||
-           (approach_takeoff && jb_dist2d(bot_ent->s.origin, desired_pos) < 84.0f))))
     {
-        for (i = 0; i < 7; i++)
-        {
-            float y = JB_AngleMod(desired_yaw + feeler_offsets[i]);
-            qboolean step_ok = false, haz = false;
-            float frac = jb_probe_dir(bot_ent, y, 96.0f, &step_ok, &haz);
-            float align = cosf(feeler_offsets[i] * (JB_PI / 180.0f));
-            float sc = frac * 1.40f + align * 0.72f;
+        qboolean near_safe = (has_target && !escaping &&
+                              (b->goal_type == JB_GOAL_BM_DEPOSIT || b->goal_type == JB_GOAL_BM_RAID_SAFE) &&
+                              jb_dist2d(bot_ent->s.origin, desired_pos) < 150.0f &&
+                              fabsf(desired_pos[2] - bot_ent->s.origin[2]) < 72.0f);
+        qboolean near_takeoff = (has_target && !escaping &&
+                                 approach_takeoff && jb_dist2d(bot_ent->s.origin, desired_pos) < 84.0f);
+        qboolean run_feelers = true;
 
-            if (haz)
-                sc -= 2.5f;
-            if (i == 0 && frac > 0.78f && !haz)
-                sc += 0.35f; /* Strong bias to keep straight when clear -> zero zigzagging! */
-            if (i == 0 && step_ok && !haz && !escaping && b->stuck_accum < 0.25f)
-                want_jump = true;
-            if (sc > best_score)
+        if (near_takeoff)
+        {
+            run_feelers = false;
+        }
+        else if (near_safe)
+        {
+            qboolean step0 = false, haz0 = false;
+            float frac0 = jb_probe_dir_ex(bot_ent, desired_yaw, 88.0f, &step0, &haz0, NULL);
+            if (step0 && !haz0)
             {
-                best_score = sc;
-                best_yaw = y;
+                /* Safe sits on a jumpable countertop/crate -> charge straight onto it and jump up! */
+                want_jump = true;
+                force_ledge_jump = true;
+                run_feelers = false;
+            }
+            else if (frac0 > 0.62f && !haz0)
+            {
+                /* Clear path directly into the safe bag -> drive straight in! */
+                run_feelers = false;
+            }
+        }
+
+        if (run_feelers)
+        {
+            vec3_t hit_n0;
+            qboolean step0 = false, haz0 = false;
+            float frac0 = jb_probe_dir_ex(bot_ent, desired_yaw, 96.0f, &step0, &haz0, hit_n0);
+
+            for (i = 0; i < 9; i++)
+            {
+                float y = JB_AngleMod(desired_yaw + feeler_offsets[i]);
+                qboolean step_ok = false, haz = false;
+                float frac = (i == 0) ? frac0 : jb_probe_dir(bot_ent, y, 96.0f, &step_ok, &haz);
+                float align = cosf(feeler_offsets[i] * (JB_PI / 180.0f));
+                float sc = frac * 1.48f + align * 0.68f;
+                if (i == 0)
+                {
+                    step_ok = step0;
+                    haz = haz0;
+                }
+
+                if (haz)
+                    sc -= 2.5f;
+                if (i == 0 && frac > 0.78f && !haz)
+                    sc += 0.38f; /* Strong bias to keep straight when clear -> zero zigzagging! */
+                if (i == 0 && step_ok && !haz && !escaping && b->stuck_accum < 0.65f)
+                {
+                    want_jump = true;
+                    force_ledge_jump = true;
+                    sc += 1.20f; /* Commit straight onto jumpable crate/table instead of veering away! */
+                }
+                if (sc > best_score)
+                {
+                    best_score = sc;
+                    best_yaw = y;
+                }
+            }
+
+            /* Wall-normal tangent slide: whenever straight-ahead hits a vertical wall (NOT a jumpable ledge!),
+             * evaluate both wall-parallel tangents so bots glide smoothly along walls instead of pinning nose-first! */
+            if (frac0 < 0.55f && !step0 && (hit_n0[0] * hit_n0[0] + hit_n0[1] * hit_n0[1]) > 0.16f)
+            {
+                int side;
+                for (side = 0; side < 2; side++)
+                {
+                    vec3_t tang;
+                    float tyaw, tfrac, talign, cur_align, tsc;
+                    qboolean thaz = false;
+                    if (side == 0)
+                    {
+                        tang[0] = -hit_n0[1];
+                        tang[1] =  hit_n0[0];
+                    }
+                    else
+                    {
+                        tang[0] =  hit_n0[1];
+                        tang[1] = -hit_n0[0];
+                    }
+                    tang[2] = 0.0f;
+                    /* Slight outward push off the wall normal so we don't snag wall trim/frames */
+                    tang[0] += hit_n0[0] * 0.18f;
+                    tang[1] += hit_n0[1] * 0.18f;
+                    tyaw = JB_AngleMod(vectoyaw(tang));
+                    tfrac = jb_probe_dir(bot_ent, tyaw, 96.0f, NULL, &thaz);
+                    talign = cosf(JB_AngleDiff(tyaw, desired_yaw) * (JB_PI / 180.0f));
+                    cur_align = cosf(JB_AngleDiff(tyaw, b->cur_angles[YAW]) * (JB_PI / 180.0f));
+                    tsc = tfrac * 1.62f + talign * 0.58f + cur_align * 0.22f;
+                    if (thaz) tsc -= 2.5f;
+                    if (tsc > best_score)
+                    {
+                        best_score = tsc;
+                        best_yaw = tyaw;
+                    }
+                }
             }
         }
     }
@@ -2613,9 +2877,10 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
         VectorNormalize(wish_dir);
     }
 
-    /* Update stuck detector & apply zero-hop lateral/back-out recovery */
+    /* Update stuck detector & apply zero-hop lateral/back-out recovery
+     * (never cancel an active verified jump up onto a crate/safe table!) */
     jb_update_stuck(bot_ent, b, dt, true, on_ladder, desired_yaw);
-    if (b->escape_until > level.time && VectorLength(b->escape_dir) > 0.1f)
+    if (!force_ledge_jump && b->escape_until > level.time && VectorLength(b->escape_dir) > 0.1f)
     {
         /* Immediately switch wish_dir on the very frame stuck recovery triggers! */
         VectorCopy(b->escape_dir, wish_dir);
@@ -2627,8 +2892,9 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
     if (!has_target && best_score < 0.55f)
         b->explore_lock_until = 0.0f;
 
-    /* Look along steered travel path when not aiming at an enemy */
-    if (!b->enemy)
+    /* Look along steered travel path when not aiming at an enemy
+     * (or briefly verifying a fresh kill during kill_linger_until!) */
+    if (!b->enemy && level.time >= b->kill_linger_until)
     {
         b->ideal_angles[YAW] = best_yaw;
         if (has_target)
@@ -2669,10 +2935,11 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
     {
         ucmd->upmove = -200;
     }
-    else if (want_jump && b->jump_cooldown < level.time && bot_ent->groundentity && b->stuck_accum < 0.25f)
+    else if (want_jump && b->jump_cooldown < level.time && bot_ent->groundentity &&
+             (force_ledge_jump ? (b->stuck_accum < 0.75f) : (b->stuck_accum < 0.25f)))
     {
         ucmd->upmove = 280;
-        b->jump_cooldown = level.time + 0.95f;
+        b->jump_cooldown = level.time + (force_ledge_jump ? 0.55f : 0.95f);
     }
     else
     {

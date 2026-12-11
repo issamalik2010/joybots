@@ -306,7 +306,32 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
         float d, score = 0.0f, dist_factor;
         qboolean timing_respawn = false;
 
-        if (!it->discovered || !it->ent || !it->ent->inuse)
+        /* Urgent opportunistic weapon sight check when only holding Pistol/Pipe:
+         * if a real weapon (Shotgun/Tommy/HMG/Bazooka/GL/Flamer) is right nearby (<480u) and live
+         * in line-of-sight, spot it immediately so bots grab a Shotgun 4 steps away instead of pistol-dueling! */
+        if (!it->discovered)
+        {
+            if (!has_gun && (it->kind == JB_ITEM_HMG || (it->kind == JB_ITEM_WEAPON &&
+                it->weapon_slot != JB_W_PISTOL && it->weapon_slot != JB_W_PIPE)) &&
+                it->ent->solid != SOLID_NOT && !(it->ent->svflags & SVF_NOCLIENT) &&
+                VectorDistance(bot_ent->s.origin, it->origin) < 480.0f &&
+                gi.inPVS(bot_ent->s.origin, it->origin))
+            {
+                vec3_t eye, dst;
+                trace_t ltr;
+                VectorCopy(bot_ent->s.origin, eye); eye[2] += bot_ent->viewheight;
+                VectorCopy(it->origin, dst); dst[2] += 12.0f;
+                ltr = gi.trace(eye, vec3_origin, vec3_origin, dst, bot_ent, MASK_OPAQUE);
+                if (ltr.fraction >= 0.95f || ltr.ent == it->ent)
+                {
+                    it->discovered = 1;
+                    it->available = 1;
+                }
+            }
+            if (!it->discovered)
+                continue;
+        }
+        if (!it->ent || !it->ent->inuse)
             continue;
         if (it->nearest_node >= 0 && JB_NavIsTaboo(b, it->nearest_node))
             continue;
@@ -335,7 +360,8 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
         case JB_ITEM_HMG:
             if (!has_hmg)
             {
-                score = (has_gun ? 148.0f : 225.0f) * b->profile.hmg_priority;
+                score = (has_gun ? 148.0f : 275.0f) * b->profile.hmg_priority;
+                if (!has_gun && d < 420.0f) score += 165.0f; /* Immediate nearby HMG grab beats pistol fight! */
                 if (has_cool) score += 35.0f; /* Already have cooling mod -> HMG is #1! */
             }
             else if (jb_weapon_ammo_ratio(bot_ent, JB_W_HMG) < 0.45f)
@@ -398,10 +424,12 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
             else if (!jb_owns_weapon_slot(bot_ent, it->weapon_slot))
             {
                 float wpref = (it->weapon_slot < JB_W_COUNT) ? w_prefs[it->weapon_slot] : 0.1f;
-                /* Unarmed bots urgently sprint for ANY real weapon (Shotgun, Tommy, Bazooka, GL, Flamer);
-                 * once armed, weight strongly by each persona's signature favorite weapons! */
-                float base_w = has_hmg ? (bagman ? 24.0f : 42.0f) : (has_gun ? (bagman ? 38.0f : 56.0f) : 185.0f);
-                score = base_w * (0.50f + wpref * 2.8f);
+                /* Unarmed bots urgently sprint for ANY nearby real weapon (Shotgun, Tommy, Bazooka, GL, Flamer);
+                 * if one is right next to us (<420u), grab it IMMEDIATELY instead of shooting with the Pistol! */
+                float base_w = has_hmg ? (bagman ? 24.0f : 42.0f) : (has_gun ? (bagman ? 38.0f : 56.0f) : 235.0f);
+                score = base_w * (0.55f + wpref * 2.4f);
+                if (!has_gun && d < 420.0f)
+                    score += 185.0f * (1.0f - d / 560.0f);
             }
             else if (jb_weapon_ammo_ratio(bot_ent, it->weapon_slot) < 0.30f)
             {
@@ -512,7 +540,9 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
                 d = VectorDistance(bot_ent->s.origin, e->s.origin);
                 if (d > 820.0f) continue;
                 if (!gi.inPVS(bot_ent->s.origin, e->s.origin)) continue;
-                sc = (is_hmg_drop ? (210.0f * b->profile.hmg_priority) : 185.0f) / (1.0f + d / 520.0f);
+                sc = (is_hmg_drop ? (230.0f * b->profile.hmg_priority) : 225.0f) / (1.0f + d / 520.0f);
+                if (!has_gun && d < 420.0f)
+                    sc += 180.0f * (1.0f - d / 560.0f);
             }
         }
 
@@ -744,6 +774,31 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         b->next_goal_time = 0.0f;
     }
 
+    /* Immediate weapon-grab preemption: if only holding Pistol/Pipe and NOT currently heading to a real weapon,
+     * re-evaluate immediately if an available real weapon is right next to us (<420u)! */
+    if (!JB_BotHasRealWeapon(bot_ent) &&
+        !(b->goal_type == JB_GOAL_ITEM && b->goal_ent && b->goal_ent->inuse && b->goal_ent->classname &&
+          strncmp(b->goal_ent->classname, "weapon_", 7) == 0 &&
+          strcmp(b->goal_ent->classname, "weapon_pistol") != 0 &&
+          strcmp(b->goal_ent->classname, "weapon_crowbar") != 0))
+    {
+        int wi;
+        for (wi = 0; wi < jb_nav.num_items; wi++)
+        {
+            jb_known_item_t *it = &jb_nav.items[wi];
+            if ((it->kind == JB_ITEM_HMG || (it->kind == JB_ITEM_WEAPON &&
+                 it->weapon_slot != JB_W_PISTOL && it->weapon_slot != JB_W_PIPE)) &&
+                it->ent && it->ent->inuse && it->ent->solid != SOLID_NOT &&
+                !(it->ent->svflags & SVF_NOCLIENT) &&
+                VectorDistance(bot_ent->s.origin, it->origin) < 420.0f)
+            {
+                b->goal_lock_until = 0.0f;
+                b->next_goal_time = 0.0f;
+                break;
+            }
+        }
+    }
+
     if (level.time >= b->next_goal_time ||
         (b->goal_type == JB_GOAL_ITEM && b->goal_ent &&
          (!b->goal_ent->inuse || b->goal_ent->solid == SOLID_NOT || (b->goal_ent->svflags & SVF_NOCLIENT))))
@@ -803,12 +858,14 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         b->next_path_time = level.time + 0.65f + random() * 0.25f;
     }
 
-    /* Bagman crouch-to-scoop: Kingpin cash_touch() requires PMF_DUCKED to pick up resting $10 cashrolls! */
+    /* Bagman crouch-to-scoop: Kingpin cash_touch() requires PMF_DUCKED to pick up resting floor $10 cashrolls!
+     * Strictly guard height (dz < 14u) so bots NEVER crouch beneath elevated bags/safes on crates or tables! */
     if (jb_is_bagman() && bot_ent->client->pers.currentcash < MAX_CASH_PLAYER)
     {
         qboolean need_duck = false;
         if (b->goal_ent && b->goal_ent->inuse && b->goal_ent->currentcash > 0 &&
             b->goal_ent->movetype == MOVETYPE_NONE &&
+            (b->goal_ent->s.origin[2] - bot_ent->s.origin[2]) < 14.0f &&
             VectorDistance(bot_ent->s.origin, b->goal_ent->s.origin) < 88.0f)
         {
             need_duck = true;
@@ -816,13 +873,14 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         else if (b->goal_type == JB_GOAL_BM_CASH_DROP &&
                  VectorDistance(bot_ent->s.origin, b->goal_pos) < 120.0f)
         {
-            /* Scan immediate vicinity for resting floor bills */
+            /* Scan immediate vicinity for resting floor bills (NOT elevated bags!) */
             int ci;
             for (ci = 1; ci < globals.num_edicts; ci++)
             {
                 edict_t *ce = &g_edicts[ci];
                 if (ce->inuse && ce->currentcash > 0 && ce->movetype == MOVETYPE_NONE &&
                     ce->solid == SOLID_TRIGGER &&
+                    (ce->s.origin[2] - bot_ent->s.origin[2]) < 14.0f &&
                     VectorDistance(bot_ent->s.origin, ce->s.origin) < 88.0f)
                 {
                     need_duck = true;
@@ -974,7 +1032,7 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
                 VectorCopy(b->goal_pos, c); c[2] += 18.0f;
                 tr = gi.trace(a, vec3_origin, vec3_origin, c, bot_ent, MASK_SOLID);
                 if (tr.fraction == 1.0f || tr.ent == b->goal_ent ||
-                    (is_safe_goal && tr.fraction >= 0.78f && fabsf(b->goal_pos[2] - bot_ent->s.origin[2]) < 72.0f))
+                    (is_safe_goal && tr.fraction >= 0.60f && fabsf(b->goal_pos[2] - bot_ent->s.origin[2]) < 72.0f))
                 {
                     VectorCopy(b->goal_pos, steer_target);
                     has_steer_target = true;
@@ -1032,6 +1090,22 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
     }
     else
     {
+        /* Brief human post-kill confirmation linger: track fallen target ~0.28-0.52s before glancing away */
+        if (level.time < b->kill_linger_until)
+        {
+            vec3_t eye, dir, tang;
+            VectorCopy(bot_ent->s.origin, eye);
+            eye[2] += bot_ent->viewheight;
+            VectorSubtract(b->kill_linger_pos, eye, dir);
+            if (VectorLength(dir) > 8.0f)
+            {
+                vectoangles(dir, tang);
+                while (tang[PITCH] > 180.0f)  tang[PITCH] -= 360.0f;
+                while (tang[PITCH] < -180.0f) tang[PITCH] += 360.0f;
+                b->ideal_angles[YAW] = JB_AngleMod(tang[YAW]);
+                b->ideal_angles[PITCH] = tang[PITCH];
+            }
+        }
         /* Out of combat: hold best preferred weapon ready */
         JB_CombatSelectWeapon(bot_ent, b, b->profile.engage_dist);
     }

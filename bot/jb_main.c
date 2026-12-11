@@ -73,7 +73,11 @@ jb_bot_t *JB_GetBot(const edict_t *ent)
 
 unsigned char JB_GetBotPrefixByte(void)
 {
-    unsigned char pfx = 0xAB; /* '+' | 0x80: gold '+' in KPX console/chat, bright-white '+' in stock, '+' on scoreboard, '«' in logs; unspoofable! */
+    /* Default 7-bit '+' (0x2B): < 0x80 so Kingpin/KPX console.c NEVER routes bot killfeed,
+     * deposit, steal, or join notices into the chat area (byte 0 >= 0x80 triggers chat mode!),
+     * 0 collisions across all demo names, clean in Hambloch logs, and unspoofable by humans
+     * because JB_SanitizeHumanName() strips leading '+' / high-bit bytes from human names. */
+    unsigned char pfx = '+';
 
     if (jb_name_prefix && jb_name_prefix->string && jb_name_prefix->string[0])
     {
@@ -81,17 +85,15 @@ unsigned char JB_GetBotPrefixByte(void)
         if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X') && s[2])
         {
             unsigned long v = strtoul(s + 2, NULL, 16);
-            unsigned char b = (unsigned char)(v & 0xFF);
-            unsigned char base = (unsigned char)(b & 0x7F);
+            unsigned char base = (unsigned char)(v & 0x7F);
             if (base > ' ' && base < 127 && base != '\\' && base != '"' && base != ';' && base != '%')
-                pfx = b;
+                pfx = base; /* Always 7-bit (< 0x80) so system lines never leak into chat */
         }
         else
         {
-            unsigned char b = (unsigned char)s[0];
-            unsigned char base = (unsigned char)(b & 0x7F);
+            unsigned char base = (unsigned char)((unsigned char)s[0] & 0x7F);
             if (base > ' ' && base < 127 && base != '\\' && base != '"' && base != ';' && base != '%')
-                pfx = b;
+                pfx = base;
         }
     }
     return pfx;
@@ -212,7 +214,7 @@ void JB_InitGame(void)
     jb_autofill      = gi.cvar("jb_autofill", "1", 0);
     jb_min_players   = gi.cvar("jb_min_players", "0", 0);
     jb_max_players   = gi.cvar("jb_max_players", "0", 0);
-    jb_name_prefix   = gi.cvar("jb_name_prefix", "0xAB", 0);
+    jb_name_prefix   = gi.cvar("jb_name_prefix", "+", 0);
     jb_chat          = gi.cvar("jb_chat", "1", 0);
     jb_debug         = gi.cvar("jb_debug", "0", 0);
     jb_save_knowledge = gi.cvar("jb_save_knowledge", "1", 0);
@@ -636,6 +638,7 @@ void JB_OnPlayerDamage(edict_t *targ, edict_t *attacker, vec3_t dir, int damage)
         return;
     b->last_hurt_time = level.time;
     b->last_attacker = attacker;
+    b->kill_linger_until = 0.0f; /* Fresh threat immediately overrides post-kill confirmation */
     if (dir)
         VectorCopy(dir, b->last_hurt_dir);
     /* Force rapid goal re-eval if hurt hard while holding cash or dropping low HP */
@@ -666,6 +669,7 @@ void JB_OnPlayerKilled(edict_t *targ, edict_t *attacker, int mod)
         bt->path_len = 0;
         bt->air_jumping = false;
         bt->goal_lock_until = 0.0f;
+        bt->kill_linger_until = 0.0f;
 
         if (attacker && attacker != targ && att_slot >= 0 && att_slot < MAX_CLIENTS)
         {
@@ -682,6 +686,17 @@ void JB_OnPlayerKilled(edict_t *targ, edict_t *attacker, int mod)
 
     if (ba && attacker != targ)
     {
+        if (targ)
+        {
+            /* Brief human post-kill verification linger (~0.26-0.52s, shorter for faster/higher-skill personas) */
+            float sk = ba->profile.skill * ba->skill_mult * (jb_skill ? jb_skill->value : 1.0f);
+            float linger = 0.46f - (sk - 0.7f) * 0.16f + (1.0f - ba->profile.aggression) * 0.08f;
+            if (linger < 0.24f) linger = 0.24f;
+            if (linger > 0.56f) linger = 0.56f;
+            VectorCopy(targ->s.origin, ba->kill_linger_pos);
+            ba->kill_linger_pos[2] += 6.0f;
+            ba->kill_linger_until = level.time + linger;
+        }
         if (targ_slot >= 0 && targ_slot < MAX_CLIENTS)
             ba->killed_by_count[targ_slot] = 0;
 

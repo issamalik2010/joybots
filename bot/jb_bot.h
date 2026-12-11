@@ -30,7 +30,7 @@
 #define JB_GRID_DIM             64
 
 #define JB_JBK_MAGIC            0x314B424Au /* "JBK1" */
-#define JB_JBK_VERSION          2
+#define JB_JBK_VERSION          3
 
 /* Weapon slots matching demo miner order */
 enum {
@@ -387,6 +387,8 @@ typedef struct {
     float           next_weap_switch;
     int             recent_kills;
     float           last_kill_time;
+    float           kill_linger_until;
+    vec3_t          kill_linger_pos;
 
     /* Personal item knowledge (honest fog-of-war + team sharing) */
     byte            item_seen[JB_MAX_ITEMS_KNOWN];

@@ -1720,7 +1720,7 @@ void Cmd_Say_f (edict_t *ent, qboolean team, qboolean arg0)
 	{
 		if (!ent->client->pers.anonwarn)
 		{
-			gi.cprintf(ent, PRINT_CHAT, "anonymous text is not allowed on this server\n");
+			gi.cprintf(ent, PRINT_HIGH, "anonymous text is not allowed on this server\n");
 			ent->client->pers.anonwarn++;
 		}
 		return;
@@ -1749,7 +1749,7 @@ void Cmd_Say_f (edict_t *ent, qboolean team, qboolean arg0)
 			level.time - cl->flood_when[i] < flood_persecond->value)
 		{
 			cl->flood_locktill = level.time + flood_waitdelay->value;
-			gi.cprintf(ent, PRINT_CHAT, "Flood protection: You can't talk for %d seconds\n",
+			gi.cprintf(ent, PRINT_HIGH, "Flood protection: You can't talk for %d seconds\n",
 				(int)flood_waitdelay->value);
 			return;
 		}
@@ -1759,7 +1759,7 @@ void Cmd_Say_f (edict_t *ent, qboolean team, qboolean arg0)
 			!strcmp( ent->client->flood_lastmsg, text ))
 		{
 			cl->flood_locktill = level.time + flood_waitdelay->value;
-			gi.cprintf(ent, PRINT_CHAT, "Flood protection: You can't talk for %d seconds\n",
+			gi.cprintf(ent, PRINT_HIGH, "Flood protection: You can't talk for %d seconds\n",
 				(int)flood_waitdelay->value);
 			return;
 		}

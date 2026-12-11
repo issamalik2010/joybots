@@ -38,10 +38,64 @@ cvar_t          *jb_save_knowledge = &cvar_save;
 cvar_t          *jb_use_nod_hints  = &cvar_nod;
 cvar_t          *g_cashspawndelay  = &cvar_cash;
 
-/* Mock geometry: optional axis-aligned solid pillar blocking a corner-wrap jump chord */
+/* Mock geometry modes for deterministic physics/trace tests */
 static qboolean mock_pillar_enabled = false;
 static vec3_t   mock_pillar_min = { 40.0f, 35.0f, 0.0f };
 static vec3_t   mock_pillar_max = { 120.0f, 120.0f, 200.0f };
+
+typedef struct { vec3_t mn, mx; } mock_box_t;
+static mock_box_t mock_boxes[16];
+static int        mock_num_boxes = 0;
+
+static qboolean ray_aabb_hit(const vec3_t a, const vec3_t b, const vec3_t bmin, const vec3_t bmax,
+                             float *t_out, vec3_t norm_out, qboolean *startsolid_out)
+{
+    float tmin = 0.0f, tmax = 1.0f;
+    int hit_axis = -1;
+    float hit_sign = 0.0f;
+    int i;
+
+    if (a[0] >= bmin[0] && a[0] <= bmax[0] &&
+        a[1] >= bmin[1] && a[1] <= bmax[1] &&
+        a[2] >= bmin[2] && a[2] <= bmax[2])
+    {
+        if (startsolid_out) *startsolid_out = true;
+        if (t_out) *t_out = 0.0f;
+        if (norm_out) VectorClear(norm_out);
+        return true;
+    }
+
+    for (i = 0; i < 3; i++)
+    {
+        float d = b[i] - a[i];
+        if (fabsf(d) < 1e-6f)
+        {
+            if (a[i] < bmin[i] || a[i] > bmax[i])
+                return false;
+        }
+        else
+        {
+            float t1 = (bmin[i] - a[i]) / d;
+            float t2 = (bmax[i] - a[i]) / d;
+            float sgn = -1.0f;
+            if (t1 > t2) { float tmp = t1; t1 = t2; t2 = tmp; sgn = 1.0f; }
+            if (t1 > tmin) { tmin = t1; hit_axis = i; hit_sign = sgn; }
+            if (t2 < tmax) tmax = t2;
+            if (tmin > tmax)
+                return false;
+        }
+    }
+    if (hit_axis < 0 || tmin < 0.0f || tmin > 1.0f)
+        return false;
+    if (startsolid_out) *startsolid_out = false;
+    if (t_out) *t_out = tmin;
+    if (norm_out)
+    {
+        VectorClear(norm_out);
+        norm_out[hit_axis] = hit_sign;
+    }
+    return true;
+}
 
 static qboolean seg_intersects_aabb(const vec3_t a, const vec3_t b, const vec3_t bmin, const vec3_t bmax)
 {
@@ -81,16 +135,57 @@ static trace_t mock_trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, ed
         return tr;
 
     /* Solid floor plane at z = 0 (with a gap if x in [300..420] and y in [-50..50]) */
-    if (start[2] > 0.0f && end[2] < 0.0f)
     {
-        float t = start[2] / (start[2] - end[2]);
-        float hx = start[0] + t * (end[0] - start[0]);
-        float hy = start[1] + t * (end[1] - start[1]);
-        if (!(hx > 300.0f && hx < 420.0f && hy > -50.0f && hy < 50.0f))
+        float min_z = mins ? mins[2] : 0.0f;
+        float s_bot = start[2] + min_z;
+        float e_bot = end[2] + min_z;
+        if (s_bot > 0.0f && e_bot < 0.0f)
         {
-            tr.fraction = t;
-            tr.endpos[0] = hx; tr.endpos[1] = hy; tr.endpos[2] = 0.0f;
-            tr.plane.normal[2] = 1.0f;
+            float t = s_bot / (s_bot - e_bot);
+            float hx = start[0] + t * (end[0] - start[0]);
+            float hy = start[1] + t * (end[1] - start[1]);
+            if (!(hx > 300.0f && hx < 420.0f && hy > -50.0f && hy < 50.0f))
+            {
+                tr.fraction = t;
+                tr.endpos[0] = hx; tr.endpos[1] = hy; tr.endpos[2] = start[2] + t * (end[2] - start[2]);
+                tr.plane.normal[2] = 1.0f;
+            }
+        }
+    }
+
+    if (mock_num_boxes > 0 && (contentmask & MASK_SOLID))
+    {
+        int bi;
+        for (bi = 0; bi < mock_num_boxes; bi++)
+        {
+            vec3_t emn, emx, nrm;
+            float ht = 1.0f;
+            qboolean ss = false;
+            int k;
+            for (k = 0; k < 3; k++)
+            {
+                emn[k] = mock_boxes[bi].mn[k] - (maxs ? maxs[k] : 0.0f);
+                emx[k] = mock_boxes[bi].mx[k] - (mins ? mins[k] : 0.0f);
+            }
+            if (ray_aabb_hit(start, end, emn, emx, &ht, nrm, &ss))
+            {
+                if (ss)
+                {
+                    tr.startsolid = true;
+                    tr.fraction = 0.0f;
+                    VectorCopy(start, tr.endpos);
+                    VectorClear(tr.plane.normal);
+                    break;
+                }
+                if (ht < tr.fraction)
+                {
+                    tr.fraction = ht;
+                    tr.endpos[0] = start[0] + ht * (end[0] - start[0]);
+                    tr.endpos[1] = start[1] + ht * (end[1] - start[1]);
+                    tr.endpos[2] = start[2] + ht * (end[2] - start[2]);
+                    VectorCopy(nrm, tr.plane.normal);
+                }
+            }
         }
     }
 
@@ -279,7 +374,7 @@ int main(void)
         v1_equiv_sz = (long)(sizeof(jbk_header_t) + 4096L * (24L + 12L * 16L));
         printf("  .jbk v%u size = %ld bytes (v1 fixed equiv = %ld bytes -> %.1f%% savings)\n",
                hdr.version, file_sz, v1_equiv_sz, 100.0 * (1.0 - (double)file_sz / (double)v1_equiv_sz));
-        assert(hdr.magic == JB_JBK_MAGIC && hdr.version == 2 && hdr.num_nodes == 4096);
+        assert(hdr.magic == JB_JBK_MAGIC && hdr.version == JB_JBK_VERSION && hdr.num_nodes == 4096);
         assert(file_sz < v1_equiv_sz / 2);
     }
 
@@ -468,8 +563,144 @@ int main(void)
         }
     }
 
+    printf("\n=== UNIT TEST 4: Walkable 16u/20u Stairs NEVER Jump & NEVER Record JB_EDGE_JUMP ===\n");
+    mock_pillar_enabled = false;
+    mock_num_boxes = 0;
+    {
+        edict_t *p = &mock_edicts[1];
+        edict_t ground_ent;
+        jb_bot_t bot;
+        usercmd_t ucmd;
+        vec3_t wish_out;
+        int s, jump_edges = 0;
+        memset(&ground_ent, 0, sizeof(ground_ent));
+        memset(&bot, 0, sizeof(bot));
+        memset(&ucmd, 0, sizeof(ucmd));
+
+        /* Build 6 standard Kingpin stair steps (16u rise, 20u run: x=20..140, z=0..96) */
+        for (s = 0; s < 6; s++)
+        {
+            VectorSet(mock_boxes[mock_num_boxes].mn, 20.0f + s * 20.0f, -64.0f, 0.0f);
+            VectorSet(mock_boxes[mock_num_boxes].mx, 140.0f, 64.0f, (float)((s + 1) * 16));
+            mock_num_boxes++;
+        }
+
+        /* Standing at foot of stairs (0, 0, 24) steering up toward top (130, 0, 120): MUST NOT JUMP! */
+        level.time = 10.0f;
+        p->groundentity = &ground_ent;
+        VectorSet(p->s.origin, 0.0f, 0.0f, 24.0f);
+        VectorSet(p->velocity, 200.0f, 0.0f, 0.0f);
+        bot.profile.move_pace = 1.0f;
+        bot.cur_angles[YAW] = 0.0f;
+        JB_NavSteer(p, &bot, 0.1f, tv(130.0f, 0.0f, 120.0f), true, &ucmd, wish_out);
+        printf("  Foot of 16u/20u stairs: upmove=%d fwd=%d wish=(%.2f,%.2f)\n",
+               ucmd.upmove, ucmd.forwardmove, wish_out[0], wish_out[1]);
+        assert(ucmd.upmove == 0);
+        assert(wish_out[0] > 0.85f);
+
+        /* Verify jb_can_walk_stairs_between returns TRUE from foot to top of stairs! */
+        assert(jb_can_walk_stairs_between(tv(0.0f, 0.0f, 24.0f), tv(125.0f, 0.0f, 120.0f), p) == true);
+
+        /* Even if an actor hops halfway up the stairs, JB_NavRecordActor MUST NOT emit JB_EDGE_JUMP! */
+        JB_NavLevelInit("unit_stairs_map");
+        VectorSet(jb_nav.bounds_min, -512.0f, -512.0f, -64.0f);
+        VectorSet(jb_nav.bounds_max,  512.0f,  512.0f, 256.0f);
+        jb_grid_rebuild();
+        level.time = 12.0f;
+        p->groundentity = &ground_ent;
+        VectorSet(p->s.origin, 0.0f, 0.0f, 24.0f);
+        VectorSet(p->velocity, 200.0f, 0.0f, 0.0f);
+        JB_NavRecordActor(p);
+        level.time = 12.1f;
+        p->groundentity = NULL;
+        VectorSet(p->s.origin, 24.0f, 0.0f, 52.0f);
+        VectorSet(p->velocity, 200.0f, 0.0f, 210.0f);
+        JB_NavRecordActor(p);
+        level.time = 12.3f;
+        p->groundentity = &ground_ent;
+        VectorSet(p->s.origin, 68.0f, 0.0f, 72.0f);
+        VectorSet(p->velocity, 200.0f, 0.0f, 0.0f);
+        JB_NavRecordActor(p);
+        for (i = 0; i < jb_nav.num_nodes; i++)
+        {
+            int ei;
+            for (ei = 0; ei < jb_nav.nodes[i].num_edges; ei++)
+                if (jb_nav.nodes[i].edges[ei].move_type == JB_EDGE_JUMP)
+                    jump_edges++;
+        }
+        printf("  Stair hop recorded JB_EDGE_JUMP edges = %d (must be 0): OK!\n", jump_edges);
+        assert(jump_edges == 0);
+    }
+
+    printf("\n=== UNIT TEST 5: team_jf 34u Elevated Safe Table DOES Jump Cleanly ===\n");
+    mock_num_boxes = 0;
+    {
+        edict_t *p = &mock_edicts[1];
+        edict_t ground_ent;
+        jb_bot_t bot;
+        usercmd_t ucmd;
+        vec3_t wish_out;
+        memset(&ground_ent, 0, sizeof(ground_ent));
+        memset(&bot, 0, sizeof(bot));
+        memset(&ucmd, 0, sizeof(ucmd));
+
+        /* Exact team_jf Dragons safe countertop (brush#579 + supports: x=[480..608], y=[-200..-144], z=[0..34]) */
+        VectorSet(mock_boxes[0].mn, 480.0f, -200.0f, 0.0f);
+        VectorSet(mock_boxes[0].mx, 608.0f, -144.0f, 34.0f);
+        mock_num_boxes = 1;
+
+        /* Bot standing right at the x=480 edge of Dragons safe table (exact stuck pos from bm-joybots-003.dm2!) */
+        level.time = 20.0f;
+        p->groundentity = &ground_ent;
+        VectorSet(p->s.origin, 464.0f, -172.0f, 24.0f);
+        VectorSet(p->velocity, 120.0f, 0.0f, 0.0f);
+        bot.profile.move_pace = 1.0f;
+        bot.goal_type = JB_GOAL_BM_DEPOSIT;
+        VectorSet(bot.goal_pos, 542.0f, -172.0f, 50.0f);
+        bot.cur_angles[YAW] = 0.0f;
+
+        assert(jb_can_walk_stairs_between(tv(464.0f, -172.0f, 24.0f), tv(542.0f, -172.0f, 58.0f), p) == false);
+        JB_NavSteer(p, &bot, 0.1f, tv(542.0f, -172.0f, 50.0f), true, &ucmd, wish_out);
+        printf("  team_jf 34u safe table approach: upmove=%d fwd=%d wish=(%.2f,%.2f)\n",
+               ucmd.upmove, ucmd.forwardmove, wish_out[0], wish_out[1]);
+        assert(ucmd.upmove == 280);
+        assert(wish_out[0] > 0.85f);
+    }
+
+    printf("\n=== UNIT TEST 6: Wall-Normal Tangent Slide (Zero Wall Nose-Pinning) ===\n");
+    mock_num_boxes = 0;
+    {
+        edict_t *p = &mock_edicts[1];
+        edict_t ground_ent;
+        jb_bot_t bot;
+        usercmd_t ucmd;
+        vec3_t wish_out;
+        memset(&ground_ent, 0, sizeof(ground_ent));
+        memset(&bot, 0, sizeof(bot));
+        memset(&ucmd, 0, sizeof(ucmd));
+
+        /* Solid 180u wall directly ahead at x=[44..80] */
+        VectorSet(mock_boxes[0].mn, 44.0f, -200.0f, 0.0f);
+        VectorSet(mock_boxes[0].mx, 80.0f,  200.0f, 180.0f);
+        mock_num_boxes = 1;
+
+        level.time = 25.0f;
+        p->groundentity = &ground_ent;
+        VectorSet(p->s.origin, 0.0f, 0.0f, 24.0f);
+        VectorSet(p->velocity, 180.0f, 0.0f, 0.0f);
+        bot.profile.move_pace = 1.0f;
+        bot.goal_type = JB_GOAL_EXPLORE;
+        bot.cur_angles[YAW] = 5.0f;
+
+        /* Target slightly +Y behind the wall -> must glide along +Y wall tangent without jumping or nose-pinning! */
+        JB_NavSteer(p, &bot, 0.1f, tv(200.0f, 35.0f, 24.0f), true, &ucmd, wish_out);
+        printf("  Solid wall ahead: upmove=%d wish=(%.2f,%.2f)\n", ucmd.upmove, wish_out[0], wish_out[1]);
+        assert(ucmd.upmove == 0);
+        assert(wish_out[1] > 0.70f && wish_out[0] < 0.35f);
+    }
+
     JB_NavLevelShutdown();
     assert(jb_nav.nodes == NULL && jb_nav.grid_next == NULL);
-    printf("\nALL NAV UNIT & STRESS TESTS PASSED!\n");
+    printf("\nALL 6 NAV UNIT & STRESS TESTS PASSED!\n");
     return 0;
 }
