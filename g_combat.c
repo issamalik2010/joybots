@@ -1,6 +1,7 @@
 // g_combat.c
 
 #include "g_local.h"
+#include "bot/jb_bot.h"
 
 #include "voice_bitch.h"
 #include "voice_punk.h"
@@ -187,6 +188,9 @@ void Killed (edict_t *targ, edict_t *inflictor, edict_t *attacker, int damage, v
 	// turn off Flamethrower
 	if (targ->client || (targ->svflags & SVF_MONSTER))
 		targ->s.renderfx2 &= ~RF2_FLAMETHROWER;
+
+	if (targ->client)
+		JB_OnPlayerKilled (targ, attacker, meansOfDeath);
 
 	if (targ->movetype == MOVETYPE_PUSH || targ->movetype == MOVETYPE_STOP || targ->movetype == MOVETYPE_NONE)
 	{	// doors, triggers, etc
@@ -928,6 +932,8 @@ void T_Damage (edict_t *targ, edict_t *inflictor, edict_t *attacker, vec3_t dir,
 			client->damage_blood += take;
 		client->damage_knockback += knockback;
 		VectorCopy (point, client->damage_from);
+		if (take > 0)
+			JB_OnPlayerDamage (targ, attacker, dir, take);
 	}
 }
 
@@ -1731,6 +1737,8 @@ void T_DamageMDX (edict_t *targ, edict_t *inflictor, edict_t *attacker, vec3_t d
 			client->damage_blood += take;
 		client->damage_knockback += knockback;
 		VectorCopy (point, client->damage_from);
+		if (take > 0)
+			JB_OnPlayerDamage (targ, attacker, dir, take);
 	}
 }
 

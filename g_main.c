@@ -1,5 +1,6 @@
 
 #include "g_local.h"
+#include "bot/jb_bot.h"
 
 #include "voice_bitch.h"
 #include "voice_punk.h"
@@ -138,6 +139,8 @@ void ShutdownGame (void)
 	}
 	gi.cvar_set("rconx", buf);
 
+	JB_ShutdownGame ();
+
 	if (keep_admin_status)
 	{
 		buf[0] = 0;
@@ -215,12 +218,75 @@ Returns a pointer to the structure with all entry points
 and global variables
 =================
 */
+/* Safe wrappers around client-targeted engine prints/unicasts so fake-client bots
+ * never trigger kpded2 GAME ERROR logs or crash stock/KPX kingpin.exe. */
+static void (*jb_orig_cprintf) (edict_t *ent, int printlevel, char *fmt, ...);
+static void (*jb_orig_centerprintf) (edict_t *ent, char *fmt, ...);
+static void (*jb_orig_unicast) (edict_t *ent, qboolean reliable);
+
+static void jb_safe_cprintf (edict_t *ent, int printlevel, char *fmt, ...)
+{
+	va_list argptr;
+	char text[2048];
+
+	if (ent && JB_IsBot(ent))
+		return;
+	if (!jb_orig_cprintf)
+		return;
+
+	va_start (argptr, fmt);
+#ifdef _WIN32
+	_vsnprintf (text, sizeof(text) - 1, fmt, argptr);
+#else
+	vsnprintf (text, sizeof(text) - 1, fmt, argptr);
+#endif
+	va_end (argptr);
+	text[sizeof(text) - 1] = '\0';
+	jb_orig_cprintf (ent, printlevel, "%s", text);
+}
+
+static void jb_safe_centerprintf (edict_t *ent, char *fmt, ...)
+{
+	va_list argptr;
+	char text[2048];
+
+	if (!ent || JB_IsBot(ent))
+		return;
+	if (!jb_orig_centerprintf)
+		return;
+
+	va_start (argptr, fmt);
+#ifdef _WIN32
+	_vsnprintf (text, sizeof(text) - 1, fmt, argptr);
+#else
+	vsnprintf (text, sizeof(text) - 1, fmt, argptr);
+#endif
+	va_end (argptr);
+	text[sizeof(text) - 1] = '\0';
+	jb_orig_centerprintf (ent, "%s", text);
+}
+
+static void jb_safe_unicast (edict_t *ent, qboolean reliable)
+{
+	if (ent && JB_IsBot(ent))
+		return;
+	if (jb_orig_unicast)
+		jb_orig_unicast (ent, reliable);
+}
+
 #if __linux__
 __attribute__((visibility("default")))
 #endif
 game_export_t *GetGameAPI (game_import_t *import)
 {
 	gi = *import;
+
+	jb_orig_cprintf = gi.cprintf;
+	jb_orig_centerprintf = gi.centerprintf;
+	jb_orig_unicast = gi.unicast;
+	gi.cprintf = jb_safe_cprintf;
+	gi.centerprintf = jb_safe_centerprintf;
+	gi.unicast = jb_safe_unicast;
 
 	KPX_InitStockLimits ();
 	kpx_active = false;
@@ -507,6 +573,8 @@ void ExitLevel (void)
 	char	command [256];
 	int		count = 0;
 
+	JB_LevelExit ();
+
 	for_each_player (ent,i)
 		count++;
 	if (!count && ResetServer(true))
@@ -558,7 +626,8 @@ void G_RunFrame (void)
 	int		i;
 	edict_t	*ent;
 
-	if (level.framenum == 50 && wait_for_players && !allow_map_voting && !level.lastactive)
+	if (level.framenum == 50 && wait_for_players && !allow_map_voting && !level.lastactive &&
+		!(jb_enable && jb_enable->value > 0 && jb_autofill && jb_autofill->value > 0))
 	{
 		level.lastactive = -1;
 		gi.dprintf("Waiting for players\n");
@@ -850,6 +919,9 @@ void G_RunFrame (void)
 
 	if (level.voteset != NO_VOTES)
 		CheckVote();
+
+	// Step Joybots AI, population backfill, and trail recording
+	JB_RunFrame ();
 
 	// build the playerstate_t structures for all players
 	ClientEndServerFrames ();

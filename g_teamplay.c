@@ -2,6 +2,7 @@
 // g_teamplay.c - teamplay oriented code
 
 #include "g_local.h"
+#include "bot/jb_bot.h"
 
 
 #define	CASH_ROLL			10
@@ -304,6 +305,7 @@ void safebag_touch( edict_t *self, edict_t *other, cplane_t *plane, csurface_t *
 			other->client->fakeThief = 0;
 
 			last_safe_deposit[self->style] = level.time;
+			JB_OnSafeDeposit (other, self->style, amount);
 		}
 
 	}
@@ -338,6 +340,7 @@ void safebag_touch( edict_t *self, edict_t *other, cplane_t *plane, csurface_t *
 			last_safe_withdrawal[self->style] = level.time;
 
 			other->client->resp.stole += amount;
+			JB_OnSafeSteal (other, self->style, amount);
 		}
 
 	}

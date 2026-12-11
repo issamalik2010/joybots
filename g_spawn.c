@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "bot/jb_bot.h"
 
 typedef struct
 {
@@ -1343,6 +1344,8 @@ void SpawnEntities (char *mapname, char *entities, char *spawnpoint)
 			}
 		}
 	}
+
+	JB_LevelInit (level.mapname);
 }
 
 

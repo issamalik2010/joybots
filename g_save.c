@@ -1,5 +1,6 @@
 
 #include "g_local.h"
+#include "bot/jb_bot.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -441,6 +442,8 @@ void InitGame (void)
 		sprintf(buf, "%d", GMF_CLIENTPOV | GMF_CLIENTNOENTS | GMF_WANT_ALL_DISCONNECTS | (teamplay->value ? GMF_CLIENTTEAM : 0));
 		gi.cvar_forceset("g_features", buf);
 	}
+
+	JB_InitGame();
 }
 
 //=========================================================

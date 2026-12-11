@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "bot/jb_bot.h"
 
 static const char *gameheader[] =
 {
@@ -1129,6 +1130,9 @@ Note that it isn't that hard to overflow the 1400 byte message limit!
 
 void DeathmatchScoreboard (edict_t *ent)
 {
+	if (JB_IsBot (ent))
+		return;
+
 	if (ent->client->showscores == SCORE_MAP_VOTE && level.modeset != ENDGAMEVOTE)
 		ent->client->showscores = NO_SCOREBOARD;
 

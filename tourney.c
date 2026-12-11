@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "bot/jb_bot.h"
 
 char maplist[1024][32];
 
@@ -377,17 +378,25 @@ void CheckStartMatch () // 15 countdown before matches
 	}
 }
 
-void CheckStartPub () // 35 second countdown before server starts
+void CheckStartPub () // 35 second countdown before server starts (configurable via jb_pregame_time)
 {
-	if (level.framenum >= 350)
+	int start_frames = 350;
+	if (jb_enable && jb_enable->value > 0 && jb_pregame_time && jb_pregame_time->value > 0)
+	{
+		start_frames = (int)(jb_pregame_time->value * 10.0f);
+		if (start_frames < 10)
+			start_frames = 10;
+	}
+
+	if (level.framenum >= start_frames)
 	{
 		Start_Pub ();
 		return;
 	}
 
-	if ((level.framenum % 10 == 0 ) && (level.framenum > 309))
+	if ((level.framenum % 10 == 0 ) && (level.framenum > start_frames - 41))
 	{
-//		gi.bprintf(PRINT_HIGH,"The game will start in %d seconds\n", (350 - level.framenum) / 10);
+//		gi.bprintf(PRINT_HIGH,"The game will start in %d seconds\n", (start_frames - level.framenum) / 10);
 		gi.WriteByte(svc_stufftext);
 		gi.WriteString("play world/pawnomatic/menubuzz.wav\n");
 		gi.multicast(vec3_origin, MULTICAST_ALL);

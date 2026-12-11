@@ -1,5 +1,6 @@
 
 #include "g_local.h"
+#include "bot/jb_bot.h"
 
 
 qboolean	Pickup_Weapon (edict_t *ent, edict_t *other);
@@ -1081,6 +1082,7 @@ void Touch_Item (edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf
 			other->client->pers.selected_item = other->client->ps.stats[STAT_SELECTED_ITEM] = ITEM_INDEX(ent->item);
 
 		gi.sound(other, CHAN_ITEM, gi.soundindex(ent->item->pickup_sound), 1, ATTN_NORM, 0);
+		JB_OnItemPickup (ent, other);
 	}
 
 	if (!(ent->spawnflags & ITEM_TARGETS_USED))

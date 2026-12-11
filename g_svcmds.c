@@ -1,5 +1,6 @@
 
 #include "g_local.h"
+#include "bot/jb_bot.h"
 
 
 void	Svcmd_Test_f (void)
@@ -267,6 +268,9 @@ of the parameters
 void	ServerCommand (void)
 {
 	char	*cmd;
+
+	if (JB_ServerCommand ())
+		return;
 
 	cmd = gi.argv(1);
 	if (Q_stricmp (cmd, "test") == 0)

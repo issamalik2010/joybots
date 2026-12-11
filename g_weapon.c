@@ -1,5 +1,6 @@
 
 #include "g_local.h"
+#include "bot/jb_bot.h"
 
 extern int hit;
 
@@ -590,6 +591,9 @@ pistols, rifles, etc....
 */
 void fire_bullet (edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick, int hspread, int vspread, int mod)
 {
+	if (self && self->client)
+		JB_OnGunSound (self, start);
+
 	G_DoTimeShiftFor(self);
 
 	fire_lead (self, start, aimdir, damage, kick, TE_GUNSHOT, hspread, vspread, mod);
@@ -608,6 +612,9 @@ Shoots shotgun pellets.  Used by shotgun and super shotgun.
 void fire_shotgun (edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick, int hspread, int vspread, int count, int mod)
 {
 	int		i;
+
+	if (self && self->client)
+		JB_OnGunSound (self, start);
 
 	G_DoTimeShiftFor(self);
 
@@ -1195,6 +1202,9 @@ void rocket_die (edict_t *self, edict_t *inflictor, edict_t *attacker, int damag
 void fire_rocket (edict_t *self, vec3_t start, vec3_t dir, int damage, int speed, float damage_radius, int radius_damage)
 {
 	edict_t	*rocket;
+
+	if (self && self->client)
+		JB_OnGunSound (self, start);
 
 	rocket = G_Spawn();
 	VectorCopy (start, rocket->s.origin);

@@ -1,6 +1,7 @@
 
 #include "g_local.h"
 #include "m_player.h"
+#include "bot/jb_bot.h"
 
 #include "voice_bitch.h"
 #include "voice_punk.h"
@@ -16,7 +17,7 @@ static int CheckClientRejoin(edict_t *ent);
 void think_new_first_raincloud_client (edict_t *self, edict_t *clent);
 void think_new_first_snowcloud_client (edict_t *self, edict_t *clent);
 
-static void playerskin(int playernum, char *s)
+void playerskin(int playernum, char *s)
 {
 	// only update player's skin config if it has changed (saves a bit of bandwidth)
 	if (strcmp(level.playerskins[playernum], s))
@@ -1425,14 +1426,17 @@ ent->bikestate = 0;
 
 	if (ent->solid != SOLID_NOT || ent->client->resp.enterframe == level.framenum)
 	{
-		// send effect
-		gi.WriteByte (svc_muzzleflash);
-		gi.WriteShort (ent - g_edicts);
-		gi.WriteByte (MZ_LOGIN);
-		if (ent->solid != SOLID_NOT)
-			gi.multicast (ent->s.origin, MULTICAST_PVS);
-		else
-			gi.unicast (ent, false);
+		if (ent->solid != SOLID_NOT || !JB_IsBot(ent))
+		{
+			// send effect
+			gi.WriteByte (svc_muzzleflash);
+			gi.WriteShort (ent - g_edicts);
+			gi.WriteByte (MZ_LOGIN);
+			if (ent->solid != SOLID_NOT)
+				gi.multicast (ent->s.origin, MULTICAST_PVS);
+			else
+				gi.unicast (ent, false);
+		}
 	}
 
 	if (level.intermissiontime)
@@ -1547,6 +1551,7 @@ void ClientBegin (edict_t *ent)
 
 	ent->client->pers.lastpacket = curtime;
 
+	if (!JB_IsBot(ent))
 	{ // send weather effects
 		edict_t *cloud = NULL;
 		while (cloud = G_Find(cloud, FOFS(classname), "elements_raincloud"))
@@ -1889,6 +1894,9 @@ qboolean ClientConnect (edict_t *ent, char *userinfo)
 	edict_t	*doot;
 	int j;
 
+	if (!JB_IsSpawningBot())
+		JB_OnHumanConnect(ent);
+
 	ent->client = NULL;
 	ent->inuse = false;
 	ent->flags = 0;
@@ -1977,7 +1985,7 @@ qboolean ClientConnect (edict_t *ent, char *userinfo)
 		ent->client->pers.spectator = PLAYING;
 
 	// check to see if a player was disconnected
-	if (CheckClientRejoin(ent) >= 0)
+	if (!JB_IsBot(ent) && CheckClientRejoin(ent) >= 0)
 	{
 		ent->client->showscores = SCORE_REJOIN;
 		ent->client->pers.spectator = SPECTATING;
@@ -2013,7 +2021,7 @@ void ClientDisconnect (edict_t *ent)
 
 		playernum = ent - g_edicts - 1;
 
-		if (ent->client->resp.time && (ent->client->pers.team || ent->client->resp.score > 0))
+		if (!JB_IsBot(ent) && ent->client->resp.time && (ent->client->pers.team || ent->client->resp.score > 0))
 		{
 			if (level.player_num == 64)
 			{
@@ -2076,6 +2084,9 @@ skiplist:
 
 	ent->classname = "disconnected";
 	ent->client->pers.connected = 0;
+
+	if (!JB_IsBot(ent))
+		JB_OnHumanDisconnect(ent);
 }
 
 //==============================================================
@@ -2746,7 +2757,12 @@ void ClientBeginServerFrame (edict_t *ent)
 	if (level.intermissiontime)
 		return;
 
-	if (client->pers.spectator != SPECTATING && curtime-client->pers.lastpacket >= 5000)
+	if (JB_IsBot(ent))
+	{
+		if (client->pers.spectator != SPECTATING && (level.modeset == MATCH || level.modeset == PUBLIC))
+			ent->client->resp.time++;
+	}
+	else if (client->pers.spectator != SPECTATING && curtime-client->pers.lastpacket >= 5000)
 	{
 		// 5 seconds since last contact from the client
 		gi.bprintf(PRINT_HIGH, "%s has lost contact with the server\n", client->pers.netname);
@@ -2827,6 +2843,9 @@ void cprintf(edict_t *ent, int printlevel, char *fmt, ...)
 {
 	int n;
 	va_list vl;
+
+	if (!ent || JB_IsBot(ent))
+		return;
 
 	assert(printlevel == PRINT_HIGH);
 

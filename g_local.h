@@ -1781,6 +1781,9 @@ struct edict_s
 	char		*health_target3;
 
 	int			launch_delay; // missile launch delay
+
+	/* Joybots sidecar marker (kept strictly at end of edict_s; gclient_s untouched for KPX v4 ABI) */
+	qboolean	jb_is_bot;
 };
 
 // RAFAEL

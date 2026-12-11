@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "m_player.h"
+#include "bot/jb_bot.h"
 
 
 static	edict_t		*current_player;
@@ -1830,6 +1831,7 @@ updatescore:
 		b[0] = 0;
 	}
 donetext:
+	if (JB_IsBot(ent)) return;
 	if (level.intermissiontime) return;
 
 	if (level.framenum > ent->client->resp.checkdelta)
