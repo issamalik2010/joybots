@@ -17,6 +17,7 @@ if exist "assets\personas\*" xcopy /Y /Q "assets\personas\*" "%DEPLOY_DIR%\perso
 if exist "assets\maps\*" xcopy /Y /Q "assets\maps\*" "%DEPLOY_DIR%\maps\" >nul
 if exist "assets\*.cfg" copy /Y "assets\*.cfg" "%DEPLOY_DIR%\" >nul
 if exist "assets\*.ini" copy /Y "assets\*.ini" "%DEPLOY_DIR%\" >nul
+if exist "assets\*.txt" copy /Y "assets\*.txt" "%DEPLOY_DIR%\" >nul
 if exist "assets\*.bat" copy /Y "assets\*.bat" "%DEPLOY_DIR%\" >nul
 
 echo Deployed Joybots to %DEPLOY_DIR%
