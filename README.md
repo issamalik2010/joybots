@@ -11,7 +11,7 @@ Joybots is a standalone **Kingpin: Life of Crime** multiplayer mod (built on dua
   - *Deathmatch:* Item timing, map control, gunfire third-partying, frag hunting, and per-map favorite zones.
   - *Bagman:* Balanced team roles (Cash Runner, Safe Raider, Safe Defender/Interceptor, Map-Control Slayer), floor-projected ceiling cash drops, automatic crouching to scoop resting `$10` bills, persona-specific deposit thresholds, safe-raid alarm response, and `MOD_SAFECAMPER`-compliant safe perimeter defense.
 - **48 Demo-Mined Community Personas + Generic Bots:** Mined from 1,727 real Kingpin matches (recency-weighted toward 2025–2026) with alias/clan-tag merging, separate DM/Bagman weapon & movement signatures, and context-triggered authentic chat/taunts. Review all merges and profiles in [docs/persona_report.md](docs/persona_report.md).
-- **Hambloch-Safe Bot Naming:** Every bot name is prefixed with `~` (configurable via `jb_name_prefix`, verified 0 collisions across all demo names, fitting MonkeyMod's 13-character scoreboard limit) so bots never pollute real players' stats.
+- **Unspoofable Hambloch-Safe Bot Naming:** Every bot name is prefixed with raw byte `0xAB` (`'+' | 0x80`, configurable via `jb_name_prefix`, verified 0 collisions across all demo names, fitting MonkeyMod's 13-character scoreboard limit) — rendering as a gold `+` in KPX console/chat, bright-white `+` in stock Kingpin, crisp `+` on the scoreboard, and stripped automatically from any human name so real players cannot spoof bots or pollute Hambloch stats.
 - **Per-Map Configs, Auto-Sizing & Dynamic Backfill:** Set DM or per-team player counts in `joybots/maps/<map>.cfg` (or leave unconfigured for automatic map-size-based recommendations). Bots automatically disconnect when real humans enter active play and rejoin when humans leave or enter spectator.
 - **Multi-Engine Dual-ABI Compatibility:** 32-bit x86 `gamex86.dll` exporting both `GetGameAPI` (v3) and `GetGameAPIEx` (v4). Runs on `kpded2.exe`, `kingpin_kpx.exe`, and stock `kingpin.exe`.
 
@@ -42,7 +42,7 @@ Deploy or launch from `C:\Games\kingpin2\joybots`:
 - `jb_skill` (`1.0`) — Global skill multiplier (`0.3`–`3.0`).
 - `jb_autofill` (`1`) — Enable dynamic human join/spec/leave backfill.
 - `jb_min_players` (`0`) / `jb_max_players` (`0`) — Optional global population clamps (`0` = use map config / auto-sizing).
-- `jb_name_prefix` (`"~"`) — Single-character Hambloch-safe prefix before every bot name.
+- `jb_name_prefix` (`"0xAB"`) — Unspoofable Hambloch-safe prefix byte (`0xAB` = gold `+` in KPX console/chat, `+` on scoreboard) before every bot name; human attempts to use this prefix are stripped automatically.
 - `jb_chat` (`1`) — Toggle authentic persona taunts/chat.
 - `jb_save_knowledge` (`1`) — Persist learned map graphs to `knowledge/<map>.jbk`.
 - `jb_use_nod_hints` (`1`) — Allow read-only `main/nav/*.nod` soft hints when no `.jbk` exists.

@@ -106,14 +106,155 @@ CLAN_SUFFIX_RE = re.compile(
 # Stock placeholder names shared by random newcomers (keep in generic pool, not named personas)
 PLACEHOLDER_NAMES = {"unnamed", "badinfo", "player", "thug", "kingpin", "name"}
 
-# Goodbye/AFK/meta phrases that should never fire as combat kill/death/steal taunts
-NON_COMBAT_CHAT = {
-    "bb", "bye", "cya", "gtg", "gtg guys", "gotta go", "l8tr", "later", "brb",
-    "afk", "spec", "specs join in", "scope", "lag", "re", "sec", "1 sec",
-    "welcome back", "wb", "ty", "thx", "thanks", "np",
-}
+# Strict situational chat filters (OMIT anything whose exact trigger isn't clear!)
+RE_PURE_GG = re.compile(
+    r"^(?:g+g+s?|g+g+'?s|ggz|gg\s+all|gg\s+wp|ggwp|good\s+games?|gfg|bg|"
+    r"close\s+game|close\s+one|nice\s+game|fun\s+game|good\s+one\s+all)[!\.\s]*$",
+    re.IGNORECASE,
+)
+
+RE_PURE_JOIN = re.compile(
+    r"^(?:hi+|hiya|hey+|heya|hayy+|hello+|yo+|sup|wassup|what'?s\s+up|howdy|"
+    r"evening|afternoon|morning|gl\s*hf|glhf|hf)"
+    r"(?:\s+(?:all|guys|everyone|everybody|peeps|folks|y'?all))?[!\.\?\s:\)]*$",
+    re.IGNORECASE,
+)
+
+RE_TEAMS_COMPLAINT = re.compile(
+    r"(?:\b(?:teams|tteams|yteams|even\s+teams|even\s+up|fix\s+teams|mix\s+teams|"
+    r"unstack|stacked|unfair\s+teams|rebalance|balance\s+teams|look\s+at\s+the\s+line\s*up|"
+    r"what\s+happened\s+to\s+our\s+team|fuck\s+happened\s+to\s+our\s+team)\b)",
+    re.IGNORECASE,
+)
+TEAMS_EXCLUDE_SUBSTRS = (
+    "ffa", "dont care", "don't care", "cool teams", "finally even", "fiannllly",
+    "teams or maps", "switched teams", "if only", "good teams", "gg", "great teams",
+    "like teams", "love teams", "joined", "join ", "auto teams", "make it",
+    "want teams", "no teams", "what teams", "which team", "team chat", "rocket",
+    "joysey", "skillfull", "we are the team", "even up the score", "teams maybe",
+    "team nam", "seem pretty good", "seems the way", "looking good", "look fine",
+    "fixed", "both his", "shotgun teams", "i will even up",
+)
+
+# Meta / map-vote / non-combat / conversational phrases that must NEVER become combat taunts
+META_EXCLUDE_PATTERNS = re.compile(
+    r"\b(?:map|maps|vote|voting|voteban|yes|no|ping|pings|lag|lagging|fps|record|recording|"
+    r"demo|server|spec|specs|spectate|brb|afk|bb|bye|cya|cyaz|gtg|gotta\s+go|later|l8tr|"
+    r"smoke|piss|pee|dinner|food|drink|beer|coffee|work|sleep|bed|night|gn|tomorrow|"
+    r"discord|steam|kpx|kpded|texture|textures|mod|patch|download|install|update|"
+    r"settings|mouse|config|cfg|fov|sensitivity|sound|volume|mic|headset|monitor|"
+    r"baggie|bagman|dm|ffa|hitmen|ctf|next|brick|tracks|stack|kpdm|grave|sickre|"
+    r"mario|paint|mini\s*game|movie|song|band|weather|president|cia|store|youtube|"
+    r"hit\s+f|press\s+f|bind|unbind|console|rcon|admin|kick|ban|muting|mute|thanks|thx|ty|wb|"
+    r"welcome\s+back|how\s+are|what\s+did|where\s+is|who\s+is|why\s+did|i\s+think|i\s+mean|"
+    r"kind\s+of\s+like|because|probably|actually|honestly|remember|supposed\s+to|"
+    r"desktop|clicking|benz|suv|state\s+farm|hobbits|pregnancy|friends|forgot|joins|"
+    r"brett|exiled|gg|ggs|pinfo|stairway|blimp|birthday|water|floor|left\s+of|prefer|"
+    r"green\s+is|in\s+there|jump\s+on|play\s+kp|at\s+money|not\s+for)\b",
+    re.IGNORECASE,
+)
+
+# Strict full-message situational exclamations (if we can't be 100% sure why they said it, OMIT IT!)
+RE_KILL_TAUNT = re.compile(
+    r"^(?:boom|kaboom|pow(?:\s+pow)?|bam|bang|splat|pop|owned|pwned|rekt|wrecked|crushed|"
+    r"smoked|smokin|melted|fried|roasted|burned|busted|dropped|sit\s+down|gotcha|got\s+u|"
+    r"got\s+you|got\s+em|got\s+him|got\s+her|nice\s+try|nt|nope|denied|not\s+today|"
+    r"too\s+easy|ez|easy|clean|sweet|headshot|sniped|tagged|hup\s+hup|eat\s+that|"
+    r"eat\s+it|get\s+some|suck\s+it|ouch|oooh|oof|rip|haha+|hehe+|lol|lmao|rofl|"
+    r"woot|woo+|hell\s+yeah|fuck\s+yeah|yess+|oops|sorry|sry|ahh\s+sry|my\s+bad|"
+    r"take\s+that|stay\s+down|sorry\s+you\s+spooked\s+me|haha\s+\d)[!\.\?\s]*$",
+    re.IGNORECASE,
+)
+
+RE_DEATH_REACTION = re.compile(
+    r"^(?:ns|n1|nice|nice\s+shot|good\s+shot|great\s+shot|good\s+one|wp|well\s+played|"
+    r"damn|dam|dammit|damnit|god\s+damn|fuck|fucks|fucking\s+bs|fucking\s+hell|shit|shitty|"
+    r"bs|pure\s+bs|bullshit|horse\s*shit|wtf|wth|ffs|jfc|smh|omg|omfg|ow+|ouch|oof|ugh|"
+    r"arg+|argh|gah|grr+|crap|lucky|lucky\s+shot|how|what|no\s+way|unreal|insane|wow|whoa|"
+    r"jeez|geez|jesus|christ|cheap|camper|camping|bastard|jerk|bitch|got\s+me|oops|my\s+bad|"
+    r"what\s+the\s+fuck|wtf\s+was\s+that|lol|lmao|haha+)[!\.\?\s]*$",
+    re.IGNORECASE,
+)
+
+RE_BAGMAN_REACTION = re.compile(
+    r"\b(?:cash|money|safe|bag|bags|thief|steal|stole|stolen|rob|robbed|heist|bank|banked|"
+    r"deposit|deposited|payday|rich|broke|mine|ours|yoink|defend|guard|on\s+guard|watch\s+safe|"
+    r"our\s+safe|the\s+safe|get\s+him|stop\s+him|kill\s+him|greedy|jackpot|loot|counterfit)\b",
+    re.IGNORECASE,
+)
+
+RE_RIVAL_DEATH = re.compile(
+    r"\b(?:fuck|f\s*u|fu|damn|dam|dammit|hate|stop|ns|n1|nice|good\s+shot|lucky|bs|bullshit|"
+    r"wtf|ouch|ow+|oof|god|jerk|dick|ass|bitch|bastard|cheap|camper|camp|hax|cheat|aimbot|"
+    r"got\s+me|killing\s+me|kill\s+me|leave\s+me|cmon|come\s+on|ffs|wow|lol|flames)\b",
+    re.IGNORECASE,
+)
+
+RE_RIVAL_KILL = re.compile(
+    r"\b(?:gotcha|got\s+u|got\s+you|got\s+yua|boom|pow|sit\s+down|owned|rekt|lol|lmao|haha|hehe|"
+    r"sorry|sry|oops|nice\s+try|nt|nope|denied|eat\s+that|ouch|oof|rip|sweet)\b",
+    re.IGNORECASE,
+)
 
 GENERIC_FILLER_CHAT = {"lol", "lmao", "rofl", "haha", "hehe", "heh", "ok", "k", "kk", "yep", "yup", "nope", "hm", "hmm"}
+
+# Community nickname aliases -> canonical handle substring (used ONLY for exact rival detection)
+KNOWN_NICKNAMES: Dict[str, str] = {
+    "joy": "joyeuse",
+    "joyeuse": "joyeuse",
+    "lou": "louie68",
+    "louie": "louie68",
+    "louie68": "louie68",
+    "titan": "titan",
+    "rossi": "rossi",
+    "willy": "willynelson",
+    "willynelson": "willynelson",
+    "taint": "taint",
+    "hudders": "hudson",
+    "hudson": "hudson",
+    "elf": "elfor",
+    "elfor": "elfor",
+    "kore": "kore",
+    "core": "kore",
+    "sock": "socratez",
+    "soc": "socratez",
+    "socratez": "socratez",
+    "scrtz": "socratez",
+    "cent": "centurion",
+    "centurion": "centurion",
+    "casper": "casper",
+    "beedub": "beedubchamp",
+    "bdub": "beedubchamp",
+    "mrdamage": "mrdamage",
+    "mr d": "mrdamage",
+    "mrd": "mrdamage",
+    "killa": "killa",
+    "yakumo": "yakumo",
+    "yak": "yakumo",
+    "yuak": "yakumo",
+    "willdeharp": "willdeharp",
+    "dantan": "dantan",
+    "bloodklot": "bl00dkl0t",
+    "bk": "bl00dkl0t",
+    "homem": "homem_sancto",
+    "turnip": "turnip",
+    "kuba": "kuba18i",
+    "trickle": "trickle",
+    "godfet": "godfet",
+    "sodomizer": "sodomizer",
+    "saintrat": "saintrat",
+    "rat": "rat",
+    "cleo": "cleopatra",
+    "nam": "nam",
+    "n@m": "nam",
+    "kush": "kush",
+    "krypto": "krypto",
+    "toast": "toast",
+    "t0ast": "toast",
+    "t0@st": "toast",
+    "bigdaddy": "bigdaddy",
+    "misterx": "mister_x",
+}
 
 GENERIC_BOT_NAMES = [
     "Thug", "Blunt", "Lamont", "Fingers", "BigWillie", "Louie",
@@ -228,13 +369,13 @@ def parse_skin_parts(skin_str: str) -> Tuple[str, str, str, str]:
 
 
 def is_team_skin(body: str, legs: str) -> Optional[str]:
-    """MonkeyMod Bagman team skins:
-    Dragons: male_thug=(031,031), female_chick=(032,033), male_runt=(030,031)
-    Nikki:   male_thug=(091,058), female_chick=(058,056), male_runt=(056,058)
+    """Exact MonkeyMod p_client.c:1734-1750 Bagman team skins:
+    Team 1 (Dragons): male_thug=(091,058), female_chick=(058,056), male_runt=(056,058)
+    Team 2 (Nikki):   male_thug=(031,031), female_chick=(032,033), male_runt=(030,031)
     """
-    if (body, legs) in (("031", "031"), ("032", "033"), ("033", "032"), ("030", "031")):
-        return "dragons"
     if (body, legs) in (("091", "058"), ("058", "056"), ("056", "058"), ("058", "091")):
+        return "dragons"
+    if (body, legs) in (("031", "031"), ("032", "033"), ("033", "032"), ("030", "031")):
         return "nikki"
     return None
 
@@ -350,18 +491,22 @@ def main() -> None:
     dm_count = sum(1 for _, _, m in valid_matches if m["mode"] == "deathmatch")
     print(f"  Bagman matches: {bm_count} | Deathmatch matches: {dm_count}")
 
-    # Verify Hambloch-safe bot prefix against ALL raw player names ever observed
-    prefix_candidates = ["~", "@", "+", "^", "=", "#"]
+    # Verify Hambloch-safe unspoofable bot prefix against ALL raw player names ever observed
+    # Raw byte 0xAB ('+' | 0x80) renders as gold '+' in KPX console/chat, bright-white '+' in stock,
+    # crisp '+' on scoreboard, and '«' in server logs / Hambloch; players cannot type/send high-bit bytes!
+    prefix_candidates = ["+", "^", "|", "@", "$", "~"]
     prefix_collisions = {}
     for ch in prefix_candidates:
-        hits = sorted(n for n in all_raw_names if n.startswith(ch))
+        hits = sorted(n for n in all_raw_names if n.startswith(ch) or n.startswith(chr(ord(ch) | 0x80)))
         prefix_collisions[ch] = hits
-    chosen_prefix = "~"
+    chosen_prefix = "+"
     for ch in prefix_candidates:
         if len(prefix_collisions[ch]) == 0:
             chosen_prefix = ch
             break
-    print(f"Hambloch-safe prefix check: chosen='{chosen_prefix}' (collisions: { {k: len(v) for k, v in prefix_collisions.items()} })")
+    chosen_prefix_hex = f"0x{ord(chosen_prefix) | 0x80:02X}"
+    chosen_prefix_log = chr(ord(chosen_prefix) | 0x80)
+    print(f"Hambloch-safe prefix check: chosen={chosen_prefix_hex} (in-game gold '{chosen_prefix}', log '{chosen_prefix_log}', collisions: { {k: len(v) for k, v in prefix_collisions.items()} })")
 
     # =========================================================================
     # PASS 1: Gather raw-name stats + distinctive head-skin fingerprints + co-occurrence
@@ -595,9 +740,59 @@ def main() -> None:
                 "map_zones": defaultdict(lambda: defaultdict(float)),  # map -> (cx, cy) -> weighted_hits
                 "chats_total_w": 0.0,
                 "chat_buckets": defaultdict(list),  # bucket -> list[(weight, text)]
+                "rival_death": defaultdict(list),   # target_canon -> list[(weight, text)]
+                "rival_kill": defaultdict(list),    # target_canon -> list[(weight, text)]
             }
             p_data[canon] = d
         return d
+
+    # Build canonical player mention lookup (safe nicknames >= 3 chars, excluding common English words)
+    COMMON_ENGLISH_SKIP = {
+        "rat", "will", "god", "king", "red", "blue", "big", "bad", "mad", "man", "boy", "dog",
+        "cat", "ace", "pro", "one", "two", "max", "ice", "gun", "war", "die", "hit", "run",
+        "the", "and", "for", "you", "are", "not", "all", "can", "was", "but", "now", "out",
+        "new", "old", "way", "who", "boy", "did", "its", "let", "put", "say", "she", "too",
+        "use", "dad", "mom", "fox", "sky", "sun", "bar", "car", "top", "hot", "low", "fun",
+        "guy", "bro", "son", "doc", "sir", "don", "bob", "joe", "sam", "ben", "tom", "dan",
+        "jim", "tim", "rob", "ray", "lee", "jay", "rex", "leo", "gus", "ash", "zed", "neo",
+    }
+    canon_by_slug: Dict[str, str] = {}
+    for canon in canon_aliases:
+        canon_by_slug[slugify(canon)] = canon
+
+    mention_to_canon: Dict[str, str] = {}
+    for canon in canon_aliases:
+        c_low = canon.lower()
+        c_norm = normalize_handle(canon)
+        if len(c_low) >= 4 and c_low not in COMMON_ENGLISH_SKIP:
+            mention_to_canon[c_low] = canon
+        if len(c_norm) >= 4 and c_norm not in COMMON_ENGLISH_SKIP:
+            mention_to_canon[c_norm] = canon
+    for nick, target_hint in KNOWN_NICKNAMES.items():
+        # Resolve target_hint to an actual canonical player name if present
+        resolved = None
+        for canon in canon_aliases:
+            if slugify(canon) == target_hint or normalize_handle(canon).startswith(target_hint.replace("_", "")):
+                resolved = canon
+                break
+        if resolved:
+            mention_to_canon[nick] = resolved
+
+    # Precompile word-boundary mention regexes (longest first)
+    mention_patterns: List[Tuple[re.Pattern, str]] = [
+        (re.compile(r"(?<![a-z0-9])" + re.escape(tok) + r"(?![a-z0-9])", re.IGNORECASE), canon)
+        for tok, canon in sorted(mention_to_canon.items(), key=lambda kv: -len(kv[0]))
+    ]
+
+    def find_mentioned_players(msg: str, speaker_canon: str) -> List[str]:
+        hits: List[str] = []
+        for pat, target_c in mention_patterns:
+            if target_c == speaker_canon:
+                continue
+            if pat.search(msg):
+                if target_c not in hits:
+                    hits.append(target_c)
+        return hits
 
     # Track global POV calibration baselines for all bots
     global_pov = {
@@ -704,12 +899,18 @@ def main() -> None:
                     bucket["speed_sum"] += pk["speed_sum"] * w
                     bucket["speed_w"] += pk["samples"] * w
 
-        # Parse chronological prints for kills, deposits, steals, and contextual chat!
-        recent_events: List[Tuple[float, str, str]] = []  # (t, ev_type, canon_actor)
+        # Parse chronological prints for kills, deposits, steals, and strictly situational chat!
+        # recent_events tuples: (t, ev_type, canon_actor, canon_other)
+        recent_events: List[Tuple[float, str, str, Optional[str]]] = []
         last_kill_t: Dict[str, float] = {}
+        killed_by_in_match: Dict[Tuple[str, str], float] = {}  # (victim, killer) -> last_t
+        match_ended_t: Optional[float] = None
         dur_sec = float(m["duration"])
 
         for t_ev, lvl, text in m.get("prints", []):
+            if lvl != 3 and ("Fraglimit hit" in text or "Timelimit hit" in text or "Cashlimit hit" in text):
+                match_ended_t = t_ev
+
             if lvl == 3:  # PRINT_CHAT
                 mc = RE_CHAT_COLON.match(text)
                 if not mc:
@@ -724,38 +925,79 @@ def main() -> None:
                 pd = get_pdata(sp_canon)
                 pd["chats_total_w"] += w
 
-                # Classify chat context from preceding 6 seconds
-                low_msg = msg_clean.lower()
-                bucket_name = "banter"
-                if any(g in low_msg.split() for g in ("gg", "ggs", "gg!", "wp", "goodgame")) or (dur_sec - t_ev < 25.0 and "gg" in low_msg):
-                    bucket_name = "gg"
-                elif t_ev < 22.0 or any(low_msg == g or low_msg.startswith(g + " ") for g in ("hi", "hey", "hello", "sup", "yo", "lo", "hola", "wb")):
-                    bucket_name = "join"
-                else:
-                    # Inspect recent events within last 6.0s involving this speaker
-                    ev_hit = None
-                    for et, etype, eactor in reversed(recent_events):
-                        if t_ev - et > 6.5:
-                            break
-                        if eactor == sp_canon:
+                low_msg = msg_clean.lower().strip()
+                words = low_msg.split()
+                mentioned = find_mentioned_players(low_msg, sp_canon)
+
+                # 1. Match-end GG (strictly pure GG near match end — never "gg elf" or "bb gg")
+                near_end = (match_ended_t is not None and t_ev >= match_ended_t - 2.0) or (dur_sec - t_ev <= 28.0)
+                if near_end and not mentioned and RE_PURE_GG.match(msg_clean):
+                    pd["chat_buckets"]["gg"].append((w, msg_clean))
+                    continue
+
+                # 2. Pure join greeting (strictly general greeting, zero named shoutouts!)
+                if not mentioned and RE_PURE_JOIN.match(msg_clean):
+                    pd["chat_buckets"]["join"].append((w, msg_clean))
+                    continue
+
+                # 3. Bagman / teamplay team-imbalance complaints (e.g. Louie "um teams", Titan "teams")
+                if mode_key == "bm" and not mentioned and len(msg_clean) <= 40 and len(words) <= 6:
+                    if RE_TEAMS_COMPLAINT.search(low_msg) and not any(ex in low_msg for ex in TEAMS_EXCLUDE_SUBSTRS):
+                        if not META_EXCLUDE_PATTERNS.search(low_msg):
+                            pd["chat_buckets"]["teams"].append((w, msg_clean))
+                            continue
+
+                # 4. Targeted rival death / kill lines (ONLY when that rival was in the match & involved!)
+                if mentioned:
+                    if len(mentioned) == 1 and len(msg_clean) <= 46 and len(words) <= 6 and not META_EXCLUDE_PATTERNS.search(low_msg):
+                        target_c = mentioned[0]
+                        if target_c in match_canons:
+                            # Check if target killed speaker recently (or earlier in this match for iconic beefs like "fuck you joy")
+                            last_killed_by_t = killed_by_in_match.get((sp_canon, target_c))
+                            killed_target_recent = False
+                            for et, etype, eactor, eother in reversed(recent_events):
+                                if t_ev - et > 9.0:
+                                    break
+                                if eactor == sp_canon and eother == target_c and etype in ("kill", "multikill"):
+                                    killed_target_recent = True
+                                    break
+                            if killed_target_recent and RE_RIVAL_KILL.search(low_msg):
+                                pd["rival_kill"][target_c].append((w, msg_clean))
+                            elif (last_killed_by_t is not None and (t_ev - last_killed_by_t) <= 120.0) and RE_RIVAL_DEATH.search(low_msg):
+                                pd["rival_death"][target_c].append((w, msg_clean))
+                    # Any other line naming another player is OMITTED so bots never address absent players!
+                    continue
+
+                # 5. Strictly situational event-correlated combat/Bagman reactions
+                # Omit long conversational sentences or anything matching meta/map/vote/life chatter!
+                if len(msg_clean) > 42 or len(words) > 6 or META_EXCLUDE_PATTERNS.search(low_msg):
+                    continue
+
+                ev_hit = None
+                for et, etype, eactor, _eother in reversed(recent_events):
+                    dt_ev = t_ev - et
+                    if dt_ev > 5.5:
+                        break
+                    if eactor == sp_canon:
+                        if etype == "death" or dt_ev <= 5.0:
                             ev_hit = etype
                             break
-                        if etype == "steal" and t_ev - et <= 5.0:
-                            ev_hit = "raided"
-                    if ev_hit == "multikill":
-                        bucket_name = "multikill"
-                    elif ev_hit == "kill":
-                        bucket_name = "kill"
-                    elif ev_hit == "death":
-                        bucket_name = "death"
-                    elif ev_hit == "steal":
-                        bucket_name = "steal"
-                    elif ev_hit == "deposit":
-                        bucket_name = "deposit"
-                    elif ev_hit == "raided":
-                        bucket_name = "raided"
+                    if mode_key == "bm" and etype == "steal" and dt_ev <= 5.0:
+                        ev_hit = "raided"
 
-                pd["chat_buckets"][bucket_name].append((w, msg_clean))
+                if ev_hit == "multikill" and RE_KILL_TAUNT.match(msg_clean):
+                    pd["chat_buckets"]["multikill"].append((w, msg_clean))
+                elif ev_hit == "kill" and RE_KILL_TAUNT.match(msg_clean):
+                    pd["chat_buckets"]["kill"].append((w, msg_clean))
+                elif ev_hit == "death" and RE_DEATH_REACTION.match(msg_clean):
+                    pd["chat_buckets"]["death"].append((w, msg_clean))
+                elif ev_hit == "steal" and mode_key == "bm" and RE_BAGMAN_REACTION.search(low_msg):
+                    pd["chat_buckets"]["steal"].append((w, msg_clean))
+                elif ev_hit == "deposit" and mode_key == "bm" and RE_BAGMAN_REACTION.search(low_msg):
+                    pd["chat_buckets"]["deposit"].append((w, msg_clean))
+                elif ev_hit == "raided" and mode_key == "bm" and RE_BAGMAN_REACTION.search(low_msg):
+                    pd["chat_buckets"]["raided"].append((w, msg_clean))
+                # Otherwise OMIT — zero random banter!
                 continue
 
             # Bagman deposit
@@ -768,7 +1010,7 @@ def main() -> None:
                     for b in (pd["all"], pd[mode_key]):
                         b["deposits_w"].append((amt, w))
                         b["deposit_total"] += amt * w
-                    recent_events.append((t_ev, "deposit", c))
+                    recent_events.append((t_ev, "deposit", c, None))
                 continue
 
             # Bagman safe steal
@@ -781,7 +1023,7 @@ def main() -> None:
                     for b in (pd["all"], pd[mode_key]):
                         b["steals_count"] += w
                         b["steals_total"] += amt * w
-                    recent_events.append((t_ev, "steal", c))
+                    recent_events.append((t_ev, "steal", c, None))
                 continue
 
             # Kills
@@ -795,7 +1037,9 @@ def main() -> None:
                         pdv = get_pdata(v_c)
                         for b in (pdv["all"], pdv[mode_key]):
                             b["deaths"] += w
-                        recent_events.append((t_ev, "death", v_c))
+                        recent_events.append((t_ev, "death", v_c, a_c))
+                        if a_c and a_c != v_c:
+                            killed_by_in_match[(v_c, a_c)] = t_ev
                     if a_c and a_c != v_c:
                         pda = get_pdata(a_c)
                         is_multi = (a_c in last_kill_t and (t_ev - last_kill_t[a_c]) <= 5.5)
@@ -806,7 +1050,7 @@ def main() -> None:
                                 b["weap_kills"][weap] += w
                             if is_multi:
                                 b["multikills"] += w
-                        recent_events.append((t_ev, "multikill" if is_multi else "kill", a_c))
+                        recent_events.append((t_ev, "multikill" if is_multi else "kill", a_c, v_c))
                     matched = True
                     break
             if matched:
@@ -821,7 +1065,7 @@ def main() -> None:
                         for b in (pdv["all"], pdv[mode_key]):
                             b["deaths"] += w
                             b["suicides"] += w
-                        recent_events.append((t_ev, "death", v_c))
+                        recent_events.append((t_ev, "death", v_c, None))
                     break
 
     # =========================================================================
@@ -882,30 +1126,28 @@ def main() -> None:
                 return float(val)
         return float(sp[-1][0])
 
-    def pick_taunts(bucket_list: List[Tuple[float, str]], max_n: int = 10, combat: bool = False, already_used: Optional[Set[str]] = None) -> List[str]:
+    def pick_taunts(bucket_list: List[Tuple[float, str]], max_n: int = 10, already_used: Optional[Set[str]] = None) -> List[str]:
         if not bucket_list:
             return []
         scores: Dict[str, float] = {}
         best_case: Dict[str, str] = {}
         for wt, txt in bucket_list:
             key = txt.lower().strip()
-            if combat and key in NON_COMBAT_CHAT:
-                continue
             # Damp generic filler ("lol", "hehe") so real personal catchphrases rise to the top
-            mult = 1.25 if 4 <= len(txt) <= 48 else 0.85
+            mult = 1.25 if 4 <= len(txt) <= 44 else 0.85
             if " " in txt:
                 mult *= 1.35  # multi-word phrases are way more recognizable/uncanny!
             if key in GENERIC_FILLER_CHAT:
-                mult *= 0.22
+                mult *= 0.28
             if already_used and key in already_used:
-                mult *= 0.15
+                continue
             scores[key] = scores.get(key, 0.0) + wt * mult
             if key not in best_case or len(txt) >= len(best_case[key]):
                 best_case[key] = txt
         ranked = sorted(scores.items(), key=lambda kv: -kv[1])
         out = [best_case[k] for k, _ in ranked[:max_n]]
         if already_used is not None:
-            for item in out[:3]:
+            for item in out:
                 already_used.add(item.lower().strip())
         return out
 
@@ -930,8 +1172,8 @@ def main() -> None:
             return counter.most_common(1)[0][0]
 
         dm_fallback = f"{model}/{best_head} 001 001"
-        drag_fallback = f"{model}/{best_head} 032 033" if model == "female_chick" else (f"{model}/{best_head} 030 031" if model == "male_runt" else f"{model}/{best_head} 031 031")
-        nik_fallback = f"{model}/{best_head} 058 056" if model == "female_chick" else (f"{model}/{best_head} 056 058" if model == "male_runt" else f"{model}/{best_head} 091 058")
+        drag_fallback = f"{model}/{best_head} 058 056" if model == "female_chick" else (f"{model}/{best_head} 056 058" if model == "male_runt" else f"{model}/{best_head} 091 058")
+        nik_fallback = f"{model}/{best_head} 032 033" if model == "female_chick" else (f"{model}/{best_head} 030 031" if model == "male_runt" else f"{model}/{best_head} 031 031")
 
         skin_dm = best_skin_for_model(pd["skins_dm"], dm_fallback)
         skin_dragons = best_skin_for_model(pd["skins_dragons"], drag_fallback)
@@ -1035,20 +1277,49 @@ def main() -> None:
             bm_carrier_caution = clamp(0.55 * bm_carrier_caution + 0.45 * clamp(1.0 - avg_cash_fire / 160.0, 0.2, 0.92), 0.22, 0.92)
         bm_safe_defense = clamp(0.45 + 0.85 * bm_role_defender, 0.35, 0.95)
 
-        # Chat rate (lines per 10 min) & contextual taunts (cross-bucket deduped!)
+        # Chat rate (lines per 10 min) & strictly situational taunts (zero random banter!)
         chat_rate = clamp((pd["chats_total_w"] / max(st_all["minutes"], 1.0)) * 10.0, 0.0, 6.0)
         used_t: Set[str] = set()
+        gg_lines = pick_taunts(pd["chat_buckets"]["gg"], 5, already_used=used_t)
+        if not gg_lines:
+            gg_lines = ["gg"]  # Everyone says "gg" at match end!
         taunts = {
-            "steal": pick_taunts(pd["chat_buckets"]["steal"], 6, combat=True, already_used=used_t),
-            "deposit": pick_taunts(pd["chat_buckets"]["deposit"], 6, combat=True, already_used=used_t),
-            "multikill": pick_taunts(pd["chat_buckets"]["multikill"], 6, combat=True, already_used=used_t),
-            "kill": pick_taunts(pd["chat_buckets"]["kill"], 8, combat=True, already_used=used_t),
-            "death": pick_taunts(pd["chat_buckets"]["death"], 8, combat=True, already_used=used_t),
-            "raided": pick_taunts(pd["chat_buckets"]["raided"], 6, combat=True, already_used=used_t),
-            "join": pick_taunts(pd["chat_buckets"]["join"], 6, combat=False, already_used=used_t),
-            "gg": pick_taunts(pd["chat_buckets"]["gg"], 6, combat=False, already_used=used_t),
-            "banter": pick_taunts(pd["chat_buckets"]["banter"], 10, combat=True, already_used=used_t),
+            "gg": gg_lines,
+            "join": pick_taunts(pd["chat_buckets"]["join"], 5, already_used=used_t),
+            "teams": pick_taunts(pd["chat_buckets"]["teams"], 6, already_used=used_t),
+            "steal": pick_taunts(pd["chat_buckets"]["steal"], 5, already_used=used_t),
+            "deposit": pick_taunts(pd["chat_buckets"]["deposit"], 5, already_used=used_t),
+            "raided": pick_taunts(pd["chat_buckets"]["raided"], 5, already_used=used_t),
+            "multikill": pick_taunts(pd["chat_buckets"]["multikill"], 5, already_used=used_t),
+            "kill": pick_taunts(pd["chat_buckets"]["kill"], 6, already_used=used_t),
+            "death": pick_taunts(pd["chat_buckets"]["death"], 6, already_used=used_t),
         }
+
+        # Pick targeted rival lines: 1 best line per distinct rival first (round-robin!) up to 10 death + 6 kill
+        rival_taunts: List[Tuple[str, str, str]] = []  # (kind, target_slug, line)
+        rd_by_rival: List[Tuple[float, str, List[str]]] = []
+        for target_c, entries in pd["rival_death"].items():
+            tslug = slugify(target_c)
+            picked = pick_taunts(entries, 2)
+            if picked:
+                rd_by_rival.append((sum(wt for wt, _ in entries), tslug, picked))
+        rd_by_rival.sort(key=lambda x: -x[0])
+        for slot_i in (0, 1):
+            for _, tslug, picked in rd_by_rival:
+                if slot_i < len(picked) and sum(1 for k, _, _ in rival_taunts if k == "rival_death") < 10:
+                    rival_taunts.append(("rival_death", tslug, picked[slot_i]))
+
+        rk_by_rival: List[Tuple[float, str, List[str]]] = []
+        for target_c, entries in pd["rival_kill"].items():
+            tslug = slugify(target_c)
+            picked = pick_taunts(entries, 2)
+            if picked:
+                rk_by_rival.append((sum(wt for wt, _ in entries), tslug, picked))
+        rk_by_rival.sort(key=lambda x: -x[0])
+        for slot_i in (0, 1):
+            for _, tslug, picked in rk_by_rival:
+                if slot_i < len(picked) and sum(1 for k, _, _ in rival_taunts if k == "rival_kill") < 6:
+                    rival_taunts.append(("rival_kill", tslug, picked[slot_i]))
 
         # Top per-map zone affinities (up to 6 maps, 4 zones each)
         map_zone_entries: List[Tuple[str, float, float, float]] = []
@@ -1118,6 +1389,7 @@ def main() -> None:
             "bm_safe_defense": bm_safe_defense,
             "chat_rate": chat_rate,
             "taunts": taunts,
+            "rival_taunts": rival_taunts,
             "map_zones": map_zone_entries,
             "steals_per_10m": steals_per_10m,
             "dep_per_10m": dep_per_10m,
@@ -1129,7 +1401,7 @@ def main() -> None:
     roster_path = os.path.join(PERSONA_DIR, "roster.cfg")
     with open(roster_path, "w", encoding="utf-8", newline="\n") as f:
         f.write("// Joybots named demo-mined persona roster (auto-generated by mine_demos.py)\n")
-        f.write(f"// Hambloch-safe default prefix: {chosen_prefix} (verified 0 collisions across {len(all_raw_names)} real names)\n")
+        f.write(f"// Hambloch-safe default prefix: {chosen_prefix_hex} (gold '{chosen_prefix}' in-game, '{chosen_prefix_log}' in logs; 0 collisions across {len(all_raw_names)} real names)\n")
         for p in personas_exported:
             f.write(f"{p['slug']}\n")
 
@@ -1140,14 +1412,14 @@ def main() -> None:
 
     generic_taunts = {
         "kill": ["gotcha", "sit down", "nice try", "boom", "clean"],
-        "multikill": ["on a roll", "keep em coming", "too easy"],
+        "multikill": ["on a roll", "too easy"],
         "death": ["nice shot", "ns", "oof", "damn", "good one"],
         "steal": ["yoink", "thanks for the cash", "cash out"],
         "deposit": ["banked", "money in the safe", "payday"],
         "raided": ["defend the safe!", "stop the thief!", "watch our safe"],
         "join": ["hi", "gl hf", "yo"],
         "gg": ["gg", "ggs", "good game"],
-        "banter": ["lets go", "get that hmg", "watch the drop"],
+        "teams": ["teams?", "even teams?"],
     }
     generic_obj = {
         "name": "Generic",
@@ -1155,8 +1427,8 @@ def main() -> None:
         "aliases": GENERIC_BOT_NAMES,
         "model": "male_thug",
         "skin_dm": "male_thug/009 019 017",
-        "skin_dragons": "male_thug/009 031 031",
-        "skin_nikki": "male_thug/009 091 058",
+        "skin_dragons": "male_thug/009 091 058",
+        "skin_nikki": "male_thug/009 031 031",
         "skill": round(med("skill", 1.0), 3),
         "aggression": round(med("aggression", 0.55), 3),
         "retreat_hp": round(med("retreat_hp", 42.0), 1),
@@ -1189,6 +1461,7 @@ def main() -> None:
         "bm_safe_defense": 0.72,
         "chat_rate": 0.8,
         "taunts": generic_taunts,
+        "rival_taunts": [],
         "map_zones": [],
     }
     write_jbp(os.path.join(PERSONA_DIR, "generic_profile.jbp"), generic_obj)
@@ -1197,7 +1470,7 @@ def main() -> None:
     write_report(
         os.path.join(DOCS_DIR, "persona_report.md"),
         all_files, kept_files, skipped_files, valid_matches, newest_date,
-        chosen_prefix, prefix_collisions, all_raw_names, personas_exported, merge_reasons,
+        chosen_prefix, chosen_prefix_hex, prefix_collisions, all_raw_names, personas_exported, merge_reasons,
     )
     print(f"Exported {len(personas_exported)} named personas + generic_profile.jbp + docs/persona_report.md in {time.time() - t_start:.1f}s!")
 
@@ -1249,6 +1522,8 @@ def write_jbp(path: str, p: dict) -> None:
         for bucket, lines in p.get("taunts", {}).items():
             for line in lines:
                 f.write(f"taunt_{bucket} = {line}\n")
+        for rkind, tslug, line in p.get("rival_taunts", []):
+            f.write(f"taunt_{rkind} = {tslug} | {line}\n")
 
 
 def write_report(
@@ -1259,6 +1534,7 @@ def write_report(
     valid_matches: list,
     newest_date: datetime.date,
     chosen_prefix: str,
+    chosen_prefix_hex: str,
     prefix_collisions: dict,
     all_raw_names: set,
     personas: list,
@@ -1271,7 +1547,7 @@ def write_report(
         f.write(f"- **Archive scanned:** `{DEMO_DIR}` ({len(all_files)} `.dm2` files total, {len(kept_files)} parsed, {len(skipped_files)} filtered out as test/non-DM-BM/small)\n")
         f.write(f"- **Valid matches extracted:** **{len(valid_matches)}** (**{bm_n}** Bagman, **{dm_n}** Deathmatch), recency-anchored at **{newest_date}** (180-day half-life)\n")
         f.write(f"- **Distinct raw player names seen:** {len(all_raw_names)}\n")
-        f.write(f"- **Hambloch-safe bot prefix:** `{chosen_prefix}` — verified **0 collisions** across all {len(all_raw_names)} raw player names\n")
+        f.write(f"- **Hambloch-safe unspoofable bot prefix:** `{chosen_prefix_hex}` (renders as gold `{chosen_prefix}` in KPX console/chat, crisp `{chosen_prefix}` on scoreboard, `{chr(ord(chosen_prefix) | 0x80)}` in logs) — verified **0 collisions** across all {len(all_raw_names)} raw player names\n")
         f.write(f"  - Candidate prefix audit: " + ", ".join(f"`{k}`: {len(v)} hits" for k, v in prefix_collisions.items()) + "\n")
         f.write(f"- **Exported named personas:** **{len(personas)}** (+ `generic_profile.jbp`)\n\n")
 
@@ -1294,12 +1570,15 @@ def write_report(
             f.write(f"- **Kinematics & Combat:** speed={p['move_pace']:.2f}x, strafe={p['strafe_freq']:.2f}, jump={p['jump_rate']:.2f}, crouch={p['crouch_rate']:.2f}, engage={p['engage_dist']:.0f}u, retreat_hp={p['retreat_hp']:.0f}, hmg_prio={p['hmg_priority']:.2f}\n")
             f.write(f"- **Bagman:** steals/10m={p['steals_per_10m']:.2f}, cash/10m=\\${p['dep_per_10m']:.0f}, bank_med=\\${p['bm_deposit_threshold']:.0f}, bank_p75=\\${p['bm_deposit_greedy']:.0f}, caution={p['bm_carrier_caution']:.2f}\n")
             sample_t = []
-            for bname in ("kill", "death", "steal", "deposit", "join", "gg", "banter"):
+            for bname in ("kill", "death", "steal", "deposit", "teams", "join", "gg"):
                 lines = p["taunts"].get(bname, [])
                 if lines:
                     sample_t.append(f"{bname}: `{lines[0]}`")
+            if p.get("rival_taunts"):
+                rk, ts, rl = p["rival_taunts"][0]
+                sample_t.append(f"{rk}({ts}): `{rl}`")
             if sample_t:
-                f.write("- **Sample taunts:** " + " | ".join(sample_t) + "\n")
+                f.write("- **Sample situational chat:** " + " | ".join(sample_t) + "\n")
             f.write("\n")
 
         f.write("## Alias Merge Audit Log\n\n")

@@ -493,6 +493,8 @@ void player_die (edict_t *self, edict_t *inflictor, edict_t *attacker, int damag
 		self->client->respawn_time = level.time + 1.0;
 		LookAtKiller (self, inflictor, attacker);
 		self->client->ps.pmove.pm_type = PM_DEAD;
+		self->client->ps.pmove.pm_flags |= PMF_CHASECAM;
+		self->client->ps.gunindex = 0;
 		ClientObituary (self, inflictor, attacker);
 		TossClientWeapon (self);
 		if (!self->client->showscores)
@@ -1609,10 +1611,20 @@ void ClientUserinfoChanged (edict_t *ent, char *userinfo)
 		Info_SetValueForKey(userinfo, "msg", "0");
 
 	// set name
+	if (JB_IsBot(ent))
+	{
+		jb_bot_t *jb = JB_GetBot(ent);
+		if (jb && jb->bot_netname[0])
+			strcpy(ent->client->pers.netname, jb->bot_netname);
+	}
+	else
+	{
 	s = Info_ValueForKey (userinfo, "name");
 	update = false;
 	if (strcmp(s, NAME_CLASH_STR))
 	{
+		if (JB_SanitizeHumanName(s, 32))
+			update = true;
 		if (strchr(s, '%')) 
 		{
 			char *s2 = s;
@@ -1624,7 +1636,7 @@ void ClientUserinfoChanged (edict_t *ent, char *userinfo)
 		if (a > 13)	// only 13 chars are shown in scoreboard
 			a = 13;
 		while (--a >= 0)
-			if (s[a] > ' ') break;
+			if ((unsigned char)s[a] > ' ') break;
 		if (a < 0) // blank name
 		{
 			s = NAME_BLANK_STR;
@@ -1690,6 +1702,7 @@ void ClientUserinfoChanged (edict_t *ent, char *userinfo)
 	}
 	if (update) Info_SetValueForKey(userinfo, "name", s);
 	if (s != ent->client->pers.netname) strcpy(ent->client->pers.netname, s);
+	}
 
 	// set skin
 	if (level.framenum < (ent->client->move_frame + 10) || ent->client->pers.spectator == SPECTATING)
@@ -2202,8 +2215,12 @@ void ClientThink (edict_t *ent, usercmd_t *ucmd)
 				ent->client->ps = ent->client->prechase_ps;
 			ent->client->resp.scoreboard_frame = 0;
 		}//end snap
-		if (ent->solid != SOLID_NOT || ent->client->chase_target->solid == SOLID_NOT)
-		{	// stop chasing
+		if (ent->solid != SOLID_NOT ||
+			!ent->client->chase_target->inuse ||
+			!ent->client->chase_target->client ||
+			ent->client->chase_target->client->pers.spectator != PLAYING ||
+			(ent->client->chase_target->solid == SOLID_NOT && !ent->client->chase_target->deadflag))
+		{	// stop chasing (stay locked through death/ragdoll and follow target to respawn!)
 			ChaseStop(ent);
 		}
 		else
@@ -2213,7 +2230,8 @@ void ClientThink (edict_t *ent, usercmd_t *ucmd)
 		}
 	}
 
-	if ((ent->flags & FL_CHASECAM) && ent->solid != SOLID_NOT)
+	if (((ent->flags & FL_CHASECAM) && ent->solid != SOLID_NOT) ||
+		(ent->deadflag && !ent->client->chase_target))
 	{
 		client->ps.pmove.pm_flags |= PMF_CHASECAM;
 	}

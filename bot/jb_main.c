@@ -71,28 +71,82 @@ jb_bot_t *JB_GetBot(const edict_t *ent)
     return &jb_bots[slot];
 }
 
-void JB_FormatBotName(const char *base, char *out, size_t outsize)
+unsigned char JB_GetBotPrefixByte(void)
 {
-    char pfx = '~';
-    size_t max_base;
+    unsigned char pfx = 0xAB; /* '+' | 0x80: gold '+' in KPX console/chat, bright-white '+' in stock, '+' on scoreboard, '«' in logs; unspoofable! */
 
     if (jb_name_prefix && jb_name_prefix->string && jb_name_prefix->string[0])
     {
-        char c = jb_name_prefix->string[0];
-        /* Guard against illegal Q2 userinfo chars */
-        if (c > ' ' && c != '\\' && c != '"' && c != ';' && c != '%')
-            pfx = c;
+        const char *s = jb_name_prefix->string;
+        if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X') && s[2])
+        {
+            unsigned long v = strtoul(s + 2, NULL, 16);
+            unsigned char b = (unsigned char)(v & 0xFF);
+            unsigned char base = (unsigned char)(b & 0x7F);
+            if (base > ' ' && base < 127 && base != '\\' && base != '"' && base != ';' && base != '%')
+                pfx = b;
+        }
+        else
+        {
+            unsigned char b = (unsigned char)s[0];
+            unsigned char base = (unsigned char)(b & 0x7F);
+            if (base > ' ' && base < 127 && base != '\\' && base != '"' && base != ';' && base != '%')
+                pfx = b;
+        }
     }
+    return pfx;
+}
+
+qboolean JB_SanitizeHumanName(char *name, size_t cap)
+{
+    unsigned char pfx, base;
+    char *p;
+    qboolean changed = false;
+    (void)cap;
+
+    if (!name || !name[0])
+        return false;
+
+    pfx = JB_GetBotPrefixByte();
+    base = (unsigned char)(pfx & 0x7F);
+
+    /* Strip any leading high-bit byte (>=128), DEL (0x7F), or matching bot prefix char so humans
+     * can NEVER spoof a bot name on the scoreboard or in logs! */
+    p = name;
+    while (*p)
+    {
+        unsigned char c = (unsigned char)*p;
+        if (c >= 128 || c == 0x7F || c == pfx || c == base)
+        {
+            p++;
+            changed = true;
+        }
+        else
+        {
+            break;
+        }
+    }
+
+    if (changed)
+        memmove(name, p, strlen(p) + 1);
+    return changed;
+}
+
+void JB_FormatBotName(const char *base, char *out, size_t outsize)
+{
+    unsigned char pfx = JB_GetBotPrefixByte();
+    unsigned char pfx7 = (unsigned char)(pfx & 0x7F);
+    size_t max_base;
 
     /* MonkeyMod truncates netname at 13 chars on the scoreboard: 1 prefix + up to 12 base chars */
     max_base = (outsize > 14) ? 12 : (outsize > 2 ? outsize - 2 : 0);
     if (!base || !base[0])
         base = "Bot";
 
-    if (base[0] == pfx)
+    if ((unsigned char)base[0] == pfx || (unsigned char)base[0] == pfx7 || (unsigned char)base[0] >= 128)
         base++;
 
-    out[0] = pfx;
+    out[0] = (char)pfx;
     strncpy(out + 1, base, max_base);
     out[1 + max_base] = '\0';
 }
@@ -158,7 +212,7 @@ void JB_InitGame(void)
     jb_autofill      = gi.cvar("jb_autofill", "1", 0);
     jb_min_players   = gi.cvar("jb_min_players", "0", 0);
     jb_max_players   = gi.cvar("jb_max_players", "0", 0);
-    jb_name_prefix   = gi.cvar("jb_name_prefix", "~", 0);
+    jb_name_prefix   = gi.cvar("jb_name_prefix", "0xAB", 0);
     jb_chat          = gi.cvar("jb_chat", "1", 0);
     jb_debug         = gi.cvar("jb_debug", "0", 0);
     jb_save_knowledge = gi.cvar("jb_save_knowledge", "1", 0);
@@ -185,6 +239,7 @@ void JB_LevelInit(const char *mapname)
     /* Clear bot slots on new level; JB_PopThink will repopulate cleanly once PUBLIC/MATCH begins */
     memset(jb_bots, 0, sizeof(jb_bots));
     jb_gg_sent_this_map = false;
+    JB_ResetChatTimers();
 
     JB_NavLevelInit(mapname);
     JB_PopLoadMapConfig(mapname);
@@ -307,6 +362,11 @@ edict_t *JB_SpawnBot(const char *name_or_generic, int team, float skill_mult, qb
 
     skin = JB_GetPersonaSkin(&b->profile, team);
 
+    /* Preserve exact unspoofable high-bit bot name (e.g. 0xAB + base) on the sidecar BEFORE
+     * ClientConnect runs, since Q2 Info_SetValueForKey strips bytes >= 127 inside userinfo! */
+    strncpy(b->bot_netname, formatted, sizeof(b->bot_netname) - 1);
+    b->bot_netname[sizeof(b->bot_netname) - 1] = '\0';
+
     /* Build valid Kingpin userinfo string */
     userinfo[0] = '\0';
     Info_SetValueForKey(userinfo, "name", formatted);
@@ -360,9 +420,10 @@ edict_t *JB_SpawnBot(const char *name_or_generic, int team, float skill_mult, qb
     /* Run MonkeyMod's real ClientBegin -> PutClientInServer */
     ClientBegin(ent);
 
-    /* Restore fields cleared by G_InitEdict / ClientBegin */
+    /* Restore fields cleared by G_InitEdict / ClientBegin & ensure unspoofable high-bit netname */
     ent->jb_is_bot = true;
     ent->inuse = true;
+    strcpy(ent->client->pers.netname, b->bot_netname);
     ent->client->pers.team = team;
     ent->client->pers.spectator = PLAYING;
     ent->client->showscores = NO_SCOREBOARD;
@@ -371,13 +432,14 @@ edict_t *JB_SpawnBot(const char *name_or_generic, int team, float skill_mult, qb
     {
         PutClientInServer(ent);
         ent->jb_is_bot = true;
+        strcpy(ent->client->pers.netname, b->bot_netname);
         ent->client->pers.team = team;
         ent->client->pers.spectator = PLAYING;
         ent->client->showscores = NO_SCOREBOARD;
     }
 
-    /* Broadcast exact player skin & name configstring */
-    playerskin(slot, va("%s\\%s 0000", ent->client->pers.netname, skin));
+    /* Broadcast exact player skin & unspoofable name configstring */
+    playerskin(slot, va("%s\\%s 0000", b->bot_netname, skin));
 
     VectorCopy(ent->s.angles, b->cur_angles);
     VectorCopy(ent->s.angles, b->ideal_angles);
@@ -452,21 +514,27 @@ qboolean JB_RemoveBot(const char *selector)
         return false;
     }
 
-    /* Match by bot display name (with or without prefix) or persona slug */
-    for (i = 0; i < mc; i++)
+    /* Match by bot display name (with or without raw/7-bit prefix) or persona slug */
     {
-        edict_t *e = g_edicts + 1 + i;
-        const char *nn;
-        if (!jb_bots[i].active || !e->client)
-            continue;
-        nn = e->client->pers.netname;
-        if (!Q_stricmp(nn, selector) ||
-            (nn[0] && !Q_stricmp(nn + 1, selector)) ||
-            !Q_stricmp(jb_bots[i].profile.slug, selector) ||
-            !Q_stricmp(jb_bots[i].profile.name, selector))
+        const char *sel_clean = selector;
+        unsigned char pfx = JB_GetBotPrefixByte();
+        if ((unsigned char)sel_clean[0] == pfx || (unsigned char)sel_clean[0] == (pfx & 0x7Fu) || (unsigned char)sel_clean[0] >= 128)
+            sel_clean++;
+        for (i = 0; i < mc; i++)
         {
-            jb_disconnect_bot_slot(i);
-            return true;
+            edict_t *e = g_edicts + 1 + i;
+            const char *nn;
+            if (!jb_bots[i].active || !e->client)
+                continue;
+            nn = e->client->pers.netname;
+            if (!Q_stricmp(nn, selector) ||
+                (nn[0] && !Q_stricmp(nn + 1, sel_clean)) ||
+                !Q_stricmp(jb_bots[i].profile.slug, sel_clean) ||
+                !Q_stricmp(jb_bots[i].profile.name, sel_clean))
+            {
+                jb_disconnect_bot_slot(i);
+                return true;
+            }
         }
     }
     return false;
@@ -492,34 +560,41 @@ qboolean JB_SetBotTeam(const char *botname, int team)
         return false;
     if (mc > MAX_CLIENTS) mc = MAX_CLIENTS;
 
-    for (i = 0; i < mc; i++)
     {
-        edict_t *e = g_edicts + 1 + i;
-        const char *nn;
-        if (!jb_bots[i].active || !e->inuse || !e->client)
-            continue;
-        nn = e->client->pers.netname;
-        if (!Q_stricmp(nn, botname) || (nn[0] && !Q_stricmp(nn + 1, botname)) ||
-            !Q_stricmp(jb_bots[i].profile.name, botname))
+        const char *bn_clean = botname;
+        unsigned char pfx = JB_GetBotPrefixByte();
+        if (bn_clean && ((unsigned char)bn_clean[0] == pfx || (unsigned char)bn_clean[0] == (pfx & 0x7Fu) || (unsigned char)bn_clean[0] >= 128))
+            bn_clean++;
+        for (i = 0; i < mc; i++)
         {
-            const char *skin = JB_GetPersonaSkin(&jb_bots[i].profile, team);
-            jb_bots[i].desired_team = team;
-            if (e->solid != SOLID_NOT)
-                DropCash(e);
-            e->client->pers.team = team;
-            Info_SetValueForKey(e->client->pers.userinfo, "skin", (char *)skin);
-            playerskin(i, va("%s\\%s 0000", e->client->pers.netname, skin));
-            if (level.modeset == PUBLIC || level.modeset == MATCH)
+            edict_t *e = g_edicts + 1 + i;
+            const char *nn;
+            if (!jb_bots[i].active || !e->inuse || !e->client)
+                continue;
+            nn = e->client->pers.netname;
+            if (!Q_stricmp(nn, botname) || (nn[0] && !Q_stricmp(nn + 1, bn_clean)) ||
+                !Q_stricmp(jb_bots[i].profile.name, bn_clean))
             {
-                PutClientInServer(e);
-                e->jb_is_bot = true;
+                const char *skin = JB_GetPersonaSkin(&jb_bots[i].profile, team);
+                jb_bots[i].desired_team = team;
+                if (e->solid != SOLID_NOT)
+                    DropCash(e);
                 e->client->pers.team = team;
-                e->client->pers.spectator = PLAYING;
-                e->client->showscores = NO_SCOREBOARD;
+                Info_SetValueForKey(e->client->pers.userinfo, "skin", (char *)skin);
+                if (level.modeset == PUBLIC || level.modeset == MATCH)
+                {
+                    PutClientInServer(e);
+                    e->jb_is_bot = true;
+                    strcpy(e->client->pers.netname, jb_bots[i].bot_netname);
+                    e->client->pers.team = team;
+                    e->client->pers.spectator = PLAYING;
+                    e->client->showscores = NO_SCOREBOARD;
+                }
+                playerskin(i, va("%s\\%s 0000", jb_bots[i].bot_netname, skin));
+                JB_BrainUpdateBagmanRole(e, &jb_bots[i]);
+                gi.bprintf(PRINT_HIGH, "%s joined %s\n", e->client->pers.netname, team_names[team]);
+                return true;
             }
-            JB_BrainUpdateBagmanRole(e, &jb_bots[i]);
-            gi.bprintf(PRINT_HIGH, "%s joined %s\n", e->client->pers.netname, team_names[team]);
-            return true;
         }
     }
     return false;
@@ -572,6 +647,8 @@ void JB_OnPlayerKilled(edict_t *targ, edict_t *attacker, int mod)
 {
     jb_bot_t *bt = JB_GetBot(targ);
     jb_bot_t *ba = JB_GetBot(attacker);
+    int att_slot = (attacker && g_edicts) ? (int)(attacker - g_edicts - 1) : -1;
+    int targ_slot = (targ && g_edicts) ? (int)(targ - g_edicts - 1) : -1;
     (void)mod;
 
     if (bt)
@@ -579,21 +656,39 @@ void JB_OnPlayerKilled(edict_t *targ, edict_t *attacker, int mod)
         bt->enemy = NULL;
         bt->path_len = 0;
         bt->goal_lock_until = 0.0f;
-        JB_QueueTaunt(targ, JB_T_DEATH, 0.85f);
+
+        if (attacker && attacker != targ && att_slot >= 0 && att_slot < MAX_CLIENTS)
+        {
+            if (bt->killed_by_count[att_slot] < 250)
+                bt->killed_by_count[att_slot]++;
+            /* Trigger targeted rival death line (e.g. Titan "fuck you joy") ONLY when killed
+             * multiple times by that specific opponent! */
+            if (bt->killed_by_count[att_slot] >= 2)
+                JB_QueueRivalTaunt(targ, attacker, false, 1.35f);
+        }
+        if (!bt->pending_chat_msg[0])
+            JB_QueueTaunt(targ, JB_T_DEATH, 0.80f);
     }
 
     if (ba && attacker != targ)
     {
+        if (targ_slot >= 0 && targ_slot < MAX_CLIENTS)
+            ba->killed_by_count[targ_slot] = 0;
+
         if (level.time - ba->last_kill_time <= 6.0f)
             ba->recent_kills++;
         else
             ba->recent_kills = 1;
         ba->last_kill_time = level.time;
 
-        if (ba->recent_kills >= 2)
-            JB_QueueTaunt(attacker, JB_T_MULTIKILL, 1.15f);
-        else
-            JB_QueueTaunt(attacker, JB_T_KILL, 0.70f);
+        JB_QueueRivalTaunt(attacker, targ, true, 1.0f);
+        if (!ba->pending_chat_msg[0])
+        {
+            if (ba->recent_kills >= 2)
+                JB_QueueTaunt(attacker, JB_T_MULTIKILL, 1.15f);
+            else
+                JB_QueueTaunt(attacker, JB_T_KILL, 0.70f);
+        }
     }
 }
 
@@ -716,7 +811,7 @@ void JB_RunFrame(void)
     /* 2. Dynamic per-map population backfill */
     JB_PopThink();
 
-    /* 3. End-of-match GG taunts */
+    /* 3. End-of-match GG chorus (just like real Kingpin lobbies!) */
     if (level.intermissiontime && !jb_gg_sent_this_map)
     {
         jb_gg_sent_this_map = true;
@@ -724,7 +819,11 @@ void JB_RunFrame(void)
         {
             edict_t *e = g_edicts + 1 + i;
             if (jb_bots[i].active && e->inuse)
-                JB_QueueTaunt(e, JB_T_GG, 1.3f);
+            {
+                jb_bots[i].pending_chat_msg[0] = '\0';
+                jb_bots[i].next_chat_time = 0.0f;
+                JB_QueueTaunt(e, JB_T_GG, 1.25f);
+            }
         }
     }
 
@@ -793,8 +892,8 @@ void JB_RunFrame(void)
 
         if (ent->deadflag)
         {
-            /* Auto-respawn smoothly after 1.1s */
-            if (level.time >= ent->client->respawn_time + 1.1f)
+            /* Auto-respawn smoothly ~2.3s after death (gives spectators time to watch 3rd-person ragdoll!) */
+            if (level.time >= ent->client->respawn_time + 1.3f)
                 ucmd.buttons = BUTTON_ATTACK;
             JB_PumpChat(ent, b);
         }

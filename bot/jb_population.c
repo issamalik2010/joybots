@@ -392,4 +392,21 @@ void JB_PopPrintStatus(void)
                    b->total_dist_moved, b->total_stuck_recoveries, b->total_spin_breaks,
                    JB_BotHasHMG(e) ? 1 : 0, JB_BotHasHMGCooling(e) ? 1 : 0);
     }
+    for (i = 0; i < (int)maxclients->value; i++)
+    {
+        edict_t *e = g_edicts + 1 + i;
+        edict_t *ct;
+        if (!e->inuse || e->jb_is_bot || !e->client || !e->client->pers.connected)
+            continue;
+        ct = e->client->chase_target;
+        gi.dprintf("  [human %2d] name=%s team=%d spec=%d dead=%d chase=%s chase_dead=%d chasemode=%d pov=%d pm_chase=%d\n",
+                   i, e->client->pers.netname, e->client->pers.team,
+                   (e->client->pers.spectator == SPECTATING) ? 1 : 0,
+                   e->deadflag ? 1 : 0,
+                   (ct && ct->client) ? ct->client->pers.netname : "none",
+                   (ct && ct->deadflag) ? 1 : 0,
+                   e->client->chasemode,
+                   e->client->pov,
+                   (e->client->ps.pmove.pm_flags & PMF_CHASECAM) ? 1 : 0);
+    }
 }

@@ -85,16 +85,6 @@ int JB_BotTotalCash(const edict_t *ent)
     return ent->client->pers.currentcash + ent->client->pers.bagcash;
 }
 
-static qboolean jb_has_primary_weapon(const edict_t *ent)
-{
-    if (JB_BotHasHMG(ent)) return true;
-    if (jb_inv_count(ent, "Tommygun") > 0) return true;
-    if (jb_inv_count(ent, "Shotgun") > 0) return true;
-    if (jb_inv_count(ent, "Bazooka") > 0) return true;
-    if (jb_inv_count(ent, "FlameThrower") > 0) return true;
-    return false;
-}
-
 static float jb_weapon_ammo_ratio(const edict_t *ent, int wslot)
 {
     int cur = 0, mx = 100;
@@ -178,10 +168,10 @@ void JB_BrainUpdateBagmanRole(edict_t *bot_ent, jb_bot_t *b)
             counts[ob->bm_role]++;
     }
 
-    scores[JB_ROLE_SLAYER]   = b->profile.bm_role_slayer   - counts[JB_ROLE_SLAYER]   * 0.14f;
-    scores[JB_ROLE_RUNNER]   = b->profile.bm_role_runner   - counts[JB_ROLE_RUNNER]   * 0.16f;
-    scores[JB_ROLE_RAIDER]   = b->profile.bm_role_raider   - counts[JB_ROLE_RAIDER]   * 0.16f;
-    scores[JB_ROLE_DEFENDER] = b->profile.bm_role_defender - counts[JB_ROLE_DEFENDER] * 0.18f;
+    scores[JB_ROLE_SLAYER]   = b->profile.bm_role_slayer   * 1.45f - counts[JB_ROLE_SLAYER]   * 0.14f;
+    scores[JB_ROLE_RUNNER]   = b->profile.bm_role_runner   * 1.45f - counts[JB_ROLE_RUNNER]   * 0.15f;
+    scores[JB_ROLE_RAIDER]   = b->profile.bm_role_raider   * 1.45f - counts[JB_ROLE_RAIDER]   * 0.15f;
+    scores[JB_ROLE_DEFENDER] = b->profile.bm_role_defender * 1.45f - counts[JB_ROLE_DEFENDER] * 0.17f;
 
     /* Situational adjustments: if enemy has rich safe, value raiding more; if we have rich safe, defend more */
     {
@@ -270,7 +260,7 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
     int enemy_team = (my_team == 1) ? 2 : 1;
     qboolean has_hmg = JB_BotHasHMG(bot_ent);
     qboolean has_cool = JB_BotHasHMGCooling(bot_ent);
-    qboolean has_gun = jb_has_primary_weapon(bot_ent);
+    qboolean has_gun = JB_BotHasRealWeapon(bot_ent);
     int hp = bot_ent->health;
     int total_cash = JB_BotTotalCash(bot_ent);
     int bag_cash = bot_ent->client->pers.bagcash;
@@ -342,7 +332,7 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
         case JB_ITEM_HMG:
             if (!has_hmg)
             {
-                score = 148.0f * b->profile.hmg_priority;
+                score = (has_gun ? 148.0f : 225.0f) * b->profile.hmg_priority;
                 if (has_cool) score += 35.0f; /* Already have cooling mod -> HMG is #1! */
             }
             else if (jb_weapon_ammo_ratio(bot_ent, JB_W_HMG) < 0.45f)
@@ -397,16 +387,22 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
             break;
 
         case JB_ITEM_WEAPON:
-            if (!jb_owns_weapon_slot(bot_ent, it->weapon_slot))
+            if (it->weapon_slot == JB_W_PISTOL || it->weapon_slot == JB_W_PIPE)
+            {
+                /* Never detour for weak Pistol/Pipe pickups */
+                score = 0.0f;
+            }
+            else if (!jb_owns_weapon_slot(bot_ent, it->weapon_slot))
             {
                 float wpref = (it->weapon_slot < JB_W_COUNT) ? w_prefs[it->weapon_slot] : 0.1f;
-                /* In Bagman, once armed with HMG or a primary gun, don't obsess over secondary guns over objectives! */
-                float base_w = has_hmg ? (bagman ? 22.0f : 38.0f) : (has_gun ? (bagman ? 34.0f : 50.0f) : 118.0f);
-                score = base_w * (0.65f + wpref * 2.0f);
+                /* Unarmed bots urgently sprint for ANY real weapon (Shotgun, Tommy, Bazooka, GL, Flamer);
+                 * once armed, weight strongly by each persona's signature favorite weapons! */
+                float base_w = has_hmg ? (bagman ? 24.0f : 42.0f) : (has_gun ? (bagman ? 38.0f : 56.0f) : 185.0f);
+                score = base_w * (0.50f + wpref * 2.8f);
             }
             else if (jb_weapon_ammo_ratio(bot_ent, it->weapon_slot) < 0.30f)
             {
-                score = bagman ? 38.0f : 52.0f;
+                score = bagman ? 42.0f : 58.0f;
             }
             break;
 
@@ -430,7 +426,7 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
                 score = 165.0f + b->profile.bm_role_runner * 115.0f;
                 if (b->bm_role == JB_ROLE_RUNNER) score += 55.0f;
                 else if (b->bm_role == JB_ROLE_RAIDER && team_cash[enemy_team] < 40) score += 40.0f;
-                if (!has_gun) score *= 0.72f; /* Grab a quick weapon first if totally unarmed */
+                if (!has_gun) score *= 0.48f; /* Grab a real weapon first before contesting cash */
                 /* Once we've hit our persona's deposit threshold, banking takes priority! */
                 if ((float)total_cash >= thr)
                     score *= 0.35f;
@@ -503,12 +499,18 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
             sc = (goes_to_bag ? 235.0f : 195.0f) / (1.0f + d / 560.0f);
         }
         else if (e->classname && (e->spawnflags & (DROPPED_ITEM | DROPPED_PLAYER_ITEM)) &&
-                 strcmp(e->classname, "weapon_heavymachinegun") == 0 && !has_hmg)
+                 strncmp(e->classname, "weapon_", 7) == 0 &&
+                 strcmp(e->classname, "weapon_pistol") != 0 &&
+                 strcmp(e->classname, "weapon_crowbar") != 0)
         {
-            d = VectorDistance(bot_ent->s.origin, e->s.origin);
-            if (d > 750.0f) continue;
-            if (!gi.inPVS(bot_ent->s.origin, e->s.origin)) continue;
-            sc = 180.0f * b->profile.hmg_priority / (1.0f + d / 500.0f);
+            qboolean is_hmg_drop = (strcmp(e->classname, "weapon_heavymachinegun") == 0);
+            if ((is_hmg_drop && !has_hmg) || !has_gun)
+            {
+                d = VectorDistance(bot_ent->s.origin, e->s.origin);
+                if (d > 820.0f) continue;
+                if (!gi.inPVS(bot_ent->s.origin, e->s.origin)) continue;
+                sc = (is_hmg_drop ? (210.0f * b->profile.hmg_priority) : 185.0f) / (1.0f + d / 520.0f);
+            }
         }
 
         if (sc > best_score)
@@ -583,12 +585,12 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
             }
         }
 
-        /* 3c. RAID ENEMY SAFE (when enemy has cash & bot is armed) */
+        /* 3c. RAID ENEMY SAFE (when enemy has cash & bot is armed with a real weapon) */
         if (jb_nav.has_safe[enemy_team] &&
             team_cash[enemy_team] >= 40 &&
             bag_cash < MAX_BAGCASH_PLAYER - 20 &&
             hp >= 45 &&
-            (has_gun || b->bm_role == JB_ROLE_RAIDER))
+            has_gun)
         {
             float d = VectorDistance(bot_ent->s.origin, jb_nav.safe_pos[enemy_team]);
             float raid_sc = (175.0f + b->profile.bm_role_raider * 145.0f) / (1.0f + d / 1600.0f);
@@ -637,7 +639,7 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
         /* 4a. Chase recently seen enemy if aggressive */
         if (b->enemy && b->enemy->inuse && !b->enemy->deadflag && (level.time - b->enemy_seen_time) < 4.5f)
         {
-            float hunt_sc = 68.0f + (bagman ? b->profile.aggression : b->profile.dm_aggression) * 62.0f;
+            float hunt_sc = 54.0f + (bagman ? b->profile.aggression : b->profile.dm_aggression) * 95.0f;
             if (bagman && total_cash >= 80)
                 hunt_sc *= (1.0f - b->profile.bm_carrier_caution * 0.65f);
             if (hunt_sc > best_score)
@@ -650,7 +652,7 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
             }
         }
 
-        /* 4b. Demo-mined per-map favorite zone bias (subtle authentic lane preference!) */
+        /* 4b. Demo-mined per-map favorite zone bias (authentic per-player lane/area affinity!) */
         for (i = 0; i < b->profile.num_zones; i++)
         {
             if (Q_stricmp(b->profile.zones[i].mapname, jb_nav.mapname) == 0)
@@ -661,7 +663,7 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
                 d = VectorDistance(bot_ent->s.origin, zp);
                 if (d > 240.0f && d < 1800.0f)
                 {
-                    zsc = (52.0f + b->profile.zones[i].weight * 60.0f) / (1.0f + d / 900.0f);
+                    zsc = ((bagman ? 56.0f : 72.0f) + b->profile.zones[i].weight * 82.0f) / (1.0f + d / 950.0f);
                     if (zsc > best_score)
                     {
                         best_score = zsc;
@@ -777,6 +779,8 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         {
             b->path_len = JB_NavFindPath(b, b->cur_node, goal_node, b->path, JB_MAX_PATH);
             b->path_idx = 0;
+            b->last_path_idx = 0;
+            b->path_progress_time = level.time;
             /* If no path exists in an already-explored graph, taboo that node briefly & explore instead of spinning */
             if (b->path_len == 0 && jb_nav.num_nodes >= 25 &&
                 VectorDistance(bot_ent->s.origin, b->goal_pos) > 260.0f)
@@ -790,6 +794,8 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         {
             b->path_len = 0;
             b->path_idx = 0;
+            b->last_path_idx = 0;
+            b->path_progress_time = level.time;
         }
         b->next_path_time = level.time + 0.65f + random() * 0.25f;
     }
@@ -825,28 +831,49 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
             b->crouch_until = level.time + 0.35f;
     }
 
-    /* Advance along A* path waypoints smoothly */
+    /* Advance along A* path waypoints smoothly (2D+Z tolerant) + detect stalled waypoints */
     while (b->path_len > 0 && b->path_idx < b->path_len)
     {
         int wn = b->path[b->path_idx];
-        float d;
+        float dx, dy, dz, d2d;
         if (wn < 0 || wn >= jb_nav.num_nodes)
         {
             b->path_len = 0;
             break;
         }
-        d = VectorDistance(bot_ent->s.origin, jb_nav.nodes[wn].origin);
-        if (d < 56.0f)
+        dx = bot_ent->s.origin[0] - jb_nav.nodes[wn].origin[0];
+        dy = bot_ent->s.origin[1] - jb_nav.nodes[wn].origin[1];
+        dz = fabsf(bot_ent->s.origin[2] - jb_nav.nodes[wn].origin[2]);
+        d2d = sqrtf(dx * dx + dy * dy);
+        if (d2d < 52.0f && dz < 60.0f)
         {
             if (b->prev_node >= 0 && b->prev_node != wn)
                 JB_NavRecordEdgeResult(b->prev_node, wn, true);
             b->prev_node = wn;
             b->path_idx++;
+            b->last_path_idx = b->path_idx;
+            b->path_progress_time = level.time;
         }
         else
         {
             break;
         }
+    }
+
+    if (b->path_len > 0 && b->path_idx < b->path_len &&
+        b->path_progress_time > 0.0f && (level.time - b->path_progress_time) > 3.2f)
+    {
+        /* Failed to advance to next waypoint in 3.2s -> fail edge, taboo node, replan! */
+        int wn = b->path[b->path_idx];
+        if (b->cur_node >= 0 && wn >= 0 && wn < jb_nav.num_nodes)
+            JB_NavRecordEdgeResult(b->cur_node, wn, false);
+        if (wn >= 0 && wn < jb_nav.num_nodes)
+            JB_NavAddTaboo(b, wn, 16.0f);
+        b->path_len = 0;
+        b->path_idx = 0;
+        b->goal_lock_until = 0.0f;
+        b->next_path_time = 0.0f;
+        b->path_progress_time = level.time;
     }
 
     /* Pick immediate steering target:
@@ -945,6 +972,38 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         JB_SmoothAngles(b, dt, max_turn);
     }
 
-    /* 7. Pump delayed authentic taunts/chat */
+    /* 7. Situational team-imbalance check (e.g. Louie saying "um, teams" ONLY when short-handed or blowout!) */
+    if (teamplay && teamplay->value && level.time > 30.0f &&
+        level.time >= b->next_teams_chat_time &&
+        b->profile.taunt_counts[JB_T_TEAMS] > 0)
+    {
+        int my_team = bot_ent->client->pers.team;
+        if (my_team == 1 || my_team == 2)
+        {
+            int enemy_team = (my_team == 1) ? 2 : 1;
+            int my_cnt = JB_CountActiveHumans(my_team) + JB_CountBots(my_team);
+            int en_cnt = JB_CountActiveHumans(enemy_team) + JB_CountBots(enemy_team);
+            qboolean imbalanced = false;
+
+            if (my_cnt < en_cnt)
+                imbalanced = true;
+            else if (jb_is_bagman() && (team_cash[enemy_team] - team_cash[my_team]) >= 600)
+                imbalanced = true;
+            else if (!jb_is_bagman() && (team_cash[enemy_team] - team_cash[my_team]) >= 18)
+                imbalanced = true;
+
+            if (imbalanced)
+            {
+                JB_QueueTaunt(bot_ent, JB_T_TEAMS, 0.90f);
+                b->next_teams_chat_time = level.time + 120.0f + random() * 60.0f;
+            }
+            else
+            {
+                b->next_teams_chat_time = level.time + 15.0f;
+            }
+        }
+    }
+
+    /* 8. Pump delayed authentic taunts/chat */
     JB_PumpChat(bot_ent, b);
 }

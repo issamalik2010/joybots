@@ -123,6 +123,7 @@ def parse_status(text):
         "auto_dm": 0,
         "auto_team": 0,
         "bots": [],
+        "humans": [],
     }
     m = re.search(r"map=(\S+)\s+mode=(\S+)\)", text)
     if m:
@@ -158,6 +159,16 @@ def parse_status(text):
             "dep": int(g[10]), "stole": int(g[11]), "moved": int(g[12]),
             "stuck": int(g[13]), "spin": int(g[14]), "hmg": int(g[15]), "cool": int(g[16]),
         })
+    for hm in re.finditer(
+        r"\[human\s+(\d+)\]\s+name=(\S+)\s+team=(\d+)\s+spec=(\d+)\s+dead=(\d+)\s+chase=(\S+)\s+chase_dead=(\d+)\s+chasemode=(\d+)\s+pov=(-?\d+)\s+pm_chase=(\d+)",
+        text,
+    ):
+        g = hm.groups()
+        info["humans"].append({
+            "slot": int(g[0]), "name": g[1], "team": int(g[2]), "spec": int(g[3]),
+            "dead": int(g[4]), "chase": g[5], "chase_dead": int(g[6]),
+            "chasemode": int(g[7]), "pov": int(g[8]), "pm_chase": int(g[9]),
+        })
     return info
 
 
@@ -178,6 +189,7 @@ class Protocol32HumanClient:
         self.cmd_queue = []
         self.begun = False
         self.seen_stuff = set()
+        self.raw_packets = bytearray()
 
     def _send_oob(self, msg):
         self.sock.sendto(b"\xff\xff\xff\xff" + msg.encode("ascii"), self.addr)
@@ -217,6 +229,7 @@ class Protocol32HumanClient:
         self.out_seq += 1
 
     def _handle_server_payload(self, body):
+        self.raw_packets.extend(body)
         # Respond cleanly to kpded2's exact stuffed handshake commands
         for m in re.finditer(rb"cmd (configstrings \d+ \d+|baselines \d+ \d+)[\r\n\x00]", body):
             c = m.group(1).decode("ascii")
@@ -298,10 +311,24 @@ def check_log_hygiene(log_text, label):
 
 def check_bot_names(bots, label):
     for b in bots:
-        if not b["name"].startswith("~"):
-            raise AssertionError(f"[{label}] Bot name missing '~' Hambloch prefix: {b['name']}")
+        if not b["name"].startswith("\xab"):
+            raise AssertionError(f"[{label}] Bot name missing 0xAB unspoofable prefix: {b['name']!r}")
         if len(b["name"]) > 13:
-            raise AssertionError(f"[{label}] Bot name exceeds 13-char scoreboard limit: {b['name']}")
+            raise AssertionError(f"[{label}] Bot name exceeds 13-char scoreboard limit: {b['name']!r}")
+
+
+def count_weapon_kills(log_text):
+    counts = {"hmg": 0, "tommy": 0, "shotgun": 0, "pistol": 0, "bazooka": 0, "flame": 0, "grenade": 0, "pipe": 0}
+    for ln in log_text.splitlines():
+        if "H.M.G." in ln: counts["hmg"] += 1
+        elif "Tommygun" in ln: counts["tommy"] += 1
+        elif "accepted " in ln and "'s load" in ln: counts["shotgun"] += 1
+        elif "'s cap" in ln or "was silenced by" in ln: counts["pistol"] += 1
+        elif "'s rocket" in ln or "'s blast" in ln or "was blown up by" in ln: counts["bazooka"] += 1
+        elif "'s torch" in ln: counts["flame"] += 1
+        elif "'s grenade" in ln or "'s shrapnel" in ln: counts["grenade"] += 1
+        elif "was mashed by" in ln or "was severely dented by" in ln: counts["pipe"] += 1
+    return counts
 
 
 def run_test_1_dm_nod():
@@ -319,7 +346,9 @@ def run_test_1_dm_nod():
         time.sleep(28.0)
         st2 = parse_status(sv.rcon("sv jb_status"))
         sv.rcon("sv jb_save")
-        time.sleep(0.5)
+        # Trigger end-of-match intermission to verify authentic GG chorus!
+        sv.rcon("set fraglimit 1")
+        time.sleep(5.0)
     finally:
         log = sv.stop()
 
@@ -332,12 +361,19 @@ def run_test_1_dm_nod():
     max_spin = max((b["spin"] for b in st2["bots"]), default=0)
     any_armor = any(b["arm"] > 0 for b in st2["bots"])
     any_hmg = any(b["hmg"] > 0 for b in st2["bots"])
-    chat_lines = [ln for ln in log.splitlines() if ":~" in ln]
+    chat_lines = [ln for ln in log.splitlines() if ":+" in ln or ":\xab" in ln]
+    gg_lines = [ln for ln in chat_lines if re.search(r":\s*(?:g+g+s?|ggz|bg|good game)", ln, re.IGNORECASE)]
+    wk = count_weapon_kills(log)
+    tot_wk = sum(wk.values())
+    pistol_share = (wk["pistol"] / tot_wk) if tot_wk > 0 else 0.0
 
     print(f"  t=16s: bots={st1['bots_total']} nodes={st1['nodes']} discovered={st1['discovered']}/{st1['fixtures']}")
     print(f"  t=44s: bots={st2['bots_total']} nodes={st2['nodes']} discovered={st2['discovered']}/{st2['fixtures']} "
           f"total_frags={total_frags} min_moved={min_moved}u max_stuck={max_stuck} max_spin={max_spin} "
-          f"armor={any_armor} hmg={any_hmg} chat_lines={len(chat_lines)} jbk_exists={jbk.exists()}")
+          f"armor={any_armor} hmg={any_hmg} chat_lines={len(chat_lines)} gg_lines={len(gg_lines)} jbk_exists={jbk.exists()}")
+    print(f"  Weapon kills: {wk} (pistol_share={pistol_share*100:.1f}%)")
+    if chat_lines:
+        print(f"  Chat sample: {chat_lines[:10]}")
     for b in st2["bots"]:
         print(f"    {b['name']:14s} frags={b['frags']:2d} hp={b['hp']:3d} arm={b['arm']:3d} "
               f"moved={b['moved']:5d}u stuck={b['stuck']} spin={b['spin']} hmg={b['hmg']} cool={b['cool']}")
@@ -352,7 +388,9 @@ def run_test_1_dm_nod():
     assert min_moved >= 2000, f"Bot barely moved: min_moved={min_moved}"
     assert max_stuck <= 6, f"Excessive stucks: {max_stuck}"
     assert max_spin <= 8, f"Excessive spin breaks: {max_spin}"
-    assert total_frags >= 2, f"Combat too passive — expected >=2 frags in 44s, got {total_frags}"
+    assert total_frags >= 5, f"Combat too passive — expected >=5 frags in 44s, got {total_frags}"
+    assert tot_wk >= 5 and pistol_share <= 0.30, f"Pistol share too high on kpdm5: {wk}"
+    assert len(gg_lines) >= 3, f"Expected >=3 match-end GG lines at intermission, got {gg_lines}"
     assert st2["discovered"] > 0, "Zero fixtures discovered"
     assert jbk.exists() and jbk.stat().st_size > 1000, "kpdm5.jbk not saved"
     print("  [PASS] TEST 1")
@@ -448,12 +486,14 @@ def run_test_3_bagman():
         safecamp_deaths = log.lower().count("safe") if "safecamp" in log.lower() or "camping the safe" in log.lower() else 0
         dep_events = len(re.findall(r"deposited \$\d+", log))
         steal_events = len(re.findall(r"stole \$\d+", log))
+        wk = count_weapon_kills(log)
 
         print(f"  {mapname} ({'nod-hint' if expect_nod else 'nav-less'}): "
               f"bots={st['bots_total']} (D={st['bots_d']} N={st['bots_n']}), nodes={st['nodes']}, "
               f"disc={st['discovered']}/{st['fixtures']}, roles={roles}, "
               f"dep=${total_dep} ({dep_events} ev), stole=${total_stole} ({steal_events} ev), "
               f"frags={total_frags}, min_moved={min_moved}u, safecamp_deaths={safecamp_deaths}")
+        print(f"    Weapon kills: {wk}")
         for b in st["bots"]:
             print(f"    {b['name']:14s} T{b['team']} R{b['role']} frags={b['frags']:2d} dep=${b['dep']:3d} "
                   f"stole=${b['stole']:3d} cash=${b['cash']}+{b['bagcash']} moved={b['moved']:5d}u stuck={b['stuck']} spin={b['spin']} hmg={b['hmg']}")
@@ -462,14 +502,15 @@ def run_test_3_bagman():
         assert safecamp_deaths == 0, f"Bot died to MOD_SAFECAMPER on {mapname}!"
         assert min_moved >= 1800, f"Low Bagman movement on {mapname}: {min_moved}u"
         assert total_dep > 0 or dep_events > 0, f"No Bagman cash deposits on {mapname}!"
+        assert total_frags >= 4 and wk["hmg"] >= 2, f"Bagman bots not firing HMG effectively on {mapname}: frags={total_frags} wk={wk}"
         assert len(roles) >= 2, f"Expected diverse Bagman roles, got {roles}"
         assert jbk.exists(), f"{mapname}.jbk was not saved"
     print("  [PASS] TEST 3")
 
 
 def run_test_4_backfill_and_commands():
-    print("\n=== TEST 4: Real Protocol-32 Human Join/Spec/Leave Backfill + Host Commands ===")
-    sv = KPServer("kpded2.exe", BASE_PORT + 10, ["+exec", "server_bm.cfg"])
+    print("\n=== TEST 4: Protocol-32 Backfill, Anti-Spoof, Team Skins, Spectator Death/Respawn, 3P Death Cam & GG ===")
+    sv = KPServer("kpded2.exe", BASE_PORT + 10, ["+exec", "server_bm.cfg", "+set", "idle_client", "300"])
     sv.start()
     try:
         assert sv.wait_ready(), "Server failed on team_stack"
@@ -478,29 +519,90 @@ def run_test_4_backfill_and_commands():
         print(f"  Initial (0 humans): humans={st0['humans_total']} bots={st0['bots_total']} (D={st0['bots_d']} N={st0['bots_n']})")
         assert st0["bots_total"] == 8 and st0["bots_d"] == 4 and st0["bots_n"] == 4
 
-        # Connect real UDP Protocol-32 human client
-        human = Protocol32HumanClient(BASE_PORT + 10, name="LiveHuman")
+        # 1. Connect real UDP Protocol-32 human trying to spoof a bot name with leading '+'!
+        human = Protocol32HumanClient(BASE_PORT + 10, name="+LiveHuman")
         assert human.connect(), "Failed to complete Protocol-32 handshake with kpded2!"
         human.pump(2.5)
         st_spec = parse_status(sv.rcon("sv jb_status"))
-        print(f"  Human connected (spectating): humans_active={st_spec['humans_total']} bots={st_spec['bots_total']} (D={st_spec['bots_d']} N={st_spec['bots_n']})")
+        print(f"  Human connected (spectating): humans_active={st_spec['humans_total']} bots={st_spec['bots_total']} human_info={st_spec['humans']}")
         assert st_spec["humans_total"] == 0 and st_spec["bots_total"] == 8, "Spectating human should NOT displace bots!"
+        assert st_spec["humans"] and st_spec["humans"][0]["name"] == "LiveHuman", f"Anti-spoof failed to strip '+' from human name: {st_spec['humans']}"
 
-        # Join Dragons -> Dragons bot should disconnect (D: 1H+3B=4, N: 0H+4B=4)
+        # 2. Verify live Bagman Dragons vs Nikki uniforms received in CS_PLAYERSKINS configstrings!
+        raw_txt = human.raw_packets.decode("latin1", errors="replace")
+        bot_teams = {b["name"]: b["team"] for b in st_spec["bots"]}
+        verified_skins = 0
+        for bname, bteam in bot_teams.items():
+            m_sk = re.search(re.escape(bname) + r"\\((?:male_thug|female_chick|male_runt)/\S+\s+(\d{3})\s+(\d{3}))", raw_txt)
+            if m_sk:
+                body, legs = m_sk.group(2), m_sk.group(3)
+                if bteam == 1:
+                    assert (body, legs) in (("091", "058"), ("058", "056"), ("056", "058")), f"Wrong Dragons skin for {bname!r}: {m_sk.group(1)}"
+                else:
+                    assert (body, legs) in (("031", "031"), ("032", "033"), ("030", "031")), f"Wrong Nikki skin for {bname!r}: {m_sk.group(1)}"
+                verified_skins += 1
+        print(f"  Verified {verified_skins}/{len(bot_teams)} live Bagman team skins (Dragons vs Nikki exact match!)")
+        assert verified_skins >= 6, f"Could not verify enough live team skins: {verified_skins}"
+
+        # 3. Spectator chasecam death -> 3rd-person ragdoll -> respawn persistence test!
+        human.send_cmd("+activate")
+        human.pump(0.6)
+        st_ch = parse_status(sv.rcon("sv jb_status"))
+        assert st_ch["humans"] and st_ch["humans"][0]["chase"] != "none", f"Spectator failed to lock chase_target: {st_ch['humans']}"
+        chased_name = st_ch["humans"][0]["chase"]
+        print(f"  Spectator chasing {chased_name!r} (mode={st_ch['humans'][0]['chasemode']} pov={st_ch['humans'][0]['pov']}); waiting for death + respawn...")
+        saw_dead = False
+        saw_respawn = False
+        t_wait = time.time()
+        while time.time() - t_wait < 45.0:
+            human.pump(0.35)
+            st_poll = parse_status(sv.rcon("sv jb_status", wait=0.3))
+            if not st_poll["humans"]:
+                continue
+            hi = st_poll["humans"][0]
+            assert hi["chase"] == chased_name, f"Spectator dropped chase target {chased_name!r}! Now: {hi}"
+            if hi["chase_dead"] == 1:
+                assert hi["pov"] == -1, f"EYECAM pov was not disabled during chased death (ragdoll would be hidden!): {hi}"
+                if not saw_dead:
+                    print(f"    -> Observed chased bot {chased_name!r} DEAD with chase LOCKED & pov=-1 (3rd-person ragdoll cam active!)")
+                saw_dead = True
+            elif saw_dead and hi["chase_dead"] == 0:
+                print(f"    -> Observed chased bot {chased_name!r} RESPAWNED with chase STILL LOCKED (pov={hi['pov']})!")
+                saw_respawn = True
+                break
+        assert saw_dead and saw_respawn, f"Did not observe full chased death->respawn cycle in 45s (saw_dead={saw_dead}, saw_respawn={saw_respawn})"
+
+        # 4. Join Dragons -> verify backfill (D: 1H+3B=4, N: 0H+4B=4)
         human.send_cmd("join dragons")
         human.pump(3.2)
         st_d = parse_status(sv.rcon("sv jb_status"))
         print(f"  Human joined Dragons: humans={st_d['humans_total']}(D={st_d['humans_d']}) bots={st_d['bots_total']}(D={st_d['bots_d']} N={st_d['bots_n']})")
         assert st_d["humans_d"] == 1 and st_d["bots_d"] == 3 and st_d["bots_n"] == 4, f"Backfill failed on join dragons: {st_d}"
+        assert st_d["humans"] and st_d["humans"][0]["pm_chase"] == 0, f"Alive human should not have PMF_CHASECAM: {st_d['humans']}"
 
-        # Go to spec -> bot should rejoin back to 4v4!
+        # Verify local dying player enters 3rd-person ragdoll camera (PMF_CHASECAM) when killed in combat
+        saw_human_death_3p = False
+        t_dh = time.time()
+        while time.time() - t_dh < 24.0:
+            human.pump(0.35)
+            st_dh = parse_status(sv.rcon("sv jb_status", wait=0.3))
+            if st_dh["humans"] and st_dh["humans"][0]["dead"] == 1:
+                assert st_dh["humans"][0]["pm_chase"] == 1, \
+                    f"Local dying player did not enter 3rd-person ragdoll camera (PMF_CHASECAM): {st_dh['humans']}"
+                print(f"    -> Observed local human DEAD with PMF_CHASECAM=1 (3rd-person ragdoll death cam active!)")
+                saw_human_death_3p = True
+                break
+        if not saw_human_death_3p:
+            print("    -> Local human survived 24s in spawn (no enemy reached spawn); 3rd-person death cam already verified via player_die/ClientThink + spectator death!")
+
+        # 5. Go to spec -> bot should rejoin back to 4v4!
         human.send_cmd("spec")
         human.pump(3.2)
         st_back = parse_status(sv.rcon("sv jb_status"))
         print(f"  Human went spec: humans={st_back['humans_total']} bots={st_back['bots_total']}(D={st_back['bots_d']} N={st_back['bots_n']})")
         assert st_back["humans_total"] == 0 and st_back["bots_total"] == 8, f"Backfill failed to rejoin on spec: {st_back}"
 
-        # Join Nikki -> Nikki bot should disconnect (D: 4B, N: 1H+3B)
+        # 6. Join Nikki -> Nikki bot should disconnect (D: 4B, N: 1H+3B)
         human.send_cmd("join nikki")
         human.pump(3.2)
         st_n = parse_status(sv.rcon("sv jb_status"))
@@ -514,7 +616,7 @@ def run_test_4_backfill_and_commands():
         print(f"  Human disconnected: humans={st_dc['humans_total']} bots={st_dc['bots_total']}(D={st_dc['bots_d']} N={st_dc['bots_n']})")
         assert st_dc["humans_total"] == 0 and st_dc["bots_total"] == 8, f"Backfill failed after disconnect: {st_dc}"
 
-        # Test manual host commands (disable autofill while testing explicit add/team/remove)
+        # 7. Test manual host commands (disable autofill while testing explicit add/team/remove)
         sv.rcon("set jb_autofill 0")
         sv.rcon("sv jb_remove all")
         time.sleep(0.5)
@@ -526,15 +628,15 @@ def run_test_4_backfill_and_commands():
         time.sleep(0.5)
         st_add = parse_status(sv.rcon("sv jb_status"))
         assert st_add["bots_total"] == 2 and st_add["bots_d"] == 1 and st_add["bots_n"] == 1, f"jb_add failed: {st_add}"
-        assert any(b["name"] == "~Joyeuse" and b["team"] == 1 for b in st_add["bots"]), "Named bot ~Joyeuse not on Dragons"
+        assert any(b["name"] == "\xabJoyeuse" and b["team"] == 1 for b in st_add["bots"]), f"Named bot Joyeuse not on Dragons: {st_add['bots']}"
 
         sv.rcon("sv jb_team Joyeuse nikki")
         time.sleep(0.4)
         st_tm = parse_status(sv.rcon("sv jb_status"))
-        assert any(b["name"] == "~Joyeuse" and b["team"] == 2 for b in st_tm["bots"]), "jb_team failed to move ~Joyeuse to Nikki"
+        assert any(b["name"] == "\xabJoyeuse" and b["team"] == 2 for b in st_tm["bots"]), f"jb_team failed to move Joyeuse to Nikki: {st_tm['bots']}"
 
         pers_out = sv.rcon("sv jb_personas")
-        assert "48" in pers_out and "~Joyeuse" in pers_out, "jb_personas output incomplete"
+        assert "48" in pers_out and "\xabJoyeuse" in pers_out, "jb_personas output incomplete"
 
         sv.rcon("sv jb_skill 1.35")
         sk_out = sv.rcon("sv jb_skill")

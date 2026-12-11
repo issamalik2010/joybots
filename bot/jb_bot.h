@@ -17,6 +17,7 @@
  * ========================================================================= */
 #define JB_MAX_PERSONAS         64
 #define JB_MAX_TAUNTS_PER_CAT   10
+#define JB_MAX_RIVAL_TAUNTS     16
 #define JB_MAX_TAUNT_LEN        96
 #define JB_MAX_MAP_ZONES        24
 
@@ -43,7 +44,7 @@ enum {
     JB_W_COUNT
 };
 
-/* Taunt context categories */
+/* Taunt context categories (strictly situational — no random banter!) */
 enum {
     JB_T_KILL = 0,
     JB_T_MULTIKILL,
@@ -53,7 +54,7 @@ enum {
     JB_T_RAIDED,
     JB_T_JOIN,
     JB_T_GG,
-    JB_T_BANTER,
+    JB_T_TEAMS,
     JB_T_COUNT
 };
 
@@ -123,6 +124,12 @@ enum {
  * Persona Data (loaded from joybots/personas/*.jbp)
  * ========================================================================= */
 typedef struct {
+    char        target_slug[32];
+    qboolean    is_kill;    /* true = after killing target; false = after dying repeatedly to target */
+    char        msg[JB_MAX_TAUNT_LEN];
+} jb_rival_taunt_t;
+
+typedef struct {
     char    mapname[32];
     float   x, y;
     float   weight;
@@ -175,6 +182,8 @@ typedef struct {
     float       chat_rate; /* lines per 10 min */
     char        taunts[JB_T_COUNT][JB_MAX_TAUNTS_PER_CAT][JB_MAX_TAUNT_LEN];
     int         taunt_counts[JB_T_COUNT];
+    jb_rival_taunt_t rivals[JB_MAX_RIVAL_TAUNTS];
+    int              num_rivals;
 
     jb_map_zone_t zones[JB_MAX_MAP_ZONES];
     int           num_zones;
@@ -278,6 +287,7 @@ typedef struct {
     qboolean        active;
     qboolean        is_generic;
     qboolean        pinned;         /* explicitly added by host/map cfg (evict last on backfill) */
+    char            bot_netname[24]; /* exact formatted bot name preserving high-bit prefix byte */
     int             persona_idx;    /* index into jb_personas, or -1 for generic */
     jb_persona_t    profile;        /* active copy (allows per-bot skill/variance tweaks) */
     float           skill_mult;     /* per-bot multiplier combined with jb_skill */
@@ -305,6 +315,8 @@ typedef struct {
     short           path[JB_MAX_PATH];
     int             path_len;
     int             path_idx;
+    int             last_path_idx;
+    float           path_progress_time;
     int             cur_node;
     int             prev_node;
 
@@ -353,9 +365,11 @@ typedef struct {
 
     /* Contextual chat & taunts */
     float           next_chat_time;
+    float           next_teams_chat_time;
     float           pending_chat_time;
     char            pending_chat_msg[JB_MAX_TAUNT_LEN];
     int             last_taunt_idx[JB_T_COUNT];
+    byte            killed_by_count[MAX_CLIENTS];
 
     /* Live telemetry for verification & debug overlay */
     int             total_stuck_recoveries;
@@ -437,6 +451,8 @@ int         JB_CountActiveHumans(int team_filter);
 qboolean    JB_IsBot(const edict_t *ent);
 qboolean    JB_IsSpawningBot(void);
 jb_bot_t    *JB_GetBot(const edict_t *ent);
+unsigned char JB_GetBotPrefixByte(void);
+qboolean    JB_SanitizeHumanName(char *name, size_t cap);
 void        JB_FormatBotName(const char *base, char *out, size_t outsize);
 void        JB_Say(edict_t *bot_ent, const char *msg);
 
@@ -445,6 +461,8 @@ void        JB_LoadAllPersonas(void);
 int         JB_FindPersonaByName(const char *name);
 void        JB_InitGenericProfile(jb_persona_t *out, char *name_out, size_t name_cap, int seed);
 void        JB_QueueTaunt(edict_t *bot_ent, int category, float chance_mult);
+void        JB_QueueRivalTaunt(edict_t *bot_ent, edict_t *other_ent, qboolean is_kill, float chance_mult);
+void        JB_ResetChatTimers(void);
 void        JB_PumpChat(edict_t *bot_ent, jb_bot_t *b);
 const char  *JB_GetPersonaSkin(const jb_persona_t *p, int team);
 
@@ -471,6 +489,7 @@ void        JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *uc
 void        JB_BrainUpdateBagmanRole(edict_t *bot_ent, jb_bot_t *b);
 qboolean    JB_BotHasHMG(const edict_t *ent);
 qboolean    JB_BotHasHMGCooling(const edict_t *ent);
+qboolean    JB_BotHasRealWeapon(const edict_t *ent);
 int         JB_BotArmorTotal(const edict_t *ent);
 int         JB_BotArmorSlotValue(const edict_t *ent, int slot);
 int         JB_BotTotalCash(const edict_t *ent);

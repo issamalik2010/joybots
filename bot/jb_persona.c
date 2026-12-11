@@ -50,8 +50,8 @@ static void jb_set_default_persona(jb_persona_t *p)
     strcpy(p->slug, "generic_profile");
     strcpy(p->model, "male_thug");
     strcpy(p->skin_dm, "male_thug/009 019 017");
-    strcpy(p->skin_dragons, "male_thug/009 031 031");
-    strcpy(p->skin_nikki, "male_thug/009 091 058");
+    strcpy(p->skin_dragons, "male_thug/009 091 058");
+    strcpy(p->skin_nikki, "male_thug/009 031 031");
 
     p->skill = 1.0f;
     p->aggression = 0.55f;
@@ -104,6 +104,36 @@ static void jb_add_taunt(jb_persona_t *p, int cat, const char *line)
     strncpy(p->taunts[cat][idx], line, JB_MAX_TAUNT_LEN - 1);
     p->taunts[cat][idx][JB_MAX_TAUNT_LEN - 1] = '\0';
     p->taunt_counts[cat]++;
+}
+
+static void jb_add_rival_taunt(jb_persona_t *p, qboolean is_kill, const char *val)
+{
+    const char *sep;
+    char slug[32], msg[JB_MAX_TAUNT_LEN];
+    size_t slen;
+
+    if (!p || !val || p->num_rivals >= JB_MAX_RIVAL_TAUNTS)
+        return;
+    sep = strchr(val, '|');
+    if (!sep)
+        return;
+    slen = (size_t)(sep - val);
+    if (slen >= sizeof(slug)) slen = sizeof(slug) - 1;
+    memcpy(slug, val, slen);
+    slug[slen] = '\0';
+    jb_trim(slug);
+
+    strncpy(msg, sep + 1, sizeof(msg) - 1);
+    msg[sizeof(msg) - 1] = '\0';
+    jb_trim(msg);
+
+    if (!slug[0] || !msg[0])
+        return;
+
+    strncpy(p->rivals[p->num_rivals].target_slug, slug, sizeof(p->rivals[p->num_rivals].target_slug) - 1);
+    p->rivals[p->num_rivals].is_kill = is_kill;
+    strncpy(p->rivals[p->num_rivals].msg, msg, JB_MAX_TAUNT_LEN - 1);
+    p->num_rivals++;
 }
 
 static qboolean jb_load_jbp_file(const char *path, jb_persona_t *p)
@@ -197,9 +227,11 @@ static qboolean jb_load_jbp_file(const char *path, jb_persona_t *p)
         else if (!strcmp(k, "taunt_steal"))     jb_add_taunt(p, JB_T_STEAL, v);
         else if (!strcmp(k, "taunt_deposit"))   jb_add_taunt(p, JB_T_DEPOSIT, v);
         else if (!strcmp(k, "taunt_raided"))    jb_add_taunt(p, JB_T_RAIDED, v);
-        else if (!strcmp(k, "taunt_join"))      jb_add_taunt(p, JB_T_JOIN, v);
-        else if (!strcmp(k, "taunt_gg"))        jb_add_taunt(p, JB_T_GG, v);
-        else if (!strcmp(k, "taunt_banter"))    jb_add_taunt(p, JB_T_BANTER, v);
+        else if (!strcmp(k, "taunt_join"))        jb_add_taunt(p, JB_T_JOIN, v);
+        else if (!strcmp(k, "taunt_gg"))          jb_add_taunt(p, JB_T_GG, v);
+        else if (!strcmp(k, "taunt_teams"))       jb_add_taunt(p, JB_T_TEAMS, v);
+        else if (!strcmp(k, "taunt_rival_death")) jb_add_rival_taunt(p, false, v);
+        else if (!strcmp(k, "taunt_rival_kill"))  jb_add_rival_taunt(p, true, v);
     }
 
     fclose(f);
@@ -252,10 +284,12 @@ int JB_FindPersonaByName(const char *name)
 {
     int i;
     const char *clean = name;
+    unsigned char pfx;
     if (!name || !name[0])
         return -1;
-    /* Allow matching with or without the bot prefix character */
-    if (jb_name_prefix && jb_name_prefix->string[0] && clean[0] == jb_name_prefix->string[0])
+    /* Allow matching with or without the bot prefix byte (raw or 7-bit base) */
+    pfx = JB_GetBotPrefixByte();
+    if ((unsigned char)clean[0] == pfx || (unsigned char)clean[0] == (pfx & 0x7Fu) || (unsigned char)clean[0] >= 128)
         clean++;
 
     for (i = 0; i < jb_num_personas; i++)
@@ -319,22 +353,22 @@ void JB_InitGenericProfile(jb_persona_t *out, char *name_out, size_t name_cap, i
     {
         head = jb_generic_heads_chick[abs(seed) % 4];
         Com_sprintf(out->skin_dm, sizeof(out->skin_dm), "female_chick/%s %s %s", head, head, head);
-        Com_sprintf(out->skin_dragons, sizeof(out->skin_dragons), "female_chick/%s 032 033", head);
-        Com_sprintf(out->skin_nikki, sizeof(out->skin_nikki), "female_chick/%s 058 056", head);
+        Com_sprintf(out->skin_dragons, sizeof(out->skin_dragons), "female_chick/%s 058 056", head);
+        Com_sprintf(out->skin_nikki, sizeof(out->skin_nikki), "female_chick/%s 032 033", head);
     }
     else if (!strcmp(model, "male_runt"))
     {
         head = jb_generic_heads_runt[abs(seed) % 5];
         Com_sprintf(out->skin_dm, sizeof(out->skin_dm), "male_runt/%s %s %s", head, head, head);
-        Com_sprintf(out->skin_dragons, sizeof(out->skin_dragons), "male_runt/%s 030 031", head);
-        Com_sprintf(out->skin_nikki, sizeof(out->skin_nikki), "male_runt/%s 056 058", head);
+        Com_sprintf(out->skin_dragons, sizeof(out->skin_dragons), "male_runt/%s 056 058", head);
+        Com_sprintf(out->skin_nikki, sizeof(out->skin_nikki), "male_runt/%s 030 031", head);
     }
     else
     {
         head = jb_generic_heads_thug[abs(seed) % 10];
         Com_sprintf(out->skin_dm, sizeof(out->skin_dm), "male_thug/%s 019 017", head);
-        Com_sprintf(out->skin_dragons, sizeof(out->skin_dragons), "male_thug/%s 031 031", head);
-        Com_sprintf(out->skin_nikki, sizeof(out->skin_nikki), "male_thug/%s 091 058", head);
+        Com_sprintf(out->skin_dragons, sizeof(out->skin_dragons), "male_thug/%s 091 058", head);
+        Com_sprintf(out->skin_nikki, sizeof(out->skin_nikki), "male_thug/%s 031 031", head);
     }
 
     /* Subtle realistic variation around community median + Kingpin best practices */
@@ -365,7 +399,7 @@ const char *JB_GetPersonaSkin(const jb_persona_t *p, int team)
 }
 
 /* =========================================================================
- * Context-Triggered Authentic Taunts & Chat
+ * Strictly Situational Authentic Taunts & Chat (Zero Random Banter!)
  * ========================================================================= */
 void JB_QueueTaunt(edict_t *bot_ent, int category, float chance_mult)
 {
@@ -379,35 +413,53 @@ void JB_QueueTaunt(edict_t *bot_ent, int category, float chance_mult)
         return;
     if (b->pending_chat_msg[0])
         return;
-    if (level.time < b->next_chat_time)
+    if (category != JB_T_GG && level.time < b->next_chat_time)
         return;
-    if (level.time < jb_last_global_chat_time + 4.5f)
+    if (category != JB_T_GG && level.time < jb_last_global_chat_time + 4.5f)
         return;
 
-    /* Respect quiet players' authentic chat rate */
-    if (b->profile.chat_rate < 0.15f && category != JB_T_GG)
+    /* Respect quiet players' authentic chat rate (everyone still says "gg" at match end!) */
+    if (b->profile.chat_rate < 0.12f && category != JB_T_GG && category != JB_T_TEAMS)
         return;
 
     cnt = b->profile.taunt_counts[category];
     if (cnt <= 0)
     {
-        /* Fallback to banter occasionally on kill/steal/deposit for named bots */
-        if ((category == JB_T_KILL || category == JB_T_MULTIKILL) && b->profile.taunt_counts[JB_T_BANTER] > 0)
+        /* Strictly situational: if this persona has no verified lines for this trigger, stay quiet!
+         * Only match-end GG gets a universal "gg" fallback just like real Kingpin lobbies. */
+        if (category == JB_T_GG)
         {
-            category = JB_T_BANTER;
-            cnt = b->profile.taunt_counts[category];
-            chance_mult *= 0.45f;
+            if (random() <= 0.78f)
+            {
+                strcpy(b->pending_chat_msg, "gg");
+                b->pending_chat_time = level.time + 0.6f + random() * 2.6f;
+            }
         }
-        else
+        return;
+    }
+
+    if (category == JB_T_GG)
+    {
+        /* Match end: almost everyone chimes in with their real GG line, naturally staggered! */
+        prob = 0.80f * chance_mult;
+        if (prob > 0.92f) prob = 0.92f;
+        if (random() > prob)
             return;
+        pick = rand() % cnt;
+        strncpy(b->pending_chat_msg, b->profile.taunts[category][pick], JB_MAX_TAUNT_LEN - 1);
+        b->pending_chat_msg[JB_MAX_TAUNT_LEN - 1] = '\0';
+        b->pending_chat_time = level.time + 0.5f + random() * 2.8f;
+        return;
     }
 
     /* Probability scales naturally with player's actual chats_per_10min */
     base_prob = (b->profile.chat_rate / 6.0f) * 0.34f;
-    if (category == JB_T_MULTIKILL || category == JB_T_STEAL || category == JB_T_GG)
-        base_prob *= 1.65f;
+    if (category == JB_T_TEAMS)
+        base_prob = 0.65f;
+    else if (category == JB_T_MULTIKILL || category == JB_T_STEAL)
+        base_prob *= 1.55f;
     prob = base_prob * chance_mult;
-    if (prob > 0.65f) prob = 0.65f;
+    if (prob > 0.75f) prob = 0.75f;
     if (random() > prob)
         return;
 
@@ -423,16 +475,92 @@ void JB_QueueTaunt(edict_t *bot_ent, int category, float chance_mult)
     b->next_chat_time = level.time + 14.0f + (18.0f / (b->profile.chat_rate + 0.4f));
 }
 
+static qboolean jb_resolve_entity_slug(const edict_t *ent, char *out, size_t cap)
+{
+    jb_bot_t *ob;
+    int pidx;
+    if (!ent || !ent->inuse || !ent->client)
+        return false;
+    ob = JB_GetBot(ent);
+    if (ob && ob->profile.slug[0] && !ob->is_generic)
+    {
+        strncpy(out, ob->profile.slug, cap - 1);
+        out[cap - 1] = '\0';
+        return true;
+    }
+    pidx = JB_FindPersonaByName(ent->client->pers.netname);
+    if (pidx >= 0)
+    {
+        strncpy(out, jb_personas[pidx].slug, cap - 1);
+        out[cap - 1] = '\0';
+        return true;
+    }
+    return false;
+}
+
+void JB_QueueRivalTaunt(edict_t *bot_ent, edict_t *other_ent, qboolean is_kill, float chance_mult)
+{
+    jb_bot_t *b = JB_GetBot(bot_ent);
+    char target_slug[32];
+    int matches[JB_MAX_RIVAL_TAUNTS];
+    int n_match = 0, i, pick;
+    float prob;
+
+    if (!b || !other_ent || !jb_chat || jb_chat->value <= 0)
+        return;
+    if (b->profile.num_rivals <= 0)
+        return;
+    if (b->pending_chat_msg[0] || level.time < b->next_chat_time)
+        return;
+    if (level.time < jb_last_global_chat_time + 4.0f)
+        return;
+    if (!jb_resolve_entity_slug(other_ent, target_slug, sizeof(target_slug)))
+        return;
+
+    for (i = 0; i < b->profile.num_rivals; i++)
+    {
+        if (b->profile.rivals[i].is_kill == is_kill &&
+            Q_stricmp(b->profile.rivals[i].target_slug, target_slug) == 0)
+        {
+            matches[n_match++] = i;
+        }
+    }
+    if (n_match <= 0)
+        return;
+
+    prob = (0.35f + (b->profile.chat_rate / 10.0f) * 0.35f) * chance_mult;
+    if (prob > 0.75f) prob = 0.75f;
+    if (random() > prob)
+        return;
+
+    pick = matches[rand() % n_match];
+    strncpy(b->pending_chat_msg, b->profile.rivals[pick].msg, JB_MAX_TAUNT_LEN - 1);
+    b->pending_chat_msg[JB_MAX_TAUNT_LEN - 1] = '\0';
+    b->pending_chat_time = level.time + 0.8f + random() * 1.2f;
+    b->next_chat_time = level.time + 22.0f + (18.0f / (b->profile.chat_rate + 0.4f));
+}
+
+void JB_ResetChatTimers(void)
+{
+    jb_last_global_chat_time = 0.0f;
+}
+
 void JB_PumpChat(edict_t *bot_ent, jb_bot_t *b)
 {
+    float min_spacing;
     if (!b || !b->pending_chat_msg[0])
         return;
     if (level.time < b->pending_chat_time)
         return;
-    if (jb_chat && jb_chat->value > 0 && level.time >= jb_last_global_chat_time + 2.5f)
+    min_spacing = level.intermissiontime ? 0.35f : 2.5f;
+    if (jb_chat && jb_chat->value > 0 && level.time >= jb_last_global_chat_time + min_spacing)
     {
         JB_Say(bot_ent, b->pending_chat_msg);
         jb_last_global_chat_time = level.time;
+        b->pending_chat_msg[0] = '\0';
     }
-    b->pending_chat_msg[0] = '\0';
+    else if (!level.intermissiontime)
+    {
+        b->pending_chat_msg[0] = '\0';
+    }
 }

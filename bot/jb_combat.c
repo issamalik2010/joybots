@@ -172,11 +172,11 @@ static const jb_weap_desc_t jb_weap_table[] = {
     { JB_W_PIPE,    "Pipe",              22.0f }
 };
 
-static qboolean jb_weapon_has_ammo(edict_t *ent, gitem_t *item)
+static qboolean jb_weapon_has_ammo(const edict_t *ent, gitem_t *item)
 {
     int ci, ai;
     gitem_t *ammo;
-    if (!item)
+    if (!item || !ent || !ent->client)
         return false;
     if (!item->ammo || !item->ammo[0])
         return true; /* Pipe / Crowbar */
@@ -188,6 +188,34 @@ static qboolean jb_weapon_has_ammo(edict_t *ent, gitem_t *item)
         return false;
     ai = ITEM_INDEX(ammo);
     return ent->client->pers.inventory[ai] > 0;
+}
+
+/* True iff bot owns at least one real primary weapon (non-pistol, non-melee) with usable ammo */
+qboolean JB_BotHasRealWeapon(const edict_t *ent)
+{
+    static const char *real_weaps[] = {
+        "Heavy machinegun", "Tommygun", "Shotgun", "Bazooka", "FlameThrower", "Grenade Launcher"
+    };
+    int i;
+    if (!ent || !ent->client)
+        return false;
+    for (i = 0; i < 6; i++)
+    {
+        gitem_t *it = FindItem((char *)real_weaps[i]);
+        if (it && ent->client->pers.inventory[ITEM_INDEX(it)] > 0 && jb_weapon_has_ammo(ent, it))
+            return true;
+    }
+    return false;
+}
+
+static qboolean jb_holding_weak_weapon(const edict_t *ent)
+{
+    const char *wn;
+    if (!ent || !ent->client || !ent->client->pers.weapon || !ent->client->pers.weapon->pickup_name)
+        return true;
+    wn = ent->client->pers.weapon->pickup_name;
+    return (!strcmp(wn, "Pistol") || !strcmp(wn, "SPistol") ||
+            !strcmp(wn, "Pipe") || !strcmp(wn, "Crowbar")) ? true : false;
 }
 
 void JB_CombatSelectWeapon(edict_t *bot_ent, jb_bot_t *b, float enemy_dist)
@@ -214,39 +242,44 @@ void JB_CombatSelectWeapon(edict_t *bot_ent, jb_bot_t *b, float enemy_dist)
         if (!jb_weapon_has_ammo(bot_ent, it))
             continue;
 
-        sc = jb_weap_table[i].base_dps * (0.65f + prefs[ws] * 2.1f);
+        /* Strong persona weapon-preference weighting so HMG/Shotgun/Tommy/Bazooka/GL mains feel distinct! */
+        sc = jb_weap_table[i].base_dps * (0.38f + prefs[ws] * 3.2f);
 
         /* Distance-conditioned curves tuned to Kingpin weapons & persona ranges */
         switch (ws)
         {
         case JB_W_HMG:
+            /* NOTE: client->pers.hmg_shots is ONLY remaining cooled shots (0 on uncooled HMG);
+             * uncooled HMG fires 3-round bursts normally via BUTTON_ATTACK! */
             if (JB_BotHasHMGCooling(bot_ent))
-                sc *= 1.32f; /* Cooled HMG dominates all ranges! */
-            else if (bot_ent->client->pers.hmg_shots <= 1)
-                sc *= 0.45f; /* Nearly overheated -> swap briefly if needed */
-            dist_mult = (enemy_dist < 140.0f) ? 0.95f : 1.15f;
+                sc *= 1.35f; /* Cooled HMG dominates all ranges! */
+            dist_mult = (enemy_dist < 140.0f) ? 0.96f : 1.18f;
             break;
         case JB_W_SHOTGUN:
-            if (enemy_dist < b->profile.dist_shotgun + 90.0f) dist_mult = 1.38f;
-            else if (enemy_dist > 560.0f) dist_mult = 0.55f;
+            if (enemy_dist < b->profile.dist_shotgun + 100.0f) dist_mult = 1.48f;
+            else if (enemy_dist > 560.0f) dist_mult = 0.50f;
             break;
         case JB_W_TOMMY:
-            dist_mult = (enemy_dist < 680.0f) ? 1.12f : 0.85f;
+            dist_mult = (enemy_dist < b->profile.dist_tommy + 180.0f) ? 1.18f : 0.84f;
             break;
         case JB_W_BAZOOKA:
             if (enemy_dist < 195.0f) dist_mult = 0.12f; /* Don't blow yourself up! */
-            else if (enemy_dist < 760.0f) dist_mult = 1.18f;
+            else if (enemy_dist < b->profile.dist_bazooka + 260.0f) dist_mult = 1.24f;
             else dist_mult = 0.72f;
             break;
         case JB_W_FLAME:
-            if (enemy_dist < 260.0f) dist_mult = 1.45f;
+            if (enemy_dist < 260.0f) dist_mult = 1.50f;
             else dist_mult = 0.10f; /* Flamethrower out of range */
             break;
         case JB_W_GRENADE:
-            if (enemy_dist < 210.0f || enemy_dist > 620.0f) dist_mult = 0.25f;
+            if (enemy_dist < 185.0f || enemy_dist > 660.0f) dist_mult = 0.25f;
+            else dist_mult = 1.25f;
+            break;
+        case JB_W_PISTOL:
+            dist_mult = 0.60f; /* Always prefer real weapons over pistol when available */
             break;
         case JB_W_PIPE:
-            dist_mult = (enemy_dist < 85.0f) ? 0.90f : 0.05f;
+            dist_mult = (enemy_dist < 85.0f) ? 0.85f : 0.04f;
             break;
         default:
             break;
@@ -335,6 +368,16 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
 
     dist = VectorDistance(eye, aim_pos);
 
+    /* Demo-verified behavior: when only holding Pistol/Pipe, flee to a real weapon rather than
+     * stopping to take long-range pistol potshots! Only shoot defensively when threatened close (<460u)
+     * or finishing a nearly-dead enemy (<35 HP). */
+    if (jb_holding_weak_weapon(bot_ent) && !JB_BotHasRealWeapon(bot_ent) &&
+        b->enemy->health >= 35 && dist > 460.0f &&
+        (level.time - b->last_hurt_time) > 1.0f)
+    {
+        return;
+    }
+
     /* Projectile prediction for Bazooka & Grenades, chest/head targeting for hitscan */
     if (is_bazooka)
     {
@@ -417,28 +460,33 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
             return;
     }
 
-    if (dyaw < 14.0f && dpitch < 16.0f)
     {
-        /* Persona burst discipline + uncooled HMG heat conservation */
-        qboolean burst_pause = false;
-        if (is_hmg && !JB_BotHasHMGCooling(bot_ent) && bot_ent->client->pers.hmg_shots <= 1)
-            burst_pause = true;
-        else if (b->profile.burst_discipline > 0.50f && dist > 420.0f)
+        float yaw_tol = (dist < 220.0f) ? 22.0f : 14.0f;
+        float pitch_tol = (dist < 220.0f) ? 24.0f : 16.0f;
+        if (dyaw < yaw_tol && dpitch < pitch_tol)
         {
-            if (level.time > b->burst_on_until)
+            /* Persona burst discipline at long range.
+             * NOTE: Never gate uncooled HMG on client->pers.hmg_shots — in Kingpin MonkeyMod
+             * hmg_shots is strictly the remaining cooled-shot counter (0 whenever uncooled);
+             * Weapon_Barmachinegun handles uncooled 3-round heat pauses natively! */
+            qboolean burst_pause = false;
+            if (!is_hmg && b->profile.burst_discipline > 0.50f && dist > 420.0f)
             {
-                if (level.time < b->burst_off_until)
-                    burst_pause = true;
-                else
+                if (level.time > b->burst_on_until)
                 {
-                    b->burst_on_until = level.time + 0.35f + (1.0f - b->profile.burst_discipline) * 0.55f;
-                    b->burst_off_until = b->burst_on_until + 0.14f + b->profile.burst_discipline * 0.16f;
+                    if (level.time < b->burst_off_until)
+                        burst_pause = true;
+                    else
+                    {
+                        b->burst_on_until = level.time + 0.35f + (1.0f - b->profile.burst_discipline) * 0.55f;
+                        b->burst_off_until = b->burst_on_until + 0.14f + b->profile.burst_discipline * 0.16f;
+                    }
                 }
             }
-        }
 
-        if (!burst_pause)
-            ucmd->buttons |= BUTTON_ATTACK;
+            if (!burst_pause)
+                ucmd->buttons |= BUTTON_ATTACK;
+        }
     }
 }
 
@@ -447,36 +495,65 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
  * ========================================================================= */
 void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
 {
-    float dist, pref_dist;
-    qboolean bagman_retreat = false;
+    float dist, pref_dist, agg;
+    qboolean evasive_flee = false;
+    qboolean underarmed = false;
     (void)dt;
 
     if (!b->enemy || b->enemy_lost_time > 0.0f)
         return;
 
-    /* If bot is actively escaping a Bagman raid or banking heavy cash, keep running its route
-     * and only layer light evasive strafing instead of stopping to duel! */
+    /* Never disrupt active stuck-escape maneuvers */
+    if (b->escape_until > level.time || b->stuck_accum > 0.30f)
+        return;
+
+    dist = VectorDistance(bot_ent->s.origin, b->enemy->s.origin);
+    underarmed = !JB_BotHasRealWeapon(bot_ent);
+
+    /* 1. Flee-to-weapon discipline: real Kingpin players (3.2% pistol shots in demos) run for
+     * HMG/Shotgun/Tommygun on spawn rather than dueling armed opponents with the Pistol! */
+    if (underarmed && b->enemy->health >= 35 && dist > 150.0f)
+        evasive_flee = true;
+
+    /* 2. Bagman carrier extraction & low-HP disengage: keep running our nav route with light juking! */
     if (b->goal_type == JB_GOAL_BM_DEPOSIT && JB_BotTotalCash(bot_ent) >= 60)
-        bagman_retreat = true;
+        evasive_flee = true;
     if (bot_ent->health < (int)b->profile.retreat_hp && b->goal_type == JB_GOAL_ITEM)
-        bagman_retreat = true;
+        evasive_flee = true;
 
     /* Flip strafe direction with persona's demo-mined strafe frequency */
     if (level.time >= b->next_strafe_flip)
     {
-        float period = 0.85f / (b->profile.strafe_freq > 0.3f ? b->profile.strafe_freq : 0.5f);
+        float freq = b->profile.strafe_freq > 0.30f ? b->profile.strafe_freq : 0.50f;
+        float period = 0.85f / freq;
         b->strafe_dir = (b->strafe_dir >= 0.0f) ? -1.0f : 1.0f;
         b->next_strafe_flip = level.time + period * (0.65f + random() * 0.7f);
     }
 
-    if (bagman_retreat)
+    if (evasive_flee)
     {
-        /* Keep fleeing along path while juking slightly */
-        ucmd->sidemove = (short)(ucmd->sidemove * 0.65f + b->strafe_dir * 130.0f);
+        /* Keep running full speed along our weapon/retreat/banking nav path while juking laterally.
+         * If our nav forward happens to charge straight toward a close enemy while underarmed, peel away! */
+        if (underarmed && dist < 380.0f && ucmd->forwardmove > 120)
+        {
+            vec3_t fwd, to_e;
+            AngleVectors(b->cur_angles, fwd, NULL, NULL);
+            fwd[2] = 0.0f; VectorNormalize(fwd);
+            VectorSubtract(b->enemy->s.origin, bot_ent->s.origin, to_e);
+            to_e[2] = 0.0f; VectorNormalize(to_e);
+            if (DotProduct(fwd, to_e) > 0.55f &&
+                (b->goal_type != JB_GOAL_ITEM || VectorDistance(bot_ent->s.origin, b->goal_pos) > 190.0f))
+            {
+                ucmd->forwardmove = (short)(-240.0f * b->profile.move_pace);
+                ucmd->sidemove = (short)(b->strafe_dir * 260.0f * b->profile.move_pace);
+                return;
+            }
+        }
+        ucmd->sidemove = (short)(ucmd->sidemove * 0.70f + b->strafe_dir * 125.0f);
         return;
     }
 
-    dist = VectorDistance(bot_ent->s.origin, b->enemy->s.origin);
+    agg = (teamplay && teamplay->value) ? b->profile.aggression : b->profile.dm_aggression;
     pref_dist = b->profile.engage_dist;
     if (bot_ent->client->pers.weapon && bot_ent->client->pers.weapon->pickup_name)
     {
@@ -485,7 +562,11 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
         else if (!strcmp(wn, "FlameThrower")) pref_dist = 180.0f;
         else if (!strcmp(wn, "Pipe") || !strcmp(wn, "Crowbar")) pref_dist = 48.0f;
         else if (!strcmp(wn, "Bazooka")) pref_dist = b->profile.dist_bazooka;
+        else if (!strcmp(wn, "Heavy machinegun")) pref_dist = b->profile.dist_hmg;
+        else if (!strcmp(wn, "Tommygun")) pref_dist = b->profile.dist_tommy;
     }
+    /* High-aggression players push tighter; cautious players hold slightly further range */
+    pref_dist *= (1.20f - agg * 0.42f);
 
     /* Check side wall clearance before committing combat strafe */
     {
@@ -493,36 +574,44 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
         trace_t tr;
         AngleVectors(b->cur_angles, NULL, right, NULL);
         right[2] = 0.0f; VectorNormalize(right);
-        VectorMA(bot_ent->s.origin, b->strafe_dir * 64.0f, right, check_end);
+        VectorMA(bot_ent->s.origin, b->strafe_dir * 68.0f, right, check_end);
         tr = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, check_end, bot_ent, MASK_PLAYERSOLID);
-        if (tr.fraction < 0.65f)
+        if (tr.fraction < 0.70f)
             b->strafe_dir = -b->strafe_dir;
     }
 
-    /* Blend combat strafe + range control smoothly with navigation intent */
-    ucmd->sidemove = (short)(b->strafe_dir * (240.0f * b->profile.move_pace));
-
-    if (dist < pref_dist * 0.65f && pref_dist > 140.0f)
-        ucmd->forwardmove = (short)(-220.0f * b->profile.move_pace);
-    else if (dist > pref_dist * 1.25f)
-        ucmd->forwardmove = (short)(280.0f * b->profile.move_pace);
-
-    /* Persona crouch-shooting habit (e.g. Rossi/TainT/yakumo crouch-peek more!) */
-    if (b->profile.crouch_rate > 0.14f && dist > 200.0f && dist < 800.0f &&
-        bot_ent->groundentity && b->crouch_until < level.time)
+    /* Persona-distinct strafe speed & range-keeping */
     {
-        if (random() < b->profile.crouch_rate * 0.04f)
-            b->crouch_until = level.time + 0.45f + random() * 0.55f;
+        float strafe_amp = 185.0f + b->profile.strafe_freq * 80.0f;
+        if (strafe_amp > 320.0f) strafe_amp = 320.0f;
+        ucmd->sidemove = (short)(b->strafe_dir * strafe_amp * b->profile.move_pace);
     }
 
-    /* Persona combat jump habit */
-    if (b->profile.jump_rate > 0.08f && bot_ent->groundentity &&
+    if (dist < pref_dist * 0.62f && pref_dist > 140.0f)
+        ucmd->forwardmove = (short)(-220.0f * b->profile.move_pace);
+    else if (dist > pref_dist * 1.22f)
+        ucmd->forwardmove = (short)((230.0f + agg * 90.0f) * b->profile.move_pace);
+
+    /* Persona crouch-shooting signature (e.g. Rossi/TainT crouch-peek visibly; low-crouch personas stay upright) */
+    if (b->profile.crouch_rate >= 0.22f && dist > 190.0f && dist < 850.0f &&
+        bot_ent->groundentity && b->crouch_until < level.time)
+    {
+        float crouch_p = (b->profile.crouch_rate - 0.12f) * 0.11f;
+        if (random() < crouch_p)
+            b->crouch_until = level.time + 0.55f + random() * 0.60f;
+    }
+
+    /* Persona combat jump signature — ONLY in open space & on long cooldown so bots NEVER hop in place! */
+    if (b->profile.jump_rate >= 0.18f && dist > 150.0f && dist < 540.0f &&
+        bot_ent->groundentity && b->stuck_accum < 0.15f &&
         b->jump_cooldown < level.time && b->crouch_until < level.time)
     {
-        if (random() < b->profile.jump_rate * 0.045f)
+        float speed2d = sqrtf(bot_ent->velocity[0] * bot_ent->velocity[0] +
+                              bot_ent->velocity[1] * bot_ent->velocity[1]);
+        if (speed2d > 150.0f && random() < (b->profile.jump_rate - 0.10f) * 0.032f)
         {
             ucmd->upmove = 260;
-            b->jump_cooldown = level.time + 1.1f + random() * 0.8f;
+            b->jump_cooldown = level.time + 1.8f + random() * 1.4f;
         }
     }
 }

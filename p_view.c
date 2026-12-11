@@ -193,9 +193,19 @@ void SV_CalcViewOffset (edict_t *ent)
 	{
 		VectorClear (angles);
 
-		ent->client->ps.viewangles[ROLL] = 40;
-		ent->client->ps.viewangles[PITCH] = -15;
-		ent->client->ps.viewangles[YAW] = ent->client->killer_yaw;
+		if (ent->client->ps.pmove.pm_flags & PMF_CHASECAM)
+		{
+			// 3rd-person death/ragdoll camera: level roll, slight downward pitch so -forward pulls UP behind body
+			ent->client->ps.viewangles[ROLL] = 0;
+			ent->client->ps.viewangles[PITCH] = 20;
+			ent->client->ps.viewangles[YAW] = ent->client->killer_yaw;
+		}
+		else
+		{
+			ent->client->ps.viewangles[ROLL] = 40;
+			ent->client->ps.viewangles[PITCH] = -15;
+			ent->client->ps.viewangles[YAW] = ent->client->killer_yaw;
+		}
 	}
 	else
 	{
@@ -1581,7 +1591,8 @@ void ClientEndServerFrame (edict_t *ent)
 	if (kpded2)
 	{
 		// if eyecam is enabled, set who's eyes we're looking through
-		if (ent->client->chase_target && ent->client->chasemode == EYECAM_CHASE)
+		// (disable pov while target is dead so kpded2 renders their ragdoll for 3rd-person death cam!)
+		if (ent->client->chase_target && ent->client->chasemode == EYECAM_CHASE && !ent->client->chase_target->deadflag)
 			ent->client->pov = ent->client->chase_target - g_edicts - 1;
 		else
 			ent->client->pov = -1;
@@ -1624,7 +1635,7 @@ void ClientEndServerFrame (edict_t *ent)
 		goto updatescore;
 	}
 
-	if (ent->client->chase_target && ent->client->chasemode == EYECAM_CHASE)
+	if (ent->client->chase_target && ent->client->chasemode == EYECAM_CHASE && !ent->client->chase_target->deadflag)
 	{
 		G_SetStats (ent);
 		goto updatescore;
