@@ -1,10 +1,15 @@
-# Visual Studio files
-*.ncb
-*.opt
-*.plg
-*.suo
-*.user
-
-# Build results
-Release/
 build-kpx/
+Release/
+Debug/
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+!navlib/navlib.lib
+!msvcrt.lib
+tools/demo_miner/.cache/
+tools/demo_miner/*.exe
+tools/demo_miner/*.obj
+__pycache__/
+*.pyc
