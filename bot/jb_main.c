@@ -161,18 +161,83 @@ void JB_Say(edict_t *bot_ent, const char *msg)
     gi.bprintf(PRINT_CHAT, ":%s: %s\n", bot_ent->client->pers.netname, msg);
 }
 
+static int jb_max_clients_clamped(void)
+{
+    int mc = maxclients ? (int)maxclients->value : 0;
+    if (game.maxclients > 0 && mc > game.maxclients)
+        mc = game.maxclients;
+    if (mc > MAX_CLIENTS)
+        mc = MAX_CLIENTS;
+    if (mc < 0)
+        mc = 0;
+    return mc;
+}
+
+static qboolean jb_is_bot_client_slot(int slot)
+{
+    if (slot < 0 || slot >= MAX_CLIENTS)
+        return false;
+    if (jb_bots[slot].active)
+        return true;
+    if (g_edicts && slot < game.maxclients && g_edicts[slot + 1].jb_is_bot)
+        return true;
+    if (game.clients && slot < game.maxclients &&
+        game.clients[slot].pers.connected &&
+        strcmp(game.clients[slot].pers.ip, "127.0.0.1:0") == 0)
+        return true;
+    return false;
+}
+
+/* Pure memory reset for a bot client slot (safe during SpawnEntities / JB_LevelInit
+ * after SV_ClearWorld when world area links and configstrings have already been wiped). */
+static void jb_purge_bot_slot_memory(int slot)
+{
+    if (slot < 0 || slot >= MAX_CLIENTS)
+        return;
+
+    if (game.clients && slot < game.maxclients)
+        memset(&game.clients[slot], 0, sizeof(game.clients[slot]));
+
+    if (g_edicts && slot < game.maxclients)
+    {
+        edict_t *ent = g_edicts + 1 + slot;
+        ent->jb_is_bot = false;
+        ent->inuse = false;
+        ent->solid = SOLID_NOT;
+        ent->s.modelindex = 0;
+        ent->s.num_parts = 0;
+        if (game.clients)
+            ent->client = &game.clients[slot];
+    }
+
+    memset(&jb_bots[slot], 0, sizeof(jb_bots[slot]));
+    memset(&jb_trails[slot], 0, sizeof(jb_trails[slot]));
+    jb_trails[slot].last_node = -1;
+}
+
+static void jb_disconnect_bot_slot_ex(int slot, qboolean announce);
+
 int JB_CountBots(int team_filter)
 {
     int i, count = 0;
-    int mc = maxclients ? (int)maxclients->value : 0;
-    if (mc > MAX_CLIENTS) mc = MAX_CLIENTS;
+    int mc = jb_max_clients_clamped();
+    if (!g_edicts)
+        return 0;
     for (i = 0; i < mc; i++)
     {
         edict_t *e = g_edicts + 1 + i;
-        if (!jb_bots[i].active || !e->inuse || !e->client)
+        if (!jb_bots[i].active || !e->inuse || !e->client || e->client->pers.connected <= 0)
             continue;
-        if (team_filter == 0 || e->client->pers.team == team_filter)
-            count++;
+        if (teamplay && teamplay->value)
+        {
+            if (team_filter != 0 && e->client->pers.team != team_filter)
+                continue;
+        }
+        else if (team_filter != 0)
+        {
+            continue;
+        }
+        count++;
     }
     return count;
 }
@@ -180,14 +245,16 @@ int JB_CountBots(int team_filter)
 int JB_CountActiveHumans(int team_filter)
 {
     int i, count = 0;
-    int mc = maxclients ? (int)maxclients->value : 0;
-    if (mc > MAX_CLIENTS) mc = MAX_CLIENTS;
+    int mc = jb_max_clients_clamped();
+    if (!g_edicts)
+        return 0;
     for (i = 0; i < mc; i++)
     {
         edict_t *e = g_edicts + 1 + i;
-        if (jb_bots[i].active)
+        if (jb_bots[i].active || e->jb_is_bot)
             continue;
-        if (!e->inuse || !e->client || !e->client->pers.connected)
+        /* Never count connecting (<0), disconnected (0), or non-inuse CNCT slots as active humans! */
+        if (!e->inuse || !e->client || e->client->pers.connected <= 0)
             continue;
         /* Spectators do NOT count as active playing humans! */
         if (e->client->pers.spectator != PLAYING)
@@ -198,6 +265,10 @@ int JB_CountActiveHumans(int team_filter)
                 continue;
             if (team_filter != 0 && e->client->pers.team != team_filter)
                 continue;
+        }
+        else if (team_filter != 0)
+        {
+            continue;
         }
         count++;
     }
@@ -235,10 +306,23 @@ void JB_ShutdownGame(void)
 
 void JB_LevelInit(const char *mapname)
 {
+    int mc, i;
+
     if (!jb_inited)
         JB_InitGame();
 
-    /* Clear bot slots on new level; JB_PopThink will repopulate cleanly once PUBLIC/MATCH begins */
+    /* CRITICAL: In Q2/Kingpin, game.clients[].pers persists across SpawnEntities map
+     * changes (gamemap, map vote, admin changemap). Purge every previous bot slot's
+     * game.clients[] BEFORE wiping jb_bots[] so old bots NEVER remain half-connected
+     * ("CNCT" zombies) that block jb_find_free_slot() or corrupt team counts. Real
+     * human slots (not in jb_bots[] and ip != "127.0.0.1:0") remain completely intact. */
+    mc = jb_max_clients_clamped();
+    for (i = 0; i < mc; i++)
+    {
+        if (jb_is_bot_client_slot(i))
+            jb_purge_bot_slot_memory(i);
+    }
+
     memset(jb_bots, 0, sizeof(jb_bots));
     jb_gg_sent_this_map = false;
     JB_ResetChatTimers();
@@ -249,7 +333,22 @@ void JB_LevelInit(const char *mapname)
 
 void JB_LevelExit(void)
 {
+    int mc, i;
+
     JB_NavLevelShutdown();
+
+    if (!jb_inited)
+        return;
+
+    /* Cleanly tear down all active bots while the outgoing level is still live so
+     * no stale entity links, playerskins, chasers, or game.clients[].pers.connected
+     * survive into the next map. */
+    mc = jb_max_clients_clamped();
+    for (i = 0; i < mc; i++)
+    {
+        if (jb_is_bot_client_slot(i))
+            jb_disconnect_bot_slot_ex(i, false);
+    }
 }
 
 /* =========================================================================
@@ -257,14 +356,15 @@ void JB_LevelExit(void)
  * ========================================================================= */
 static int jb_find_free_slot(void)
 {
-    int mc = maxclients ? (int)maxclients->value : 0;
+    int mc = jb_max_clients_clamped();
     int i;
-    if (mc > MAX_CLIENTS) mc = MAX_CLIENTS;
+    if (!g_edicts || !game.clients)
+        return -1;
     /* Allocate bots from the TOP of maxclients downward so real human slots (0 upward) stay clean */
     for (i = mc - 1; i >= 0; i--)
     {
         edict_t *e = g_edicts + 1 + i;
-        if (!e->inuse && !jb_bots[i].active && (!game.clients[i].pers.connected))
+        if (!e->inuse && !jb_bots[i].active && !game.clients[i].pers.connected)
             return i;
     }
     return -1;
@@ -272,7 +372,7 @@ static int jb_find_free_slot(void)
 
 static void jb_dedupe_name(char *formatted, size_t cap)
 {
-    int mc = maxclients ? (int)maxclients->value : 0;
+    int mc = jb_max_clients_clamped();
     int attempt, i;
     char orig[24];
     strncpy(orig, formatted, sizeof(orig) - 1);
@@ -392,6 +492,8 @@ edict_t *JB_SpawnBot(const char *name_or_generic, int team, float skill_mult, qb
     b->cur_node = -1;
     b->prev_node = -1;
     b->goal_item_idx = -1;
+    b->switch_safe_idx = -1;
+    b->switch_opener_idx = -1;
     b->strafe_dir = (rand() & 1) ? 1.0f : -1.0f;
     b->spawn_time = level.time;
     b->last_think_time = level.time;
@@ -407,14 +509,14 @@ edict_t *JB_SpawnBot(const char *name_or_generic, int team, float skill_mult, qb
     if (!ClientConnect(ent, userinfo))
     {
         jb_spawning_bot = false;
-        b->active = false;
-        ent->jb_is_bot = false;
+        jb_purge_bot_slot_memory(slot);
         return NULL;
     }
     jb_spawning_bot = false;
 
     ent->client->pers.connected = 1;
     ent->client->pers.team = team;
+    ent->client->team = team;
     ent->client->pers.spectator = PLAYING;
     ent->client->pers.noantilag = true;
     ent->client->showscores = NO_SCOREBOARD;
@@ -422,11 +524,12 @@ edict_t *JB_SpawnBot(const char *name_or_generic, int team, float skill_mult, qb
     /* Run MonkeyMod's real ClientBegin -> PutClientInServer */
     ClientBegin(ent);
 
-    /* Restore fields cleared by G_InitEdict / ClientBegin & ensure unspoofable high-bit netname */
+    /* Restore fields cleared by G_InitEdict / ClientBegin & ensure unspoofable netname */
     ent->jb_is_bot = true;
     ent->inuse = true;
     strcpy(ent->client->pers.netname, b->bot_netname);
     ent->client->pers.team = team;
+    ent->client->team = team;
     ent->client->pers.spectator = PLAYING;
     ent->client->showscores = NO_SCOREBOARD;
 
@@ -436,6 +539,7 @@ edict_t *JB_SpawnBot(const char *name_or_generic, int team, float skill_mult, qb
         ent->jb_is_bot = true;
         strcpy(ent->client->pers.netname, b->bot_netname);
         ent->client->pers.team = team;
+        ent->client->team = team;
         ent->client->pers.spectator = PLAYING;
         ent->client->showscores = NO_SCOREBOARD;
     }
@@ -460,29 +564,60 @@ edict_t *JB_SpawnBot(const char *name_or_generic, int team, float skill_mult, qb
     return ent;
 }
 
-static void jb_disconnect_bot_slot(int slot)
+static void jb_disconnect_bot_slot_ex(int slot, qboolean announce)
 {
     edict_t *ent;
-    if (slot < 0 || slot >= MAX_CLIENTS || !jb_bots[slot].active)
+    int mc = jb_max_clients_clamped();
+    int i;
+
+    if (slot < 0 || slot >= mc || !jb_is_bot_client_slot(slot))
         return;
 
-    ent = g_edicts + 1 + slot;
-    if (ent->inuse && ent->client)
+    ent = g_edicts ? (g_edicts + 1 + slot) : NULL;
+
+    if (announce && ent && ent->client && ent->client->pers.connected)
     {
+        /* Keep jb_bots[slot].active true across ClientDisconnect so MonkeyMod skips
+         * human rejoin history and JB_OnHumanDisconnect(). */
         ClientDisconnect(ent);
+        playerskin(slot, "");
     }
-    ent->jb_is_bot = false;
-    ent->inuse = false;
-    ent->solid = SOLID_NOT;
-    memset(&jb_bots[slot], 0, sizeof(jb_bots[slot]));
-    jb_trails[slot].last_node = -1;
+    else if (ent)
+    {
+        /* Silent teardown (used on level exit): stop chasers, unlink entity, clear skin */
+        if (ent->inuse)
+        {
+            for (i = 1; i <= mc; i++)
+            {
+                if (!g_edicts[i].inuse || !g_edicts[i].client)
+                    continue;
+                if (g_edicts[i].client->chase_target == ent)
+                    ChaseStop(&g_edicts[i]);
+            }
+            gi.unlinkentity(ent);
+        }
+        playerskin(slot, "");
+    }
+
+    if (ent && ent->inuse)
+        gi.unlinkentity(ent);
+
+    /* Always zero game.clients[slot] completely so pers.connected, pers.team, netname,
+     * and client->team NEVER survive as CNCT zombies or stale team counts. */
+    jb_purge_bot_slot_memory(slot);
+    if (ent)
+        ent->classname = "disconnected";
+}
+
+static void jb_disconnect_bot_slot(int slot)
+{
+    jb_disconnect_bot_slot_ex(slot, true);
 }
 
 qboolean JB_RemoveBot(const char *selector)
 {
-    int mc = maxclients ? (int)maxclients->value : 0;
+    int mc = jb_max_clients_clamped();
     int i;
-    if (mc > MAX_CLIENTS) mc = MAX_CLIENTS;
 
     if (!selector || !selector[0] || !Q_stricmp(selector, "one") || !Q_stricmp(selector, "single"))
     {
@@ -516,7 +651,20 @@ qboolean JB_RemoveBot(const char *selector)
         return false;
     }
 
-    /* Match by bot display name (with or without raw/7-bit prefix) or persona slug */
+    /* Pass 1: Exact netname match first so unique names never hit a wrong prefix-stripped match */
+    for (i = 0; i < mc; i++)
+    {
+        edict_t *e = g_edicts + 1 + i;
+        if (!jb_bots[i].active || !e->client)
+            continue;
+        if (!Q_stricmp(e->client->pers.netname, selector))
+        {
+            jb_disconnect_bot_slot(i);
+            return true;
+        }
+    }
+
+    /* Pass 2: Match by stripped display name or persona slug */
     {
         const char *sel_clean = selector;
         unsigned char pfx = JB_GetBotPrefixByte();
@@ -529,8 +677,7 @@ qboolean JB_RemoveBot(const char *selector)
             if (!jb_bots[i].active || !e->client)
                 continue;
             nn = e->client->pers.netname;
-            if (!Q_stricmp(nn, selector) ||
-                (nn[0] && !Q_stricmp(nn + 1, sel_clean)) ||
+            if ((nn[0] && !Q_stricmp(nn + 1, sel_clean)) ||
                 !Q_stricmp(jb_bots[i].profile.slug, sel_clean) ||
                 !Q_stricmp(jb_bots[i].profile.name, sel_clean))
             {
@@ -544,59 +691,99 @@ qboolean JB_RemoveBot(const char *selector)
 
 void JB_RemoveAllBots(void)
 {
-    int mc = maxclients ? (int)maxclients->value : 0;
+    int mc = jb_max_clients_clamped();
     int i;
-    if (mc > MAX_CLIENTS) mc = MAX_CLIENTS;
     for (i = 0; i < mc; i++)
     {
-        if (jb_bots[i].active)
+        if (jb_is_bot_client_slot(i))
             jb_disconnect_bot_slot(i);
     }
 }
 
 qboolean JB_SetBotTeam(const char *botname, int team)
 {
-    int mc = maxclients ? (int)maxclients->value : 0;
-    int i;
-    if (team != 1 && team != 2)
-        return false;
-    if (mc > MAX_CLIENTS) mc = MAX_CLIENTS;
+    int mc = jb_max_clients_clamped();
+    int i, pass;
+    const char *bn_clean;
+    unsigned char pfx;
 
+    if (!botname || !botname[0] || (team != 1 && team != 2))
+        return false;
+
+    bn_clean = botname;
+    pfx = JB_GetBotPrefixByte();
+    if ((unsigned char)bn_clean[0] == pfx || (unsigned char)bn_clean[0] == (pfx & 0x7Fu) || (unsigned char)bn_clean[0] >= 128)
+        bn_clean++;
+
+    for (pass = 0; pass < 2; pass++)
     {
-        const char *bn_clean = botname;
-        unsigned char pfx = JB_GetBotPrefixByte();
-        if (bn_clean && ((unsigned char)bn_clean[0] == pfx || (unsigned char)bn_clean[0] == (pfx & 0x7Fu) || (unsigned char)bn_clean[0] >= 128))
-            bn_clean++;
         for (i = 0; i < mc; i++)
         {
             edict_t *e = g_edicts + 1 + i;
+            jb_bot_t *b = &jb_bots[i];
             const char *nn;
-            if (!jb_bots[i].active || !e->inuse || !e->client)
+            qboolean match;
+            const char *skin;
+
+            if (!b->active || !e->inuse || !e->client)
                 continue;
             nn = e->client->pers.netname;
-            if (!Q_stricmp(nn, botname) || (nn[0] && !Q_stricmp(nn + 1, bn_clean)) ||
-                !Q_stricmp(jb_bots[i].profile.name, bn_clean))
-            {
-                const char *skin = JB_GetPersonaSkin(&jb_bots[i].profile, team);
-                jb_bots[i].desired_team = team;
-                if (e->solid != SOLID_NOT)
-                    DropCash(e);
-                e->client->pers.team = team;
-                Info_SetValueForKey(e->client->pers.userinfo, "skin", (char *)skin);
-                if (level.modeset == PUBLIC || level.modeset == MATCH)
-                {
-                    PutClientInServer(e);
-                    e->jb_is_bot = true;
-                    strcpy(e->client->pers.netname, jb_bots[i].bot_netname);
-                    e->client->pers.team = team;
-                    e->client->pers.spectator = PLAYING;
-                    e->client->showscores = NO_SCOREBOARD;
-                }
-                playerskin(i, va("%s\\%s 0000", jb_bots[i].bot_netname, skin));
-                JB_BrainUpdateBagmanRole(e, &jb_bots[i]);
-                gi.bprintf(PRINT_HIGH, "%s joined %s\n", e->client->pers.netname, team_names[team]);
+            if (pass == 0)
+                match = (Q_stricmp(nn, botname) == 0);
+            else
+                match = ((nn[0] && Q_stricmp(nn + 1, bn_clean) == 0) || Q_stricmp(b->profile.name, bn_clean) == 0);
+
+            if (!match)
+                continue;
+
+            if (e->client->pers.team == team && b->desired_team == team)
                 return true;
+
+            skin = JB_GetPersonaSkin(&b->profile, team);
+            b->desired_team = team;
+            if (e->solid != SOLID_NOT)
+                DropCash(e);
+            e->client->pers.team = team;
+            e->client->team = team;
+            Info_SetValueForKey(e->client->pers.userinfo, "skin", (char *)skin);
+            if (level.modeset == PUBLIC || level.modeset == MATCH)
+            {
+                PutClientInServer(e);
+                e->jb_is_bot = true;
+                strcpy(e->client->pers.netname, b->bot_netname);
+                e->client->pers.team = team;
+                e->client->team = team;
+                e->client->pers.spectator = PLAYING;
+                e->client->showscores = NO_SCOREBOARD;
+
+                /* Reset stale combat, path, interaction, and position trackers after base teleport */
+                b->enemy = NULL;
+                b->path_len = 0;
+                b->path_idx = 0;
+                b->air_jumping = false;
+                b->goal_start_time = 0.0f;
+                b->goal_lock_until = 0.0f;
+                b->next_goal_time = 0.0f;
+                b->kill_linger_until = 0.0f;
+                b->activate_target = NULL;
+                b->activate_until = 0.0f;
+                b->switch_safe_idx = -1;
+                b->switch_opener_idx = -1;
+                b->switch_hold_until = 0.0f;
+                b->denial_target = NULL;
+                b->denial_until = 0.0f;
+                b->push_pad_time = 0.0f;
+                VectorCopy(e->s.angles, b->cur_angles);
+                VectorCopy(e->s.angles, b->ideal_angles);
+                VectorCopy(e->s.origin, b->stuck_ref_pos);
+                VectorCopy(e->s.origin, b->last_frame_pos);
+                b->stuck_ref_time = level.time;
+                jb_trails[i].last_node = -1;
             }
+            playerskin(i, va("%s\\%s 0000", b->bot_netname, skin));
+            JB_BrainUpdateBagmanRole(e, b);
+            gi.bprintf(PRINT_HIGH, "%s joined %s\n", e->client->pers.netname, team_names[team]);
+            return true;
         }
     }
     return false;
@@ -609,9 +796,9 @@ void JB_OnHumanConnect(edict_t *ent)
     if (!ent || !g_edicts)
         return;
     slot = (int)(ent - g_edicts - 1);
-    if (slot >= 0 && slot < MAX_CLIENTS && jb_bots[slot].active)
+    if (slot >= 0 && slot < jb_max_clients_clamped() && jb_is_bot_client_slot(slot))
     {
-        /* Human took a slot occupied by a bot -> cleanly evict the bot before ClientConnect proceeds! */
+        /* Human took a slot occupied by a bot (or orphaned bot slot) -> cleanly evict first! */
         jb_disconnect_bot_slot(slot);
     }
 }
@@ -638,6 +825,8 @@ void JB_OnPlayerDamage(edict_t *targ, edict_t *attacker, vec3_t dir, int damage)
         return;
     b->last_hurt_time = level.time;
     b->last_attacker = attacker;
+    VectorCopy(attacker->s.origin, b->threat_pos);
+    b->threat_time = level.time;
     b->kill_linger_until = 0.0f; /* Fresh threat immediately overrides post-kill confirmation */
     if (dir)
         VectorCopy(dir, b->last_hurt_dir);
@@ -668,8 +857,18 @@ void JB_OnPlayerKilled(edict_t *targ, edict_t *attacker, int mod)
         bt->enemy = NULL;
         bt->path_len = 0;
         bt->air_jumping = false;
+        bt->goal_start_time = 0.0f;
         bt->goal_lock_until = 0.0f;
+        bt->next_goal_time = 0.0f;
         bt->kill_linger_until = 0.0f;
+        bt->activate_target = NULL;
+        bt->activate_until = 0.0f;
+        bt->switch_safe_idx = -1;
+        bt->switch_opener_idx = -1;
+        bt->switch_hold_until = 0.0f;
+        bt->denial_target = NULL;
+        bt->denial_until = 0.0f;
+        bt->push_pad_time = 0.0f;
 
         if (attacker && attacker != targ && att_slot >= 0 && att_slot < MAX_CLIENTS)
         {
@@ -752,17 +951,25 @@ void JB_OnSafeSteal(edict_t *thief, int victim_team, int amount)
             VectorCopy(thief->s.origin, jb_nav.safe_raid_pos[victim_team]);
 
         /* Alert victim team bots immediately! */
-        for (i = 0; i < (int)maxclients->value; i++)
         {
-            edict_t *e = g_edicts + 1 + i;
-            jb_bot_t *ob;
-            if (!jb_bots[i].active || !e->inuse || !e->client)
-                continue;
-            if (e->client->pers.team == victim_team)
+            int mc = jb_max_clients_clamped();
+            for (i = 0; i < mc; i++)
             {
-                ob = &jb_bots[i];
-                ob->next_goal_time = 0.0f;
-                JB_QueueTaunt(e, JB_T_RAIDED, 0.55f);
+                edict_t *e = g_edicts + 1 + i;
+                jb_bot_t *ob;
+                if (!jb_bots[i].active || !e->inuse || !e->client)
+                    continue;
+                if (e->client->pers.team == victim_team)
+                {
+                    ob = &jb_bots[i];
+                    ob->next_goal_time = 0.0f;
+                    if (thief)
+                    {
+                        VectorCopy(thief->s.origin, ob->threat_pos);
+                        ob->threat_time = level.time;
+                    }
+                    JB_QueueTaunt(e, JB_T_RAIDED, 0.55f);
+                }
             }
         }
     }
@@ -788,10 +995,11 @@ void JB_OnSafeDeposit(edict_t *player, int team, int amount)
 
 void JB_OnGunSound(edict_t *shooter, vec3_t pos)
 {
-    int i;
+    int i, mc;
     if (!shooter || !shooter->client)
         return;
-    for (i = 0; i < (int)maxclients->value; i++)
+    mc = jb_max_clients_clamped();
+    for (i = 0; i < mc; i++)
     {
         edict_t *e = g_edicts + 1 + i;
         jb_bot_t *b;
@@ -804,10 +1012,15 @@ void JB_OnGunSound(edict_t *shooter, vec3_t pos)
         if (b->enemy)
             continue;
         d = VectorDistance(e->s.origin, pos);
-        if (d < 720.0f && random() < b->profile.dm_third_party * 0.35f)
+        if (d < 900.0f)
         {
-            VectorCopy(pos, b->enemy_last_pos);
-            b->enemy_seen_time = level.time - 2.0f;
+            VectorCopy(pos, b->threat_pos);
+            b->threat_time = level.time;
+            if (d < 720.0f && random() < b->profile.dm_third_party * 0.35f)
+            {
+                VectorCopy(pos, b->enemy_last_pos);
+                b->enemy_seen_time = level.time - 2.0f;
+            }
         }
     }
 }
@@ -822,8 +1035,7 @@ void JB_RunFrame(void)
     if (!jb_inited || !jb_enable || jb_enable->value <= 0)
         return;
 
-    mc = maxclients ? (int)maxclients->value : 0;
-    if (mc > MAX_CLIENTS) mc = MAX_CLIENTS;
+    mc = jb_max_clients_clamped();
 
     /* 1. Record human players' movement trails too (ReaperBot learns human shortcuts!) */
     for (i = 0; i < mc; i++)
@@ -869,7 +1081,7 @@ void JB_RunFrame(void)
             continue;
         if (!ent->inuse || !ent->client)
         {
-            b->active = false;
+            jb_purge_bot_slot_memory(i);
             continue;
         }
         ent->jb_is_bot = true;
@@ -903,10 +1115,27 @@ void JB_RunFrame(void)
         {
             ent->client->pers.spectator = PLAYING;
             if (teamplay && teamplay->value && ent->client->pers.team != 1 && ent->client->pers.team != 2)
-                ent->client->pers.team = (b->desired_team == 1 || b->desired_team == 2) ? b->desired_team : 1;
+            {
+                int c1 = JB_CountActiveHumans(1) + JB_CountBots(1);
+                int c2 = JB_CountActiveHumans(2) + JB_CountBots(2);
+                ent->client->pers.team = (b->desired_team == 1 || b->desired_team == 2) ? b->desired_team : ((c1 <= c2) ? 1 : 2);
+            }
             PutClientInServer(ent);
             ent->jb_is_bot = true;
+            strcpy(ent->client->pers.netname, b->bot_netname);
+            ent->client->team = ent->client->pers.team;
             ent->client->showscores = NO_SCOREBOARD;
+            b->goal_start_time = 0.0f;
+            b->goal_lock_until = 0.0f;
+            b->next_goal_time = 0.0f;
+            b->activate_target = NULL;
+            b->activate_until = 0.0f;
+            b->switch_safe_idx = -1;
+            b->switch_opener_idx = -1;
+            b->switch_hold_until = 0.0f;
+            b->denial_target = NULL;
+            b->denial_until = 0.0f;
+            b->push_pad_time = 0.0f;
             VectorCopy(ent->s.angles, b->cur_angles);
             VectorCopy(ent->s.angles, b->ideal_angles);
             VectorCopy(ent->s.origin, b->stuck_ref_pos);

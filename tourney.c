@@ -478,7 +478,8 @@ void CheckEndVoteTime () // check the timelimit for voting next level/start next
 	for_each_player(player, i)
 	{
 		count++;
-		votes[player->client->mapvote]++;
+		if (!JB_IsBot(player))
+			votes[player->client->mapvote]++;
 	}
 	if (!count && level.framenum > (level.lastactive + 30))
 	{

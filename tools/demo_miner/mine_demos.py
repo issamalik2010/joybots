@@ -102,6 +102,14 @@ CLAN_SUFFIX_RE = re.compile(
     r"\([A-Za-z0-9_\-\.\^]{1,6}\)|<[A-Za-z0-9_\-\.]{1,6}>|=[A-Za-z0-9_\-]{1,6}=|\]|\s+2)$",
     re.IGNORECASE,
 )
+# Genuine delimited clan suffixes only (excludes stray ']' and Kingpin duplicate-slot ' 2')
+CLAN_SUFFIX_TAG_RE = re.compile(
+    r"(?:\)[A-Za-z0-9_\-\^]{1,6}\(|\[[A-Za-z0-9_\-\.\^]{1,6}\]|\{[A-Za-z0-9_\-\.\^]{1,6}\}|"
+    r"\([A-Za-z0-9_\-\.\^]{1,6}\)|<[A-Za-z0-9_\-\.]{1,6}>|=[A-Za-z0-9_\-]{1,6}=)$",
+    re.IGNORECASE,
+)
+CLAN_RECENT_DAYS = 30
+MAX_BASE_NAME_LEN = 12  # + 1-char bot prefix fits MonkeyMod's 13-char scoreboard limit
 
 # Stock placeholder names shared by random newcomers (keep in generic pool, not named personas)
 PLACEHOLDER_NAMES = {"unnamed", "badinfo", "player", "thug", "kingpin", "name"}
@@ -330,6 +338,49 @@ def strip_clan_name(raw: str) -> str:
     return s
 
 
+def extract_clan_tag(raw: str) -> Tuple[str, str]:
+    """Return (prefix_tag, suffix_tag) for a raw handle, or ('', '') if no clan tag."""
+    s = raw.strip()
+    m_pre = CLAN_PREFIX_RE.match(s)
+    prefix = m_pre.group(0).lstrip() if m_pre else ""
+    rem = s[m_pre.end():].strip() if m_pre else s
+    # Ignore Kingpin duplicate-slot suffixes (' 2') when checking for trailing clan tags
+    rem_noslot = re.sub(r"\s+\d+$", "", rem)
+    m_suf = CLAN_SUFFIX_TAG_RE.search(rem_noslot)
+    suffix = m_suf.group(0).strip() if m_suf else ""
+    core_rem = rem_noslot[:m_suf.start()].strip() if m_suf else rem_noslot
+    # Guard against decorative full-name wrappers like '=Phoenix=' matching as a tag
+    if len(re.sub(r"[^A-Za-z0-9]", "", core_rem)) < 2:
+        return ("", "")
+    return (prefix, suffix)
+
+
+def build_tagged_display_name(
+    prefix: str,
+    suffix: str,
+    base: str,
+    max_len: int = MAX_BASE_NAME_LEN,
+) -> str:
+    """Combine clan prefix/suffix with base handle within max_len (dropping tag if base < 3 chars)."""
+    base_clean = base.strip()
+    if not prefix and not suffix:
+        out = base_clean[:max_len].rstrip(" _-.")
+        return out if len(out) >= 2 else base_clean[:max_len].strip()
+    pre = prefix
+    suf = suffix
+    if len(pre) + len(base_clean) + len(suf) > max_len:
+        pre = pre.rstrip()
+    avail = max_len - len(pre) - len(suf)
+    if avail < 3:
+        # Tag too long to leave a recognizable handle; fall back to untagged core
+        out = base_clean[:max_len].rstrip(" _-.")
+        return out if len(out) >= 2 else base_clean[:max_len].strip()
+    trimmed = base_clean[:avail].rstrip(" _-.")
+    if len(trimmed) < 2:
+        trimmed = base_clean[:avail]
+    return f"{pre}{trimmed}{suf}"
+
+
 def normalize_handle(raw: str) -> str:
     core = strip_clan_name(raw).lower()
     norm = re.sub(r"[^a-z0-9]", "", core)
@@ -513,6 +564,7 @@ def main() -> None:
     # =========================================================================
     raw_weight: Dict[str, float] = defaultdict(float)
     raw_matches: Dict[str, int] = defaultdict(int)
+    raw_recent_30d: Dict[str, int] = defaultdict(int)
     raw_head_counts: Dict[str, Counter] = defaultdict(Counter)
     raw_all_heads: Dict[str, Counter] = defaultdict(Counter)
     head_to_norms: Dict[Tuple[str, str], Counter] = defaultdict(Counter)
@@ -520,6 +572,7 @@ def main() -> None:
 
     for fname, fdate, m in valid_matches:
         age_days = max(0, (newest_date - fdate).days)
+        in_recent_30d = age_days <= CLAN_RECENT_DAYS
         w = max(0.08, 0.5 ** (age_days / 180.0))
         match_rns = []
         for p in m["players"]:
@@ -529,6 +582,8 @@ def main() -> None:
             match_rns.append(rn)
             raw_weight[rn] += w
             raw_matches[rn] += 1
+            if in_recent_30d:
+                raw_recent_30d[rn] += 1
             nh = normalize_handle(rn)
             for sk in p.get("skins", []):
                 model, head, body, legs = parse_skin_parts(sk)
@@ -660,27 +715,80 @@ def main() -> None:
 
     raw_to_canon: Dict[str, str] = {}
     canon_aliases: Dict[str, List[str]] = {}
+    canon_display: Dict[str, str] = {}
+    canon_clan_tag: Dict[str, str] = {}
+    canon_recent_30d: Dict[str, int] = {}
     used_canon_lower: Set[str] = set()
+    used_display_lower: Set[str] = set()
 
     for root, members in sorted(clusters.items(), key=lambda kv: -sum(raw_weight[x] for x in kv[1])):
         members_sorted = sorted(members, key=lambda x: -raw_weight[x])
-        # Pick cleanest display name from top weighted member, fitting <= 12 chars (for 1-char prefix -> 13 chars)
+        # Pick cleanest stripped core handle from top weighted member, fitting <= 12 chars (for 1-char prefix -> 13 chars)
         top_raw = members_sorted[0]
         cand = strip_clan_name(top_raw)
-        if len(cand) > 12:
-            cand = cand[:12].rstrip(" _-.")
+        if len(cand) > MAX_BASE_NAME_LEN:
+            cand = cand[:MAX_BASE_NAME_LEN].rstrip(" _-.")
         if len(cand) < 2:
-            cand = top_raw[:12].strip()
-        # Ensure uniqueness
+            cand = top_raw[:MAX_BASE_NAME_LEN].strip()
+        # Ensure uniqueness of core handle (used for stable slug & rival matching)
         base_cand = cand
         suf = 2
         while cand.lower() in used_canon_lower:
-            cand = f"{base_cand[:10]}{suf}"
+            cand = f"{base_cand[:MAX_BASE_NAME_LEN - len(str(suf))]}{suf}"
             suf += 1
         used_canon_lower.add(cand.lower())
         canon_aliases[cand] = members_sorted
         for mname in members_sorted:
             raw_to_canon[mname] = cand
+
+        # Resolve display name with most-frequent clan tag from the last 30 days of demos
+        # (no clan tag if the player had no recent appearances or used no tag most often in that window)
+        tag_counts: Counter = Counter()
+        tag_top_raw: Dict[Tuple[str, str], Tuple[int, float, str]] = {}
+        recent_total = 0
+        for mname in members_sorted:
+            rc = raw_recent_30d.get(mname, 0)
+            if rc <= 0:
+                continue
+            recent_total += rc
+            tag_pair = extract_clan_tag(mname)
+            tag_counts[tag_pair] += rc
+            prev = tag_top_raw.get(tag_pair)
+            cand_rank = (rc, raw_weight[mname], mname)
+            if prev is None or cand_rank > prev:
+                tag_top_raw[tag_pair] = cand_rank
+        canon_recent_30d[cand] = recent_total
+
+        disp = cand
+        chosen_tag_str = ""
+        if recent_total > 0 and tag_counts:
+            # Break ties by preferring untagged only if truly tied? No, sort by (-count, tag == ('',''), -top_weight)
+            best_tag = sorted(
+                tag_counts.items(),
+                key=lambda kv: (-kv[1], 1 if kv[0] == ("", "") else 0, -tag_top_raw[kv[0]][1]),
+            )[0][0]
+            pre_tag, suf_tag = best_tag
+            if pre_tag or suf_tag:
+                # Prefer the stripped base from the most-used recent raw name carrying that tag (e.g. [KING]bdub)
+                rep_raw = tag_top_raw[best_tag][2]
+                rep_base = strip_clan_name(rep_raw)
+                if len(rep_base) < 2:
+                    rep_base = cand
+                disp = build_tagged_display_name(pre_tag, suf_tag, rep_base, MAX_BASE_NAME_LEN)
+                chosen_tag_str = f"{pre_tag}{suf_tag}".strip()
+
+        # Guard against colliding display names or leading bot prefix char
+        if disp.startswith(chosen_prefix):
+            disp = disp.lstrip(chosen_prefix) or cand
+        base_disp = disp
+        dsuf = 2
+        while disp.lower() in used_display_lower:
+            suf_s = str(dsuf)
+            disp = f"{base_disp[:MAX_BASE_NAME_LEN - len(suf_s)]}{suf_s}"
+            dsuf += 1
+        used_display_lower.add(disp.lower())
+        canon_display[cand] = disp
+        canon_clan_tag[cand] = chosen_tag_str
 
     # =========================================================================
     # PASS 2: Accumulate deep DM + Bagman behavioral statistics & contextual chat
@@ -706,7 +814,8 @@ def main() -> None:
             "sample_w": 0.0,
             "burst_short": 0.0,
             "burst_med": 0.0,
-            "deposits_w": [],       # (amount, weight)
+            "deposits_w": [],       # (amount, weight) — all deposits (pickup + stolen bagcash)
+            "pickup_deposits_w": [], # (amount, weight) — pure currentcash pickup deposits (<= $150, non-steal)
             "deposit_total": 0.0,
             "steals_count": 0.0,
             "steals_total": 0.0,
@@ -903,6 +1012,7 @@ def main() -> None:
         # recent_events tuples: (t, ev_type, canon_actor, canon_other)
         recent_events: List[Tuple[float, str, str, Optional[str]]] = []
         last_kill_t: Dict[str, float] = {}
+        active_steal_t: Dict[str, float] = {}  # canon -> last safe-steal timestamp in match
         killed_by_in_match: Dict[Tuple[str, str], float] = {}  # (victim, killer) -> last_t
         match_ended_t: Optional[float] = None
         dur_sec = float(m["duration"])
@@ -1007,8 +1117,14 @@ def main() -> None:
                 amt = int(md.group(2))
                 if c and amt > 0:
                     pd = get_pdata(c)
+                    st_t = active_steal_t.pop(c, None)
+                    is_post_steal = (st_t is not None and (t_ev - st_t) <= 45.0)
+                    # Pure currentcash deposits exclude safe-steal runs and >$150 (MAX_CASH_PLAYER=150, so >$150 carries bagcash)
+                    is_pure_pickup = (not is_post_steal) and (amt <= 150)
                     for b in (pd["all"], pd[mode_key]):
                         b["deposits_w"].append((amt, w))
+                        if is_pure_pickup:
+                            b["pickup_deposits_w"].append((amt, w))
                         b["deposit_total"] += amt * w
                     recent_events.append((t_ev, "deposit", c, None))
                 continue
@@ -1020,6 +1136,7 @@ def main() -> None:
                 amt = int(ms.group(2))
                 if c and amt > 0:
                     pd = get_pdata(c)
+                    active_steal_t[c] = t_ev
                     for b in (pd["all"], pd[mode_key]):
                         b["steals_count"] += w
                         b["steals_total"] += amt * w
@@ -1034,6 +1151,7 @@ def main() -> None:
                     v_c = raw_to_canon.get(mk.group(1).strip())
                     a_c = raw_to_canon.get(mk.group(2).strip())
                     if v_c:
+                        active_steal_t.pop(v_c, None)
                         pdv = get_pdata(v_c)
                         for b in (pdv["all"], pdv[mode_key]):
                             b["deaths"] += w
@@ -1253,10 +1371,21 @@ def main() -> None:
         dep_per_10m = (st_bm["deposit_total"] / bm_min) * 10.0 if st_bm["minutes"] > 1.5 else 250.0
         bm_kpm = (st_bm["kills"] / bm_min) if st_bm["minutes"] > 1.5 else kpm
 
-        dep_med = weighted_quantile(st_bm["deposits_w"], 0.50, 80.0)
-        dep_p75 = weighted_quantile(st_bm["deposits_w"], 0.75, 160.0)
-        bm_deposit_threshold = clamp(dep_med, 25.0, 200.0)
-        bm_deposit_greedy = clamp(dep_p75, bm_deposit_threshold + 20.0, 260.0)
+        # Pure currentcash deposit thresholds (excludes $200 stolen/dropped bagcash runs > MAX_CASH_PLAYER=150)
+        # Empirical Bayes shrinkage toward 2025-2026 community pure-pickup prior (p50=$45, p75=$75) prevents small-N spikes
+        pck_pairs = st_bm["pickup_deposits_w"]
+        pck_w_tot = sum(wt for _, wt in pck_pairs)
+        prior_w = 5.0
+        if pck_w_tot > 0.0:
+            raw_med = weighted_quantile(pck_pairs, 0.50, 45.0)
+            raw_p75 = weighted_quantile(pck_pairs, 0.75, 75.0)
+            dep_med = (raw_med * pck_w_tot + 45.0 * prior_w) / (pck_w_tot + prior_w)
+            dep_p75 = (raw_p75 * pck_w_tot + 75.0 * prior_w) / (pck_w_tot + prior_w)
+        else:
+            dep_med = 45.0
+            dep_p75 = 75.0
+        bm_deposit_threshold = clamp(round(dep_med / 5.0) * 5.0, 25.0, 95.0)
+        bm_deposit_greedy = clamp(round(dep_p75 / 5.0) * 5.0, bm_deposit_threshold + 20.0, 130.0)
 
         # Role weights normalized cleanly
         r_raider = clamp(0.15 + steals_per_10m * 0.38, 0.12, 1.35)
@@ -1270,7 +1399,7 @@ def main() -> None:
         bm_role_defender = r_defender / rtot
 
         # Carrier caution: quick small depositors play cautiously with cash; heavy fighters still fight
-        bm_carrier_caution = clamp(0.85 - (bm_deposit_threshold / 340.0) - (0.22 * aggression) + 0.25, 0.25, 0.92)
+        bm_carrier_caution = clamp(0.95 - (bm_deposit_threshold / 150.0) * 0.45 - (0.25 * aggression), 0.32, 0.92)
         if st_bm["pov_cash_fire_w"] > 20:
             avg_cash_fire = st_bm["pov_cash_fire_sum"] / st_bm["pov_cash_fire_w"]
             # Higher cash while firing -> less cautious
@@ -1345,7 +1474,10 @@ def main() -> None:
             si += 1
 
         p_obj = {
-            "name": canon,
+            "name": canon_display.get(canon, canon),
+            "core_name": canon,
+            "clan_tag": canon_clan_tag.get(canon, ""),
+            "recent_30d_matches": canon_recent_30d.get(canon, 0),
             "slug": slug,
             "aliases": pd["aliases"],
             "matches_all": st_all["matches"],
@@ -1455,8 +1587,8 @@ def main() -> None:
         "bm_role_raider": 0.22,
         "bm_role_defender": 0.25,
         "bm_role_slayer": 0.25,
-        "bm_deposit_threshold": round(med("bm_deposit_threshold", 80.0), 1),
-        "bm_deposit_greedy": round(med("bm_deposit_greedy", 170.0), 1),
+        "bm_deposit_threshold": round(med("bm_deposit_threshold", 45.0), 1),
+        "bm_deposit_greedy": round(med("bm_deposit_greedy", 75.0), 1),
         "bm_carrier_caution": 0.68,
         "bm_safe_defense": 0.72,
         "chat_rate": 0.8,
@@ -1542,10 +1674,14 @@ def write_report(
 ) -> None:
     bm_n = sum(1 for _, _, m in valid_matches if m["mode"] == "bagman")
     dm_n = sum(1 for _, _, m in valid_matches if m["mode"] == "deathmatch")
+    clan_cutoff = newest_date - datetime.timedelta(days=CLAN_RECENT_DAYS)
+    recent_matches_n = sum(1 for _, fdate, _ in valid_matches if (newest_date - fdate).days <= CLAN_RECENT_DAYS)
+    tagged_personas = [p for p in personas if p.get("clan_tag")]
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write("# Joybots Demo Mining & Persona Review Report\n\n")
         f.write(f"- **Archive scanned:** `{DEMO_DIR}` ({len(all_files)} `.dm2` files total, {len(kept_files)} parsed, {len(skipped_files)} filtered out as test/non-DM-BM/small)\n")
         f.write(f"- **Valid matches extracted:** **{len(valid_matches)}** (**{bm_n}** Bagman, **{dm_n}** Deathmatch), recency-anchored at **{newest_date}** (180-day half-life)\n")
+        f.write(f"- **Last-{CLAN_RECENT_DAYS}-day clan-tag window:** **{clan_cutoff}** .. **{newest_date}** ({recent_matches_n} matches) — **{len(tagged_personas)}** exported personas carry active clan tags (" + (", ".join(f"`{chosen_prefix}{p['name']}`" for p in tagged_personas) or "none") + f"); all base names capped `<= {MAX_BASE_NAME_LEN}` chars (`<= {MAX_BASE_NAME_LEN + 1}` with `{chosen_prefix}`)\n")
         f.write(f"- **Distinct raw player names seen:** {len(all_raw_names)}\n")
         f.write(f"- **Hambloch-safe unspoofable bot prefix:** `{chosen_prefix_hex}` (renders as gold `{chosen_prefix}` in KPX console/chat, crisp `{chosen_prefix}` on scoreboard, `{chr(ord(chosen_prefix) | 0x80)}` in logs) — verified **0 collisions** across all {len(all_raw_names)} raw player names\n")
         f.write(f"  - Candidate prefix audit: " + ", ".join(f"`{k}`: {len(v)} hits" for k, v in prefix_collisions.items()) + "\n")

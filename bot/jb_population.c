@@ -121,43 +121,119 @@ void JB_PopLoadMapConfig(const char *mapname)
                jb_map_cfg.has_file_cfg ? "yes" : "auto");
 }
 
-static void jb_get_effective_targets(int *out_dm_total, int *out_t1, int *out_t2)
+static int jb_pop_max_clients(void)
 {
-    int max_cap = (int)maxclients->value;
-    int cvar_min = jb_min_players ? (int)jb_min_players->value : 0;
+    int mc = maxclients ? (int)maxclients->value : 0;
+    if (game.maxclients > 0 && mc > game.maxclients)
+        mc = game.maxclients;
+    if (mc > MAX_CLIENTS)
+        mc = MAX_CLIENTS;
+    if (mc < 0)
+        mc = 0;
+    return mc;
+}
+
+static int jb_pop_count_nonplaying_humans(void)
+{
+    int mc = jb_pop_max_clients();
+    int i, cnt = 0;
+    if (!g_edicts || !game.clients)
+        return 0;
+    for (i = 0; i < mc; i++)
+    {
+        edict_t *e = g_edicts + 1 + i;
+        if (jb_bots[i].active || e->jb_is_bot)
+            continue;
+        if (!game.clients[i].pers.connected)
+            continue;
+        if (!e->inuse || game.clients[i].pers.spectator != PLAYING ||
+            (teamplay && teamplay->value && game.clients[i].pers.team != 1 && game.clients[i].pers.team != 2))
+            cnt++;
+    }
+    return cnt;
+}
+
+static int jb_pop_max_cap(void)
+{
+    int mc = jb_pop_max_clients();
+    int nonplay = jb_pop_count_nonplaying_humans();
+    int active_h = JB_CountActiveHumans(0);
+    int max_cap = mc - nonplay;
     int cvar_max = jb_max_players ? (int)jb_max_players->value : 0;
 
+    if (max_cap < 0)
+        max_cap = 0;
     if (cvar_max > 0 && cvar_max < max_cap)
         max_cap = cvar_max;
-    /* Always leave at least 1 open slot if maxclients allows so real players can join! */
-    if (max_cap > 2 && max_cap == (int)maxclients->value)
+    /* Reserve 1 open slot on an empty dedicated server so the first joining human never
+     * has to evict a bot. Once humans are playing (or on a local listen server where the
+     * host is already in-game), allow all non-spectator slots to fill cleanly (e.g. full
+     * 4v4 at maxclients=8 instead of clamping down to 3v3!). */
+    if (dedicated && dedicated->value && active_h == 0 && nonplay == 0 &&
+        max_cap > 2 && max_cap == mc)
         max_cap -= 1;
+    return max_cap;
+}
+
+static int jb_pop_count_free_slots(void)
+{
+    int mc = jb_pop_max_clients();
+    int i, free_cnt = 0;
+    if (!g_edicts || !game.clients)
+        return 0;
+    for (i = 0; i < mc; i++)
+    {
+        edict_t *e = g_edicts + 1 + i;
+        if (!e->inuse && !jb_bots[i].active && !game.clients[i].pers.connected)
+            free_cnt++;
+    }
+    return free_cnt;
+}
+
+static void jb_get_effective_targets(int *out_dm_total, int *out_t1, int *out_t2)
+{
+    int max_cap = jb_pop_max_cap();
+    int cvar_min = jb_min_players ? (int)jb_min_players->value : 0;
 
     if (teamplay && teamplay->value)
     {
         int per = jb_map_cfg.target_per_team > 0 ? jb_map_cfg.target_per_team : jb_nav.recommended_per_team;
-        int t1 = jb_map_cfg.target_dragons > 0 ? jb_map_cfg.target_dragons : per;
-        int t2 = jb_map_cfg.target_nikki > 0 ? jb_map_cfg.target_nikki : per;
-        if (cvar_min > 0 && (t1 + t2) < cvar_min)
+        if (per < 1)
+            per = 1;
+
+        /* Normalize any explicit per-team overrides to a symmetric target so autofill
+         * NEVER intentionally targets lopsided teams (e.g. 3v4 or 5v2). */
+        if (jb_map_cfg.target_dragons > 0 || jb_map_cfg.target_nikki > 0)
         {
-            t1 = (cvar_min + 1) / 2;
-            t2 = cvar_min - t1;
+            int raw1 = jb_map_cfg.target_dragons > 0 ? jb_map_cfg.target_dragons : per;
+            int raw2 = jb_map_cfg.target_nikki > 0 ? jb_map_cfg.target_nikki : per;
+            per = (raw1 + raw2 + 1) / 2;
+            if (per < 1)
+                per = 1;
         }
-        while ((t1 + t2) > max_cap && (t1 > 1 || t2 > 1))
-        {
-            if (t1 >= t2 && t1 > 1) t1--;
-            else if (t2 > 1) t2--;
-        }
-        *out_dm_total = t1 + t2;
-        *out_t1 = t1;
-        *out_t2 = t2;
+
+        if (cvar_min > 0 && (per * 2) < cvar_min)
+            per = (cvar_min + 1) / 2;
+
+        /* Clamp symmetrically so Dragons target ALWAYS equals Nikki target!
+         * E.g. on maxclients=8 (max_cap=7), 4v4 clamps cleanly to 3v3 rather than 3v4. */
+        while ((per * 2) > max_cap && per > 1)
+            per--;
+
+        if (max_cap < 2)
+            per = 0;
+
+        *out_dm_total = per * 2;
+        *out_t1 = per;
+        *out_t2 = per;
     }
     else
     {
         int dm = jb_map_cfg.target_players > 0 ? jb_map_cfg.target_players : jb_nav.recommended_dm;
         if (cvar_min > 0 && dm < cvar_min) dm = cvar_min;
         if (dm > max_cap) dm = max_cap;
-        if (dm < 2) dm = 2;
+        if (dm < 2 && max_cap >= 2) dm = 2;
+        else if (dm < 0) dm = 0;
         *out_dm_total = dm;
         *out_t1 = 0;
         *out_t2 = 0;
@@ -166,8 +242,8 @@ static void jb_get_effective_targets(int *out_dm_total, int *out_t1, int *out_t2
 
 static qboolean jb_persona_already_in_game(int persona_idx)
 {
-    int i;
-    for (i = 0; i < (int)maxclients->value; i++)
+    int i, mc = jb_pop_max_clients();
+    for (i = 0; i < mc; i++)
     {
         edict_t *e = g_edicts + 1 + i;
         jb_bot_t *b;
@@ -221,14 +297,14 @@ static const char *jb_pick_next_bot_name(int desired_team, qboolean *out_pinned)
     return "generic";
 }
 
-/* Pick the least disruptive bot to disconnect when a real human joins */
-static edict_t *jb_pick_bot_to_evict(int prefer_team)
+/* Pick the least disruptive bot to disconnect/move; strictly filters team when require_team > 0! */
+static edict_t *jb_pick_bot_to_evict(int require_team)
 {
     edict_t *best = NULL;
     float best_evict_score = -1e9f;
-    int i;
+    int i, mc = jb_pop_max_clients();
 
-    for (i = 0; i < (int)maxclients->value; i++)
+    for (i = 0; i < mc; i++)
     {
         edict_t *e = g_edicts + 1 + i;
         jb_bot_t *b;
@@ -239,15 +315,15 @@ static edict_t *jb_pick_bot_to_evict(int prefer_team)
         b = JB_GetBot(e);
         if (!b || !b->active)
             continue;
+        if (require_team > 0 && e->client->pers.team != require_team)
+            continue;
 
-        if (prefer_team > 0 && e->client->pers.team == prefer_team)
-            sc += 100.0f;
         if (b->is_generic)
             sc += 50.0f;       /* Disconnect generic bots before named community personas */
         if (!b->pinned)
             sc += 35.0f;       /* Disconnect unpinned bots before map-pinned bots */
         if (e->deadflag)
-            sc += 25.0f;       /* Prefer disconnecting a dead bot cleanly */
+            sc += 25.0f;       /* Prefer disconnecting/swapping a dead bot cleanly */
         if (JB_BotTotalCash(e) >= 100)
             sc -= 60.0f;       /* Avoid kicking a bot mid-extraction with a huge cash bag */
 
@@ -271,11 +347,6 @@ void JB_PopThink(void)
         return;
     if (level.intermissiontime || (level.modeset != PUBLIC && level.modeset != MATCH))
         return;
-    if (level.time < jb_pop_next_check)
-        return;
-
-    /* Debounce ~1.25s between join/leave adjustments so slots never thrash */
-    jb_pop_next_check = level.time + 1.25f;
 
     jb_get_effective_targets(&target_dm, &target_t1, &target_t2);
     if (jb_map_cfg.skill_override > 0.0f)
@@ -289,69 +360,168 @@ void JB_PopThink(void)
         int b2 = JB_CountBots(2);
         int tot1 = h1 + b1;
         int tot2 = h2 + b2;
-        int tot_all = tot1 + tot2;
-        int target_all = target_t1 + target_t2;
+        int max_cap = jb_pop_max_cap();
+        int desired_per = target_t1;
+        int guard;
 
-        /* If active humans + bots exceed total target, disconnect one bot from the over-represented side */
-        if (tot_all > target_all && (b1 + b2) > 0)
+        /* If humans stack one team above the map's default per-team target, raise desired_per
+         * to match the larger human side rather than evicting bots from the opposing team. */
+        if (h1 > desired_per) desired_per = h1;
+        if (h2 > desired_per) desired_per = h2;
+
+        /* PHASE 1 (ZERO DEBOUNCE — EVERY SERVER FRAME):
+         * Enforce strict |Dragons - Nikki| <= 1 (and Dragons == Nikki whenever total is even)
+         * immediately on human team switches, multi-human joins, or simultaneous leaves. */
+        for (guard = 0; guard < MAX_CLIENTS && abs(tot1 - tot2) > 1; guard++)
         {
-            int pref_team = (tot1 > target_t1 && b1 > 0) ? 1 : ((tot2 > target_t2 && b2 > 0) ? 2 : ((tot1 >= tot2 && b1 > 0) ? 1 : 2));
-            edict_t *ev = jb_pick_bot_to_evict(pref_team);
-            if (ev)
+            int big_team = (tot1 > tot2) ? 1 : 2;
+            int small_team = (big_team == 1) ? 2 : 1;
+            int big_tot = (big_team == 1) ? tot1 : tot2;
+            int small_tot = (small_team == 1) ? tot1 : tot2;
+            int big_bots = (big_team == 1) ? b1 : b2;
+            int tot_all = tot1 + tot2;
+            qboolean acted = false;
+
+            if (tot_all > desired_per * 2 && big_bots > 0)
             {
-                JB_RemoveBot(ev->client->pers.netname);
-                return;
+                edict_t *ev = jb_pick_bot_to_evict(big_team);
+                if (ev && JB_RemoveBot(ev->client->pers.netname))
+                    acted = true;
+            }
+            else if (big_tot > desired_per && big_bots > 0 && small_tot < desired_per)
+            {
+                /* Atomic team swap (e.g. 5v3 -> 4v4 in a single move when a human switches teams!) */
+                edict_t *ev = jb_pick_bot_to_evict(big_team);
+                if (ev && JB_SetBotTeam(ev->client->pers.netname, small_team))
+                    acted = true;
+            }
+            else if (small_tot < desired_per &&
+                     (tot_all < max_cap || (big_bots == 0 && jb_pop_count_free_slots() > 0)))
+            {
+                qboolean pinned = false;
+                const char *bname = jb_pick_next_bot_name(small_team, &pinned);
+                if (JB_SpawnBot(bname, small_team, skill_mult, pinned))
+                    acted = true;
+            }
+            else if (big_bots > 0)
+            {
+                edict_t *ev = jb_pick_bot_to_evict(big_team);
+                if (ev)
+                {
+                    if (small_tot < desired_per)
+                        acted = JB_SetBotTeam(ev->client->pers.netname, small_team);
+                    else
+                        acted = JB_RemoveBot(ev->client->pers.netname);
+                }
+            }
+
+            if (!acted)
+                break;
+
+            h1 = JB_CountActiveHumans(1);
+            h2 = JB_CountActiveHumans(2);
+            b1 = JB_CountBots(1);
+            b2 = JB_CountBots(2);
+            tot1 = h1 + b1;
+            tot2 = h2 + b2;
+            jb_pop_next_check = level.time + 0.75f;
+        }
+
+        /* PHASE 2 (DEBOUNCED): Smoothly converge balanced teams toward desired_per v desired_per
+         * without EVER violating |tot1 - tot2| <= 1. */
+        if (level.time < jb_pop_next_check)
+            return;
+
+        /* 2a. Evict excess bots strictly from a team that is >= the other team */
+        if ((tot1 > desired_per && b1 > 0 && tot1 >= tot2) ||
+            (tot2 > desired_per && b2 > 0 && tot2 >= tot1))
+        {
+            int ev_team = 0;
+            if (tot1 > tot2 && tot1 > desired_per && b1 > 0)
+                ev_team = 1;
+            else if (tot2 > tot1 && tot2 > desired_per && b2 > 0)
+                ev_team = 2;
+            else if (tot1 > desired_per && b1 > 0 && (b1 >= b2 || !(tot2 > desired_per && b2 > 0)))
+                ev_team = 1;
+            else if (tot2 > desired_per && b2 > 0)
+                ev_team = 2;
+
+            if (ev_team != 0)
+            {
+                edict_t *ev = jb_pick_bot_to_evict(ev_team);
+                if (ev)
+                {
+                    JB_RemoveBot(ev->client->pers.netname);
+                    jb_pop_next_check = level.time + 1.0f;
+                    return;
+                }
             }
         }
 
-        /* Also keep team sizes balanced when humans stack one side */
-        if (tot1 > target_t1 && b1 > 0 && tot2 < target_t2)
+        /* 2b. Backfill missing slots strictly on the smaller team (or equal team below target) */
+        if ((tot1 < desired_per || tot2 < desired_per) && (tot1 + tot2) < max_cap)
         {
-            edict_t *ev = jb_pick_bot_to_evict(1);
-            if (ev)
-            {
-                JB_SetBotTeam(ev->client->pers.netname, 2);
-                return;
-            }
-        }
-        if (tot2 > target_t2 && b2 > 0 && tot1 < target_t1)
-        {
-            edict_t *ev = jb_pick_bot_to_evict(2);
-            if (ev)
-            {
-                JB_SetBotTeam(ev->client->pers.netname, 1);
-                return;
-            }
-        }
-
-        /* Backfill missing slots on whichever team is further below target */
-        if (tot1 < target_t1 || tot2 < target_t2)
-        {
-            int need1 = target_t1 - tot1;
-            int need2 = target_t2 - tot2;
-            int team = (need1 >= need2) ? 1 : 2;
+            int spawn_team;
             qboolean pinned = false;
-            const char *bname = jb_pick_next_bot_name(team, &pinned);
-            JB_SpawnBot(bname, team, skill_mult, pinned);
+            const char *bname;
+
+            if (tot1 < tot2)
+                spawn_team = 1;
+            else if (tot2 < tot1)
+                spawn_team = 2;
+            else
+                spawn_team = (h1 <= h2) ? 1 : 2;
+
+            if ((spawn_team == 1 && tot1 < desired_per) ||
+                (spawn_team == 2 && tot2 < desired_per))
+            {
+                bname = jb_pick_next_bot_name(spawn_team, &pinned);
+                JB_SpawnBot(bname, spawn_team, skill_mult, pinned);
+                jb_pop_next_check = level.time + 0.75f;
+                return;
+            }
         }
+        else if (tot1 != tot2 && jb_pop_count_free_slots() > 0 &&
+                 ((tot1 < tot2 && tot1 < desired_per && b2 == 0) ||
+                  (tot2 < tot1 && tot2 < desired_per && b1 == 0)))
+        {
+            int spawn_team = (tot1 < tot2) ? 1 : 2;
+            qboolean pinned = false;
+            const char *bname = jb_pick_next_bot_name(spawn_team, &pinned);
+            JB_SpawnBot(bname, spawn_team, skill_mult, pinned);
+            jb_pop_next_check = level.time + 0.75f;
+            return;
+        }
+
+        jb_pop_next_check = level.time + 1.0f;
     }
     else
     {
-        int humans = JB_CountActiveHumans(0);
-        int bots = JB_CountBots(0);
-        int total = humans + bots;
+        int humans, bots, total;
+        if (level.time < jb_pop_next_check)
+            return;
+
+        humans = JB_CountActiveHumans(0);
+        bots = JB_CountBots(0);
+        total = humans + bots;
 
         if (total > target_dm && bots > 0)
         {
             edict_t *ev = jb_pick_bot_to_evict(0);
             if (ev)
                 JB_RemoveBot(ev->client->pers.netname);
+            jb_pop_next_check = level.time + 1.0f;
         }
         else if (total < target_dm)
         {
             qboolean pinned = false;
             const char *bname = jb_pick_next_bot_name(0, &pinned);
             JB_SpawnBot(bname, 0, skill_mult, pinned);
+            jb_pop_next_check = level.time + 0.75f;
+        }
+        else
+        {
+            jb_pop_next_check = level.time + 1.0f;
         }
     }
 }
@@ -359,17 +529,28 @@ void JB_PopThink(void)
 void JB_PopPrintStatus(void)
 {
     int tdm = 0, t1 = 0, t2 = 0;
-    int i;
+    int i, mc = jb_pop_max_clients();
+    int cnct_slots = 0;
+
     jb_get_effective_targets(&tdm, &t1, &t2);
+    for (i = 0; i < mc; i++)
+    {
+        edict_t *e = g_edicts + 1 + i;
+        if (!e->inuse && game.clients && game.clients[i].pers.connected)
+            cnct_slots++;
+    }
+
     gi.dprintf("=== Joybots Status (map=%s mode=%s) ===\n",
                jb_nav.mapname,
                (teamplay && teamplay->value) ? "TEAM/BAGMAN" : "DEATHMATCH");
-    gi.dprintf("  Targets: total=%d (Dragons=%d Nikki=%d) | Active humans: total=%d (D=%d N=%d) | Bots: total=%d (D=%d N=%d)\n",
+    gi.dprintf("  Targets: total=%d (Dragons=%d Nikki=%d) | Active humans: total=%d (D=%d N=%d) | Bots: total=%d (D=%d N=%d) | cnct_slots=%d\n",
                tdm, t1, t2,
                JB_CountActiveHumans(0), JB_CountActiveHumans(1), JB_CountActiveHumans(2),
-               JB_CountBots(0), JB_CountBots(1), JB_CountBots(2));
+               JB_CountBots(0), JB_CountBots(1), JB_CountBots(2),
+               cnct_slots);
     {
         int disc = 0, air_n = 0, jump_n = 0, jump_e = 0, j;
+        int tot_doors = 0, tot_switches = 0, tot_pads = 0, tot_denials = 0;
         for (i = 0; i < jb_nav.num_items; i++)
             if (jb_nav.items[i].discovered) disc++;
         if (jb_nav.nodes)
@@ -382,27 +563,52 @@ void JB_PopPrintStatus(void)
                     if (jb_nav.nodes[i].edges[j].move_type == JB_EDGE_JUMP) jump_e++;
             }
         }
+        for (i = 0; i < mc; i++)
+        {
+            edict_t *e = g_edicts + 1 + i;
+            jb_bot_t *b;
+            if (!e->inuse || !e->jb_is_bot || !e->client)
+                continue;
+            b = JB_GetBot(e);
+            if (!b) continue;
+            tot_doors += b->doors_activated;
+            tot_switches += b->switches_activated;
+            tot_pads += b->jump_pads_used;
+            tot_denials += b->door_denials;
+        }
         gi.dprintf("  Map Knowledge: %d nodes (cap=%d jump=%d air=%d jump_edges=%d), %d fixtures (%d discovered), auto_dm=%d, auto_per_team=%d\n",
                    jb_nav.num_nodes, jb_nav.cap_nodes, jump_n, air_n, jump_e, jb_nav.num_items,
                    disc, jb_nav.recommended_dm, jb_nav.recommended_per_team);
+        gi.dprintf("  Mechanics: safes=%d push_pads=%d | doors_activated=%d switches_activated=%d jump_pads_used=%d door_denials=%d\n",
+                   jb_nav.num_safes, jb_nav.num_push_pads,
+                   tot_doors, tot_switches, tot_pads, tot_denials);
     }
-    for (i = 0; i < (int)maxclients->value; i++)
+    for (i = 0; i < mc; i++)
     {
         edict_t *e = g_edicts + 1 + i;
         jb_bot_t *b;
+        float yaw_avg, yaw_rev_rate, pitch_avg;
         if (!e->inuse || !e->jb_is_bot || !e->client)
             continue;
         b = JB_GetBot(e);
         if (!b) continue;
-        gi.dprintf("  [slot %2d] %-14s team=%d role=%d goal=%d hp=%3d arm=%3d cash=$%d+%d frags=%d dep=$%d stole=$%d moved=%.0fu stuck=%d spin=%d hmg=%d cool=%d\n",
+        yaw_avg = (b->cruise_time > 0.05f) ? (b->cruise_yaw_deg_total / b->cruise_time) : 0.0f;
+        yaw_rev_rate = (b->cruise_time > 0.05f) ? ((float)b->cruise_yaw_reversals / b->cruise_time) : 0.0f;
+        pitch_avg = (b->cruise_yaw_samples > 0) ? (b->cruise_pitch_abs_total / (float)b->cruise_yaw_samples) : 0.0f;
+        gi.dprintf("  [slot %2d] %-14s team=%d role=%d goal=%d hp=%3d arm=%3d cash=$%d+%d frags=%d dep=$%d stole=$%d moved=%.0fu stuck=%d spin=%d hmg=%d cool=%d active_s=%.1f stuck_sec=%.2f cruise_s=%.1f yaw_avg=%.1f yaw_max=%.1f yaw_rev=%d yaw_rev_rate=%.2f pitch_avg=%.1f goal_switches=%d doors=%d switches=%d jump_pads=%d denials=%d\n",
                    i, e->client->pers.netname, e->client->pers.team,
                    b->bm_role, b->goal_type, e->health, JB_BotArmorTotal(e),
                    e->client->pers.currentcash, e->client->pers.bagcash,
                    e->client->resp.score, e->client->resp.deposited, e->client->resp.stole,
                    b->total_dist_moved, b->total_stuck_recoveries, b->total_spin_breaks,
-                   JB_BotHasHMG(e) ? 1 : 0, JB_BotHasHMGCooling(e) ? 1 : 0);
+                   JB_BotHasHMG(e) ? 1 : 0, JB_BotHasHMGCooling(e) ? 1 : 0,
+                   b->active_time, b->stuck_seconds, b->cruise_time,
+                   yaw_avg, b->cruise_yaw_rate_max, b->cruise_yaw_reversals,
+                   yaw_rev_rate, pitch_avg, b->goal_switches,
+                   b->doors_activated, b->switches_activated,
+                   b->jump_pads_used, b->door_denials);
     }
-    for (i = 0; i < (int)maxclients->value; i++)
+    for (i = 0; i < mc; i++)
     {
         edict_t *e = g_edicts + 1 + i;
         edict_t *ct;
@@ -419,4 +625,89 @@ void JB_PopPrintStatus(void)
                    e->client->pov,
                    (e->client->ps.pmove.pm_flags & PMF_CHASECAM) ? 1 : 0);
     }
+    if (cnct_slots > 0)
+    {
+        for (i = 0; i < mc; i++)
+        {
+            edict_t *e = g_edicts + 1 + i;
+            if (!e->inuse && game.clients && game.clients[i].pers.connected)
+            {
+                gi.dprintf("  [cnct %2d] name=%s ip=%s connected=%d bot=%d\n",
+                           i, game.clients[i].pers.netname, game.clients[i].pers.ip,
+                           game.clients[i].pers.connected, jb_bots[i].active ? 1 : 0);
+            }
+        }
+    }
+}
+
+void JB_GetEffectiveTargets(int *out_dm_total, int *out_t1, int *out_t2)
+{
+    jb_get_effective_targets(out_dm_total, out_t1, out_t2);
+}
+
+qboolean JB_RemoveBalancedBot(void)
+{
+    edict_t *ev = NULL;
+    if (teamplay && teamplay->value)
+    {
+        int tot1 = JB_CountActiveHumans(1) + JB_CountBots(1);
+        int tot2 = JB_CountActiveHumans(2) + JB_CountBots(2);
+        int b1 = JB_CountBots(1);
+        int b2 = JB_CountBots(2);
+        int pref = (tot1 >= tot2 && b1 > 0) ? 1 : (b2 > 0 ? 2 : (b1 > 0 ? 1 : 0));
+        if (pref > 0)
+            ev = jb_pick_bot_to_evict(pref);
+    }
+    else
+    {
+        ev = jb_pick_bot_to_evict(0);
+    }
+    if (ev && ev->client)
+        return JB_RemoveBot(ev->client->pers.netname);
+    return JB_RemoveBot("one");
+}
+
+void JB_RebalanceTeams(void)
+{
+    int guard;
+    if (!teamplay || !teamplay->value)
+        return;
+
+    for (guard = 0; guard < MAX_CLIENTS; guard++)
+    {
+        int h1 = JB_CountActiveHumans(1);
+        int h2 = JB_CountActiveHumans(2);
+        int b1 = JB_CountBots(1);
+        int b2 = JB_CountBots(2);
+        int tot1 = h1 + b1;
+        int tot2 = h2 + b2;
+        int big_team, small_team, big_bots;
+
+        if (abs(tot1 - tot2) <= 1)
+            break;
+
+        big_team = (tot1 > tot2) ? 1 : 2;
+        small_team = (big_team == 1) ? 2 : 1;
+        big_bots = (big_team == 1) ? b1 : b2;
+
+        if (big_bots > 0)
+        {
+            edict_t *ev = jb_pick_bot_to_evict(big_team);
+            if (!ev || !JB_SetBotTeam(ev->client->pers.netname, small_team))
+                break;
+        }
+        else if (jb_pop_count_free_slots() > 0)
+        {
+            qboolean pinned = false;
+            const char *bname = jb_pick_next_bot_name(small_team, &pinned);
+            float skill_mult = (jb_map_cfg.skill_override > 0.0f) ? jb_map_cfg.skill_override : 1.0f;
+            if (!JB_SpawnBot(bname, small_team, skill_mult, pinned))
+                break;
+        }
+        else
+        {
+            break;
+        }
+    }
+    jb_pop_next_check = level.time;
 }

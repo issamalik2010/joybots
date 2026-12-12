@@ -549,7 +549,12 @@ void player_die (edict_t *self, edict_t *inflictor, edict_t *attacker, int damag
 				}
 			}
 
-			DropCash(self);
+			{
+				int total_dropped = self->client->pers.currentcash + self->client->pers.bagcash;
+				DropCash(self);
+				if (!JB_IsBot(self) && total_dropped > 10)
+					gi.centerprintf(self, "You dropped $%d\n", total_dropped);
+			}
 		}
 
 	}
@@ -1914,29 +1919,32 @@ qboolean ClientConnect (edict_t *ent, char *userinfo)
 	ent->inuse = false;
 	ent->flags = 0;
 
-	// check to see if they are on the banned IP list
-	value = Info_ValueForKey (userinfo, "ip");
-	if (!value[0]) return false;
-	if (SV_FilterPacket(value))
+	// check to see if they are on the banned IP list (skip ban/password rejections for internal Joybots)
+	if (!JB_IsSpawningBot())
 	{
-		if (kpded2)
-			Info_SetValueForKey(userinfo, "rejmsg", "Banned."); // reason to give the client
-		return false;
-	}
-
-	// check for a password
-	if (password->string[0])
-	{
-		value = Info_ValueForKey (userinfo, "password");
-		if (strcmp(password->string, value) != 0)
+		value = Info_ValueForKey (userinfo, "ip");
+		if (!value[0]) return false;
+		if (SV_FilterPacket(value))
+		{
+			if (kpded2)
+				Info_SetValueForKey(userinfo, "rejmsg", "Banned."); // reason to give the client
 			return false;
-	}
-	
-	if (CheckPlayerBan (userinfo))
-	{
-		if (kpded2)
-			Info_SetValueForKey(userinfo, "rejmsg", "Banned."); // reason to give the client
-		return false;
+		}
+
+		// check for a password
+		if (password->string[0])
+		{
+			value = Info_ValueForKey (userinfo, "password");
+			if (strcmp(password->string, value) != 0)
+				return false;
+		}
+		
+		if (CheckPlayerBan (userinfo))
+		{
+			if (kpded2)
+				Info_SetValueForKey(userinfo, "rejmsg", "Banned."); // reason to give the client
+			return false;
+		}
 	}
 
 	// they can connect
@@ -2097,6 +2105,9 @@ skiplist:
 
 	ent->classname = "disconnected";
 	ent->client->pers.connected = 0;
+	ent->client->pers.team = 0;
+	ent->client->pers.spectator = SPECTATING;
+	ent->client->team = 0;
 
 	if (!JB_IsBot(ent))
 		JB_OnHumanDisconnect(ent);

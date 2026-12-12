@@ -73,6 +73,7 @@
 #define	SPECTATORS			4
 #define SCORE_REJOIN		5
 #define SCORE_MAP_VOTE		6
+#define SCORE_JB_MENU		7
 
 // spectating types
 #define LOCKED_CHASE		0
@@ -1091,6 +1092,16 @@ void MoveClientToIntermission (edict_t *client);
 void G_SetStats (edict_t *ent);
 void ValidateSelectedItem (edict_t *ent);
 void DeathmatchScoreboard (edict_t *client);
+qboolean JB_CanUseAdminMenu (edict_t *ent);
+void JB_MenuOpen (edict_t *ent);
+void JB_MenuClose (edict_t *ent);
+void JB_MenuSelectDelta (edict_t *ent, int delta);
+void JB_MenuActivate (edict_t *ent);
+void JB_MenuUseNumber (edict_t *ent, int num);
+void JB_MenuScoreboardMessage (edict_t *ent);
+void JB_GetEffectiveTargets (int *out_dm_total, int *out_t1, int *out_t2);
+qboolean JB_RemoveBalancedBot (void);
+void JB_RebalanceTeams (void);
 
 void MoveClientToCutScene (edict_t *camera);
 // JOSEPH 22-FEB-99

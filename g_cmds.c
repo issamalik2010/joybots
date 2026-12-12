@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "m_player.h"
+#include "bot/jb_bot.h"
 
 #include "voice_punk.h"
 #include "voice_bitch.h"
@@ -298,6 +299,12 @@ void SelectNextItem (edict_t *ent, int itflags)
 
 // Papa - this is used to move down the vote map menu
 
+	if (ent->client->showscores == SCORE_JB_MENU)
+	{
+		JB_MenuSelectDelta (ent, 1);
+		return;
+	}
+
 	if (ent->client->showscores == SCORE_MAP_VOTE)
 	{
 		if (level.framenum >= (ent->client->resp.scoreboard_frame + 2))
@@ -326,6 +333,12 @@ void SelectPrevItem (edict_t *ent, int itflags)
 	gclient_t	*cl;
 
 // Papa - this is used to move up the vote map menu
+
+	if (ent->client->showscores == SCORE_JB_MENU)
+	{
+		JB_MenuSelectDelta (ent, -1);
+		return;
+	}
 
 	if (ent->client->showscores == SCORE_MAP_VOTE)
 	{
@@ -667,6 +680,35 @@ void Cmd_Use_f (edict_t *ent)
 // Kingpin uses whatever key your weapon is bound to, to work its menus
 // So I kept with this format for the menus that I added
 
+	if (ent->client->showscores == SCORE_JB_MENU)
+	{
+		if (s)
+		{
+			int choice = 0;
+			if (!Q_stricmp(s, "pipe") || !strcmp(s, "1"))
+				choice = 1;
+			else if (!Q_stricmp(s, "pistol") || !strcmp(s, "2"))
+				choice = 2;
+			else if (!Q_stricmp(s, "shotgun") || !strcmp(s, "3"))
+				choice = 3;
+			else if (!Q_stricmp(s, "tommygun") || !strcmp(s, "4"))
+				choice = 4;
+			else if (!Q_stricmp(s, "heavy machinegun") || !strcmp(s, "5"))
+				choice = 5;
+			else if (!Q_stricmp(s, "grenade launcher") || !strcmp(s, "6"))
+				choice = 6;
+			else if (!Q_stricmp(s, "bazooka") || !strcmp(s, "7"))
+				choice = 7;
+			else if (!Q_stricmp(s, "flamethrower") || !strcmp(s, "8"))
+				choice = 8;
+			else if (!strcmp(s, "9"))
+				choice = 9;
+			if (choice > 0)
+				JB_MenuUseNumber(ent, choice);
+		}
+		return;
+	}
+
     if (ent->client->showscores == SCORE_MAP_VOTE)  // next map vote menu
 	{
 		if (s && level.framenum >= (ent->client->resp.scoreboard_frame + 2))
@@ -878,6 +920,12 @@ Cmd_InvUse_f
 void Cmd_InvUse_f (edict_t *ent)
 {
 	gitem_t		*it;
+
+	if (ent->client->showscores == SCORE_JB_MENU)
+	{
+		JB_MenuActivate(ent);
+		return;
+	}
 
 	ValidateSelectedItem (ent);
 
@@ -1898,6 +1946,8 @@ void Cmd_CommandList_f (edict_t *ent)
 		strcat(buf, ", resign");
 	else if (!disable_admin_voting)
 		strcat(buf, ", elect");
+	if (JB_CanUseAdminMenu(ent))
+		strcat(buf, ", menu");
 	if (ent->client->pers.admin > NOT_ADMIN)
 	{
 		if (teamplay->value)
@@ -1945,6 +1995,8 @@ void Cmd_Yes_f (edict_t *ent)
 		novy=0;
 		for_each_player(dude,i)
 		{
+			if (JB_IsBot(dude))
+				continue;
 			if ((dude->client->resp.vote == YES) || (dude->client->resp.vote == CALLED_VOTE))
 				novy ++;
 			nop++;
@@ -2001,6 +2053,8 @@ void Cmd_No_f (edict_t *ent)
 		novn = 0;
 		for_each_player(dude,i)
 		{
+			if (JB_IsBot(dude))
+				continue;
 			if (dude->client->resp.vote == NO)
 				novn ++;
 			nop++;
@@ -2063,10 +2117,12 @@ void Cmd_Elect_f (edict_t *ent)
 	{
 		for_each_player(dude,i)
 		{
+			if (JB_IsBot(dude))
+				continue;
 			dude->client->resp.vote = 0;
 			count++;
 		}
-		if (count == 1)
+		if (count <= 1)
 		{
 			ent->client->pers.admin = ELECTED;
 			gi.bprintf (PRINT_HIGH, "%s has been elected admin\n", ent->client->pers.netname);
@@ -2096,7 +2152,7 @@ void Cmd_MapList_f (edict_t *ent)
 	i = 0;
 	if (num_maps > 20)
 		for (; i<num_maps-1; i+=2)
-			cprintf(ent, PRINT_HIGH, "   %-17s   %s\n", maplist[i], maplist[i+1]);
+			cprintf(ent, PRINT_HIGH, "   %-24s   %s\n", maplist[i], maplist[i+1]);
 	for (; i<num_maps; i++)
 		cprintf(ent, PRINT_HIGH, "   %s\n", maplist[i]);
 }
@@ -2157,6 +2213,8 @@ void Cmd_ChangeMap_f (edict_t *ent)
 
 			for_each_player(dude,i)
 			{
+				if (JB_IsBot(dude))
+					continue;
 				dude->client->resp.vote = 0;
 				count++;
 			}
@@ -3009,6 +3067,32 @@ void Cmd_MOTD_f (edict_t *ent)
 	ent->client->resp.scoreboard_frame = 0;
 }
 
+void Cmd_JBMenu_f (edict_t *ent)
+{
+	char *arg = gi.argv(1);
+	if (arg && arg[0])
+	{
+		if (!Q_stricmp(arg, "close") || !Q_stricmp(arg, "off"))
+		{
+			JB_MenuClose(ent);
+			return;
+		}
+		if (ent->client->showscores != SCORE_JB_MENU)
+		{
+			JB_MenuOpen(ent);
+			if (ent->client->showscores != SCORE_JB_MENU)
+				return;
+		}
+		JB_MenuUseNumber(ent, atoi(arg));
+		return;
+	}
+
+	if (ent->client->showscores == SCORE_JB_MENU)
+		JB_MenuClose(ent);
+	else
+		JB_MenuOpen(ent);
+}
+
 //must pass a quoted string (otherwise only first word will be displayed)
 void ErrorMSGBox(edict_t *ent, char *msg)
 {
@@ -3319,6 +3403,8 @@ void ClientCommand (edict_t *ent)
 
 	else if (Q_stricmp (cmd, "motd") == 0)
 		Cmd_MOTD_f(ent);
+	else if (Q_stricmp (cmd, "menu") == 0)
+		Cmd_JBMenu_f(ent);
 
 	//taunt commands
 	else if (Q_stricmp (cmd, "kingpin") == 0) 

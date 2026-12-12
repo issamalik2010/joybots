@@ -378,7 +378,6 @@ void SpectatorScoreboardMessage (edict_t *ent)
 void VoteMapScoreboardMessage (edict_t *ent)
 {
 	char	entry[1024];
-	char	temp[32];
 	char	string[KPX_MAX_LAYOUT];
 	int		max_layout = kpx_active ? (KPX_MAX_LAYOUT - 256) : 1024;
 	int		stringlength;
@@ -386,105 +385,386 @@ void VoteMapScoreboardMessage (edict_t *ent)
 	int		yofs;
 	int		count[9];
 	edict_t *player;
-	const char	*selectheader[] =
+	static const char *weap_short[8] =
 		{
-			"Please vote your choice for the next map.",
-			"Hit the corresponding number (weapon key)",
-			"or use [ and ] to place your vote.",
-			NULL
-		};
-	const char	*basechoice[] =
-		{
-			"1 (Pipe)     ",
-			"2 (Pistol)   ",
-			"3 (Shotgun)  ",
-			"4 (Tommygun) ",
-			"5 (HMG)      ",
-			"6 (GL)       ",
-			"7 (Bazooka)  ",
-			"8 (FlameThr) ",
-			NULL
+			"Pipe ",
+			"Pist ",
+			"Shot ",
+			"Tommy",
+			"HMG  ",
+			"GL   ",
+			"Baz  ",
+			"Flame"
 		};
 
 	string[0] = 0;
 	stringlength = 0;
 	yofs = 0;
 
-	for (i=0; selectheader[i]; i++)
-	{
-		Com_sprintf (entry, sizeof(entry),"xm %i yv %i dmstr 863 \"%s\" ",
-			-5*41, yofs + -60-49, selectheader[i] );
-		j = strlen(entry);
-		strcpy (string + stringlength, entry);
-		stringlength += j;
-		yofs += 20;
-	}
-	yofs += 10;
+	Com_sprintf (entry, sizeof(entry),
+		"xm -195 yv %i dmstr 863 \"Vote for next map (keys 1-8 or [ and ])\" ",
+		yofs + -60-49);
+	j = (int)strlen(entry);
+	strcpy (string + stringlength, entry);
+	stringlength += j;
+	yofs += 25;
 
 	memset (&count, 0, sizeof(count));
 	for_each_player(player,i)
 	{
+		if (JB_IsBot(player))
+			continue;
 		count[player->client->mapvote]++;
 	}
+	/* Wide left column (xm -260 -> 580px across 640px canvas) + compact prefix so long
+	 * map names (e.g. team_terra_firma_b12, team_arabian_nights_b1) never clip or overflow 1024B. */
 	if (ent->client->mapvote == 0)
-		Com_sprintf (entry, sizeof(entry), "xm %i yv %i dmstr 999 \"-->      %d players have not voted\" ",
-				-5*40, yofs + -60-49, count[0]);
+		Com_sprintf (entry, sizeof(entry), "xm -260 yv %i dmstr 999 \"--> %d not voted\" ",
+				yofs + -60-49, count[0]);
 	else
-		Com_sprintf (entry, sizeof(entry), "xm %i yv %i dmstr 777 \"         %d players have not voted\" ",
-				-5*40, yofs + -60-49, count[0]);
-	j = strlen(entry);
+		Com_sprintf (entry, sizeof(entry), "xm -260 yv %i dmstr 777 \"    %d not voted\" ",
+				yofs + -60-49, count[0]);
+	j = (int)strlen(entry);
 	if (stringlength + j < max_layout)
 	{
 		strcpy (string + stringlength, entry);
 		stringlength += j;
 	}
-	yofs += 30;
+	yofs += 24;
 
 	for (i=1; i <= num_vote_set; i++)
 	{
-		if (count[i] == 1)
-			strcpy (temp, "1 Vote  -");
-		else
-			Com_sprintf (temp, sizeof(temp), "%d Votes -",count[i]);
 		if (ent->client->mapvote == i)
-			Com_sprintf (entry, sizeof(entry), "yv %i dmstr 999 \"--> %s %s %s\" ",
-					yofs + -60-49, basechoice[i-1],temp,maplist[vote_set[i]]);
+			Com_sprintf (entry, sizeof(entry), "yv %i dmstr 999 \"--> %d (%s) %2d - %s\" ",
+					yofs + -60-49, i, weap_short[i-1], count[i], maplist[vote_set[i]]);
 		else
-			Com_sprintf (entry, sizeof(entry), "yv %i dmstr 777 \"    %s %s %s\" ",
-					yofs + -60-49, basechoice[i-1],temp,maplist[vote_set[i]]);
-		j = strlen(entry);
+			Com_sprintf (entry, sizeof(entry), "yv %i dmstr 777 \"    %d (%s) %2d - %s\" ",
+					yofs + -60-49, i, weap_short[i-1], count[i], maplist[vote_set[i]]);
+		j = (int)strlen(entry);
 		if (stringlength + j < max_layout)
 		{
 			strcpy (string + stringlength, entry);
 			stringlength += j;
 		}
-		yofs += 20;
+		yofs += 19;
 	}
 
 	//if client has voted for a map, print this maps levelshot
 	if (ent->client->mapvote > 0)
 	{
-		yofs += 15;
-		//print the pcx levelshot on screen
-		//name of pcx must be same as bsp -- pcx files must be in pics dir
+		yofs += 10;
 		Com_sprintf (entry, sizeof(entry),
 			"xm %i yv %i picn %s ",
 			-5*20, yofs + -60-49, maplist[vote_set[ent->client->mapvote]]);
-		j = strlen(entry);
+		j = (int)strlen(entry);
 		if (stringlength + j < max_layout)
 		{
 			strcpy (string + stringlength, entry);
 			stringlength += j;
 		}
-		//tical
 	}
 
 	{
-		static const char *votenote = "xm -230 yb -40 dmstr 552 \"[Hit your scoreboard key (f1) for the scoreboard]\" ";
-		j = strlen(votenote);
+		static const char *votenote = "xm -215 yb -40 dmstr 552 \"[Hit F1 (score) for scoreboard]\" ";
+		j = (int)strlen(votenote);
 		if (stringlength + j < max_layout)
 		{
 			strcpy (string + stringlength, votenote);
+			stringlength += j;
+		}
+	}
+
+	gi.WriteByte (svc_layout);
+	gi.WriteString (string);
+}
+
+/* =========================================================================
+ * Joybots Interactive Admin Menu GUI (SCORE_JB_MENU, static sidecar state)
+ * ========================================================================= */
+#define JB_MENU_ITEM_COUNT 9
+static int jb_menu_cursor[MAX_CLIENTS];
+
+qboolean JB_CanUseAdminMenu (edict_t *ent)
+{
+	int slot;
+	if (!ent || !ent->inuse || !ent->client || JB_IsBot(ent))
+		return false;
+	if (ent->client->pers.admin > NOT_ADMIN || ent->client->pers.rconx[0])
+		return true;
+	if (!dedicated || !dedicated->value)
+	{
+		slot = (int)(ent - g_edicts - 1);
+		if (slot == 0 || !Q_stricmp(ent->client->pers.ip, "loopback"))
+			return true;
+	}
+	return false;
+}
+
+void JB_MenuOpen (edict_t *ent)
+{
+	int slot;
+	if (!JB_CanUseAdminMenu(ent))
+	{
+		cprintf(ent, PRINT_HIGH, "You do not have admin permission to open the Joybots menu\n");
+		return;
+	}
+	slot = (int)(ent - g_edicts - 1);
+	if (slot >= 0 && slot < MAX_CLIENTS)
+		jb_menu_cursor[slot] = 0;
+	ent->client->showinventory = false;
+	ent->client->showscores = SCORE_JB_MENU;
+	ent->client->resp.scoreboard_frame = 0;
+}
+
+void JB_MenuClose (edict_t *ent)
+{
+	if (!ent || !ent->client)
+		return;
+	if (ent->client->showscores == SCORE_JB_MENU)
+	{
+		ent->client->showscores = NO_SCOREBOARD;
+		ent->client->resp.scoreboard_frame = 0;
+	}
+}
+
+void JB_MenuSelectDelta (edict_t *ent, int delta)
+{
+	int slot, cur;
+	if (!ent || !ent->client || ent->client->showscores != SCORE_JB_MENU)
+		return;
+	slot = (int)(ent - g_edicts - 1);
+	if (slot < 0 || slot >= MAX_CLIENTS)
+		return;
+	cur = jb_menu_cursor[slot] + delta;
+	while (cur < 0) cur += JB_MENU_ITEM_COUNT;
+	cur %= JB_MENU_ITEM_COUNT;
+	jb_menu_cursor[slot] = cur;
+	ent->client->resp.scoreboard_frame = 0;
+}
+
+static void jb_menu_exec_item (edict_t *ent, int idx)
+{
+	static const float skill_steps[] = { 0.50f, 0.75f, 1.00f, 1.25f, 1.50f, 2.00f };
+	static const int target_steps[] = { 0, 4, 6, 8, 10, 12, 14, 16, 20, 24 };
+	int mc = maxclients ? (int)maxclients->value : 16;
+
+	if (!JB_CanUseAdminMenu(ent))
+	{
+		JB_MenuClose(ent);
+		return;
+	}
+
+	switch (idx)
+	{
+	case 0: /* Enable / Disable bots */
+		if (jb_enable && jb_enable->value > 0)
+		{
+			gi.cvar_set("jb_enable", "0");
+			JB_RemoveAllBots();
+			cprintf(ent, PRINT_HIGH, "Joybots: disabled\n");
+		}
+		else
+		{
+			gi.cvar_set("jb_enable", "1");
+			cprintf(ent, PRINT_HIGH, "Joybots: enabled\n");
+		}
+		break;
+
+	case 1: /* Autofill ON / OFF */
+		if (jb_autofill && jb_autofill->value > 0)
+			gi.cvar_set("jb_autofill", "0");
+		else
+			gi.cvar_set("jb_autofill", "1");
+		break;
+
+	case 2: /* Cycle Skill */
+		{
+			float cur = jb_skill ? jb_skill->value : 1.0f;
+			int n = (int)(sizeof(skill_steps) / sizeof(skill_steps[0]));
+			int k, next_idx = 0;
+			char buf[16];
+			for (k = 0; k < n; k++)
+			{
+				if (skill_steps[k] > cur + 0.05f)
+				{
+					next_idx = k;
+					break;
+				}
+			}
+			Com_sprintf(buf, sizeof(buf), "%.2f", skill_steps[next_idx]);
+			gi.cvar_set("jb_skill", buf);
+		}
+		break;
+
+	case 3: /* Bot Chat ON / OFF */
+		if (jb_chat && jb_chat->value > 0)
+			gi.cvar_set("jb_chat", "0");
+		else
+			gi.cvar_set("jb_chat", "1");
+		break;
+
+	case 4: /* Target Players (Auto / explicit even targets) */
+		{
+			int cur = jb_min_players ? (int)jb_min_players->value : 0;
+			int n = (int)(sizeof(target_steps) / sizeof(target_steps[0]));
+			int k, next_val = 0;
+			char buf[16];
+			for (k = 0; k < n; k++)
+			{
+				if (target_steps[k] > cur && target_steps[k] <= mc)
+				{
+					next_val = target_steps[k];
+					break;
+				}
+			}
+			Com_sprintf(buf, sizeof(buf), "%d", next_val);
+			gi.cvar_set("jb_min_players", buf);
+			gi.cvar_set("jb_max_players", buf);
+		}
+		break;
+
+	case 5: /* Add Bot */
+		if (!jb_enable || jb_enable->value <= 0)
+			gi.cvar_set("jb_enable", "1");
+		JB_SpawnBot("random", 0, 1.0f, true);
+		break;
+
+	case 6: /* Remove Bot */
+		JB_RemoveBalancedBot();
+		break;
+
+	case 7: /* Rebalance Teams */
+		JB_RebalanceTeams();
+		break;
+
+	case 8: /* Close Menu */
+		JB_MenuClose(ent);
+		return;
+	}
+
+	ent->client->resp.scoreboard_frame = 0;
+}
+
+void JB_MenuActivate (edict_t *ent)
+{
+	int slot;
+	if (!ent || !ent->client || ent->client->showscores != SCORE_JB_MENU)
+		return;
+	slot = (int)(ent - g_edicts - 1);
+	if (slot < 0 || slot >= MAX_CLIENTS)
+		return;
+	jb_menu_exec_item(ent, jb_menu_cursor[slot]);
+}
+
+void JB_MenuUseNumber (edict_t *ent, int num)
+{
+	int slot;
+	if (!ent || !ent->client || ent->client->showscores != SCORE_JB_MENU)
+		return;
+	if (num < 1 || num > JB_MENU_ITEM_COUNT)
+		return;
+	slot = (int)(ent - g_edicts - 1);
+	if (slot >= 0 && slot < MAX_CLIENTS)
+		jb_menu_cursor[slot] = num - 1;
+	jb_menu_exec_item(ent, num - 1);
+}
+
+void JB_MenuScoreboardMessage (edict_t *ent)
+{
+	char	entry[256];
+	char	string[KPX_MAX_LAYOUT];
+	char	rows[JB_MENU_ITEM_COUNT][64];
+	char	target_str[32];
+	int		max_layout = kpx_active ? (KPX_MAX_LAYOUT - 256) : 1024;
+	int		stringlength = 0;
+	int		slot, cursor = 0, i, j, yofs;
+	int		tdm = 0, t1 = 0, t2 = 0;
+	int		min_p = jb_min_players ? (int)jb_min_players->value : 0;
+	int		max_p = jb_max_players ? (int)jb_max_players->value : 0;
+
+	if (!JB_CanUseAdminMenu(ent))
+	{
+		ent->client->showscores = NO_SCOREBOARD;
+		gi.WriteByte (svc_layout);
+		gi.WriteString ("");
+		return;
+	}
+
+	slot = (int)(ent - g_edicts - 1);
+	if (slot >= 0 && slot < MAX_CLIENTS)
+		cursor = jb_menu_cursor[slot];
+	if (cursor < 0 || cursor >= JB_MENU_ITEM_COUNT)
+		cursor = 0;
+
+	JB_GetEffectiveTargets(&tdm, &t1, &t2);
+	if (min_p <= 0 && max_p <= 0)
+	{
+		if (teamplay && teamplay->value)
+			Com_sprintf(target_str, sizeof(target_str), "Auto (%dv%d)", t1, t2);
+		else
+			Com_sprintf(target_str, sizeof(target_str), "Auto (%d)", tdm);
+	}
+	else if (teamplay && teamplay->value)
+	{
+		Com_sprintf(target_str, sizeof(target_str), "%d (%dv%d)", tdm, t1, t2);
+	}
+	else
+	{
+		Com_sprintf(target_str, sizeof(target_str), "%d", tdm);
+	}
+
+	Com_sprintf(rows[0], sizeof(rows[0]), "1. Bots: %s", (jb_enable && jb_enable->value > 0) ? "ON" : "OFF");
+	Com_sprintf(rows[1], sizeof(rows[1]), "2. Autofill: %s", (jb_autofill && jb_autofill->value > 0) ? "ON" : "OFF");
+	Com_sprintf(rows[2], sizeof(rows[2]), "3. Skill: %.2f", jb_skill ? jb_skill->value : 1.0f);
+	Com_sprintf(rows[3], sizeof(rows[3]), "4. Bot Chat: %s", (jb_chat && jb_chat->value > 0) ? "ON" : "OFF");
+	Com_sprintf(rows[4], sizeof(rows[4]), "5. Target: %s", target_str);
+	Com_sprintf(rows[5], sizeof(rows[5]), "6. Add Bot");
+	Com_sprintf(rows[6], sizeof(rows[6]), "7. Remove Bot");
+	Com_sprintf(rows[7], sizeof(rows[7]), "8. Rebalance Teams");
+	Com_sprintf(rows[8], sizeof(rows[8]), "9. Close Menu");
+
+	string[0] = 0;
+
+	Com_sprintf(entry, sizeof(entry), "xm -190 yv -120 dmstr 863 \"Joybots Admin Menu\" ");
+	j = (int)strlen(entry);
+	strcpy(string + stringlength, entry);
+	stringlength += j;
+
+	if (teamplay && teamplay->value)
+		Com_sprintf(entry, sizeof(entry), "xm -190 yv -100 dmstr 663 \"Bots:%d (D:%d N:%d) Cap:%d\" ",
+			JB_CountBots(0), JB_CountBots(1), JB_CountBots(2), (int)(maxclients ? maxclients->value : 0));
+	else
+		Com_sprintf(entry, sizeof(entry), "xm -190 yv -100 dmstr 663 \"Bots:%d Humans:%d Cap:%d\" ",
+			JB_CountBots(0), JB_CountActiveHumans(0), (int)(maxclients ? maxclients->value : 0));
+	j = (int)strlen(entry);
+	if (stringlength + j < max_layout)
+	{
+		strcpy(string + stringlength, entry);
+		stringlength += j;
+	}
+
+	yofs = -76;
+	for (i = 0; i < JB_MENU_ITEM_COUNT; i++)
+	{
+		if (i == cursor)
+			Com_sprintf(entry, sizeof(entry), "yv %i dmstr 999 \"> %s\" ", yofs, rows[i]);
+		else
+			Com_sprintf(entry, sizeof(entry), "yv %i dmstr 777 \"  %s\" ", yofs, rows[i]);
+		j = (int)strlen(entry);
+		if (stringlength + j < max_layout)
+		{
+			strcpy(string + stringlength, entry);
+			stringlength += j;
+		}
+		yofs += 19;
+	}
+
+	{
+		static const char *hint = "xm -220 yb -40 dmstr 552 \"[1-8 or [ / ] + Enter | 'menu' to close]\" ";
+		j = (int)strlen(hint);
+		if (stringlength + j < max_layout)
+		{
+			strcpy(string + stringlength, hint);
 			stringlength += j;
 		}
 	}
@@ -1144,6 +1424,8 @@ void DeathmatchScoreboard (edict_t *ent)
 		SpectatorScoreboardMessage (ent);
 	else if (ent->client->showscores == SCORE_MAP_VOTE)
 		VoteMapScoreboardMessage(ent);
+	else if (ent->client->showscores == SCORE_JB_MENU)
+		JB_MenuScoreboardMessage(ent);
 	else if (teamplay->value)
 		GrabDaLootScoreboardMessage (ent);
 	else
@@ -1177,6 +1459,12 @@ void Cmd_Score_f (edict_t *ent)
 	if (ent->client->showscores == SCORE_REJOIN)
 	{
 		ClientRejoin(ent, false);
+		return;
+	}
+
+	if (ent->client->showscores == SCORE_JB_MENU)
+	{
+		JB_MenuClose(ent);
 		return;
 	}
 
