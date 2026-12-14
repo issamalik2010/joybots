@@ -2235,20 +2235,19 @@ void JB_NavEstimateMapSize(void)
             ((float)cap_sp * 0.095f) +
             vol_bonus * 0.65f;
 
-    /* Calibrated across 21 Kingpin BSPs:
-     * Tiny 1v1/duel map:                           score ~3.0        ->  4 DM, 2v2 BM
-     * Compact map (10th_street / team_stack):      score ~5.6..7.1   ->  6-8 DM, 3v3 BM
-     * Medium map (green_river / jf / kpdm5):       score ~9.3..10.6  -> 10-11 DM, 5v5 BM
-     * Large map (towers / embm_b10 / rival):       score ~11.5..13.1 -> 12-14 DM, 6v6-7v7 BM
-     * Huge map (team_2estate* / pv / sr / rc):     score ~14.1..18.6 -> 15-16 DM, 7v7-8v8 BM
+    /* Minimum-viable player count (keep maps lively without crowding out humans):
+     * Tiny / compact (10th_street, team_stack, team_fucked_2018): score ~3.0..8.5   -> 3-4 DM, 2v2 BM
+     * Medium (team_ships_ahoy_b4, green_river, jf, kpdm5):        score ~9.3..11.5  -> 5-6 DM, 3v3 BM
+     * Large (towers, embm_b10, rival):                            score ~11.5..14.0 -> 6-7 DM, 3v3-4v4 BM
+     * Huge (team_2estate*, pv, sr, rc):                           score ~14.1..18.6 -> 7-8 DM, 4v4-5v5 BM
      */
-    rec_dm = (int)(score + 1.2f);
-    if (rec_dm < 4) rec_dm = 4;
-    if (rec_dm > 16) rec_dm = 16;
+    rec_dm = (int)(score * 0.50f + 0.5f);
+    if (rec_dm < 3) rec_dm = 3;
+    if (rec_dm > 8) rec_dm = 8;
 
-    rec_team = (int)((score + 0.4f) * 0.52f);
+    rec_team = (int)(score * 0.30f + 0.10f);
     if (rec_team < 2) rec_team = 2;
-    if (rec_team > 8) rec_team = 8;
+    if (rec_team > 5) rec_team = 5;
 
     jb_nav.recommended_dm = rec_dm;
     jb_nav.recommended_per_team = rec_team;
