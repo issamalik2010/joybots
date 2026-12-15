@@ -1,0 +1,9 @@
+# Joybots Demo-Mined Trick-Jump Hints: cage_2025 (7 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -174 -142 53 -27 -210 77 85 -183 174 43 -93 164 6.6 316 362 2 armor | louie68 elfor
+trick curved_ramp -92 216 28 -245 206 121 -304 176 178 -275 75 152 -164.5 305 384 3 none | elfor louie68
+trick curved_ramp 325 457 24 236 291 25 168 160 87 -68 67 24 -117.2 317 240 2 shotgun | bdub elfor
+trick curved_ramp -327 -289 24 -88 -200 24 55 -194 166 127 93 88 -14.8 313 321 1 armor | louie68
+trick strafe 399 -442 29 394 -318 26 399 -210 68 417 -4 24 86.8 320 240 2 shotgun | louie68 titan
+trick strafe 398 -259 24 347 -441 24 256 -460 67 90 -476 24 -166.5 293 240 2 shotgun | elfor corpus_cal
+trick strafe 296 224 24 239 269 24 136 304 67 8 329 24 164.1 320 240 2 shotgun | corpus_cal

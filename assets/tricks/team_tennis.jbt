@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_tennis (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -181 591 232 -361 587 232 -421 577 291 -463 552 296 -178.8 309 302 10 armor | joyeuse rossi mrdamage turnip
+trick ramp -404 524 240 -421 397 248 -449 229 323 -479 112 296 -93.9 312 259 5 cooling | joyeuse titan rossi
+trick curved_ramp 1054 239 152 1077 356 167 1123 430 214 1187 481 227 64.1 303 304 7 armor | joyeuse rossi
+trick ramp 1108 387 185 1187 581 228 1280 684 298 1290 698 296 52.4 336 319 7 armor | joyeuse rossi
+trick ramp -221 572 237 -386 644 237 -445 690 293 -459 692 296 156.5 325 289 5 armor | joyeuse kore titan
+trick ramp -218 279 152 -237 395 159 -290 466 211 -324 485 214 119.4 313 279 5 armor | joyeuse titan
+trick ramp -241 952 148 -238 823 159 -310 723 222 -332 700 218 -111.5 304 284 4 armor | joyeuse turnip
+trick curved_ramp -310 656 207 -412 471 240 -455 395 301 -460 387 296 -121.1 315 260 3 armor | taint joyeuse rossi
+trick curved_ramp -410 76 147 -280 181 147 -259 246 220 -363 431 228 48.8 332 366 2 armor | killa louie68
+trick ramp 1227 201 240 1269 376 240 1275 487 296 1280 491 296 76.3 303 254 2 armor | rossi joyeuse
+trick ramp 1035 345 214 1174 470 225 1289 549 302 1319 571 296 38.4 300 332 2 armor | rossi
+trick ramp -488 851 296 -488 737 304 -449 603 303 -453 578 296 -90.0 308 245 2 armor | titan rossi
+trick ramp 1359 195 101 1184 167 101 1048 143 190 918 138 157 -171.0 309 369 5 none | taint elfor louie68
+trick ramp -258 963 152 -268 761 179 -333 639 251 -385 549 232 -117.4 305 306 2 armor | joyeuse
+trick curved_ramp 1338 1013 116 1162 974 116 1098 889 214 1184 607 228 -167.6 292 370 1 armor | killa
+trick curved_ramp -226 881 152 -363 758 234 -488 706 323 -480 664 296 -158.0 307 380 1 armor | killa
+trick ramp -226 799 152 -324 789 214 -473 809 309 -488 808 296 171.8 319 376 1 armor | joyeuse
+trick double 1030 944 152 1054 835 152 1118 719 195 1240 564 240 -61.0 302 318 1 armor | joyeuse
+trick curved_ramp -214 276 152 -246 480 166 -365 577 260 -346 623 225 138.3 308 301 1 armor | joyeuse
+trick double -266 202 152 -246 395 172 -329 541 216 -487 607 296 105.9 379 300 1 armor | mrdamage
+trick ramp 1320 971 131 1141 968 131 968 967 245 964 967 245 -179.2 332 385 3 none | louie68 rossi
+trick ramp 1272 445 240 1270 523 240 1273 599 296 1277 605 296 81.9 318 275 1 armor | rossi
+trick curved_ramp 432 863 32 451 697 32 455 615 75 403 583 72 -83.4 286 255 2 none | taint bdub
+trick ramp 1068 333 156 1100 445 186 1186 555 259 1228 620 240 52.0 333 334 1 armor | joyeuse

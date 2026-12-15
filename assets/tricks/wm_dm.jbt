@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: wm_dm (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick strafe -125 321 -56 -238 180 -56 -298 91 -11 -387 -72 -56 -128.7 334 361 3 hmg | elfor

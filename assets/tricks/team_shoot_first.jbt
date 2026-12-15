@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_shoot_first (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -720 11 10 -545 8 14 -458 8 151 -386 7 96 0.0 220 456 2 none | louie68
+trick ramp 719 -17 36 539 -17 36 458 -21 151 393 -21 96 180.0 220 415 2 none | taint bdub

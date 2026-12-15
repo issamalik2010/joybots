@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: shoot_first (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -320 -106 96 -278 69 96 -270 269 96 -222 478 88 76.6 315 254 2 none | joyeuse

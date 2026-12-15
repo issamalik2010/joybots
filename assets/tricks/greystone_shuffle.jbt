@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: greystone_shuffle (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick strafe 636 -73 248 540 -198 256 507 -282 292 432 -465 269 -111.5 303 240 2 tommy | bdub

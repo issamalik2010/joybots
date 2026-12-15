@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: knp_final (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick strafe 82 -326 256 110 -122 256 146 5 304 171 115 256 73.2 308 240 4 armor | joyeuse bdub
+trick curved_ramp 125 -214 24 -58 -122 24 -153 -64 69 -186 -78 72 150.2 307 240 2 tommy | joyeuse

@@ -1,0 +1,13 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_dukeburger_b55 (11 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 1931 1365 1034 2013 1442 1034 2031 1484 1082 2042 1517 1115 45.4 260 258 4 hmg | joyeuse louie68
+trick curved_ramp -407 2092 1068 -510 2120 1068 -567 2126 1109 -582 2175 1112 179.7 220 258 2 cooling | joyeuse
+trick double 783 2015 1182 857 2051 1202 861 2051 1260 866 2040 1306 14.1 220 253 6 none | joyeuse socratez
+trick curved_ramp -302 1042 936 -314 890 937 -370 780 1027 -455 780 1023 -93.1 309 284 4 none | bagged elfor
+trick double 1983 1783 1302 2080 1816 1302 2208 1888 1334 2243 1901 1370 19.5 301 247 2 bazooka | joyeuse
+trick curved_ramp 1564 2036 1034 1582 1925 1034 1629 1858 1078 1690 1863 1070 -58.0 317 249 2 cashspawn | joyeuse taint
+trick ramp 1823 1450 1034 1771 1593 1036 1712 1632 1087 1678 1633 1085 141.3 306 371 2 cashspawn | saintrat hudson
+trick double 2297 1528 1332 2371 1392 1302 2448 1263 1334 2436 1231 1370 -59.3 313 257 2 none | joyeuse
+trick double -338 767 962 -362 946 962 -370 952 983 -433 996 1023 97.7 220 260 2 none | joyeuse socratez
+trick curved_ramp 704 1761 1023 802 1809 1034 976 1891 1083 1120 1986 1071 15.7 328 260 2 none | joyeuse elfor
+trick curved_ramp 573 1903 1072 668 2056 1072 736 2217 1147 918 2262 1064 58.4 334 362 2 none | elfor kore

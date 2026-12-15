@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: time (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 1843 490 -880 1832 378 -872 1857 352 -816 1857 349 -816 -56.5 340 260 3 tommy | joyeuse
+trick ramp 1782 284 -872 1899 289 -872 1972 305 -816 1972 305 -816 9.4 296 250 2 tommy | joyeuse
+trick ramp 2186 555 -880 2037 454 -872 1953 399 -816 1940 379 -816 -146.0 351 299 2 tommy | -
+trick ramp 1049 584 -563 970 813 -542 946 920 -479 946 920 -479 100.9 331 350 1 armor | elfor

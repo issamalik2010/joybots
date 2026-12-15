@@ -1,0 +1,7 @@
+# Joybots Demo-Mined Trick-Jump Hints: kpq3dm3 (5 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -414 276 34 -482 330 34 -599 293 80 -616 222 112 171.6 313 340 2 tommy | kuba18i krypto
+trick curved_ramp -651 -366 128 -730 -259 128 -712 -134 182 -654 -100 160 71.8 316 247 2 tommy | joyeuse mrdamage
+trick curved_ramp -139 302 32 -36 481 32 52 629 90 102 629 112 63.4 291 262 1 armor | savagekurtai
+trick double 336 111 64 390 283 64 397 328 96 394 376 128 72.7 312 340 1 armor | krypto
+trick curved_ramp -151 692 64 27 664 64 69 627 89 73 658 104 -9.0 288 340 2 none | -

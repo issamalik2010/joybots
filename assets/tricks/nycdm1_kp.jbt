@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: nycdm1_kp (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -174 -1924 -8 -300 -1795 -8 -377 -1760 48 -448 -1760 56 134.5 318 251 1 cooling | joyeuse
+trick double -1173 49 152 -1144 -62 152 -1127 -140 200 -1117 -152 216 -78.4 292 254 6 none | joyeuse killa
+trick double -1376 -2160 88 -1469 -2116 88 -1559 -1966 119 -1604 -1849 152 119.0 313 251 2 none | joyeuse

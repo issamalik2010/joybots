@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_xoctagon_rev (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -707 126 -72 -639 35 -72 -623 -24 -34 -653 -46 -24 -71.6 321 250 1 cooling | joyeuse
+trick double -406 -399 -72 -492 -217 -72 -645 -103 -32 -690 -115 -8 141.6 306 340 1 cooling | louie68

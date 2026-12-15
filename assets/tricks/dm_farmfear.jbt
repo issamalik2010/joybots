@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: dm_farmfear (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -485 -696 43 -540 -797 48 -560 -866 92 -560 -891 128 -118.6 282 254 4 none | joyeuse

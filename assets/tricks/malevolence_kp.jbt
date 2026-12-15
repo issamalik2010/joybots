@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: malevolence_kp (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 14 -513 -70 -166 -508 -70 -320 -508 15 -348 -508 12 178.6 310 328 1 cooling | kuba18i
+trick ramp 56 148 -104 53 15 -75 56 -137 6 56 -137 6 -87.0 290 240 1 armor | louie68

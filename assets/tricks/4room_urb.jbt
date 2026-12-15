@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: 4room_urb (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 792 719 -64 924 639 -58 974 578 -22 963 513 -16 -44.0 305 240 3 hmg | louie68 elfor
+trick curved_ramp 58 707 96 154 869 96 168 957 141 132 980 144 58.7 294 245 2 armor | taint

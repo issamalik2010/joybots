@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_death_room (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 134 1321 -167 7 1187 -164 -79 1078 -96 -96 1034 -84 -126.2 286 243 15 cooling | louie68 elfor
+trick curved_ramp -98 1395 -167 -100 1207 -165 -47 1030 -79 -14 902 -167 -75.1 305 251 11 cooling | louie68 bagged
+trick double -119 902 -162 -282 910 -167 -451 937 -117 -497 940 -99 173.4 318 261 30 armor | louie68 mrdamage titan centurion112 bagged kore killa yakumo
+trick double 184 -221 -168 296 -211 -168 436 -210 -104 505 -206 -87 24.2 322 246 17 armor | willynelson casper elfor louie68 kore mrdamage bl00dkl0t itzslayr
+trick curved_ramp -102 -596 -167 -49 -434 -163 -55 -333 -125 -126 -200 -168 80.7 322 240 5 hmg | kore rossi louie68 elfor
+trick double -113 -644 -166 -39 -477 -167 3 -336 -116 43 -288 -90 65.6 307 271 5 cooling | elfor taint louie68
+trick curved_ramp 199 696 -164 71 722 -161 31 754 -109 6 801 -112 175.9 220 411 5 hmg | louie68 elfor
+trick curved_ramp -4 1349 -167 -28 1205 -165 -71 1057 -77 -146 922 -168 -107.1 316 253 12 tommy | louie68 elfor
+trick curved_ramp 264 -114 -168 215 -211 -168 243 -363 -94 199 -539 -167 -71.9 310 260 10 shotgun | louie68 elfor joyeuse turnip socratez
+trick curved_ramp 202 -532 -168 244 -433 -168 255 -266 -91 321 -152 -151 81.2 304 259 15 none | elfor joyeuse taint louie68 kore killa
+trick curved_ramp 143 562 -160 53 636 -168 -29 768 -97 -71 964 -167 113.4 312 254 3 cooling | elfor joyeuse
+trick double 271 -199 -154 446 -210 -108 503 -214 -79 617 -113 -41 -6.4 350 277 7 armor | willynelson elfor kore
+trick curved_ramp -29 -699 -164 10 -538 -164 29 -202 -94 19 -209 -167 84.3 298 248 2 cooling | louie68 elfor
+trick curved_ramp -304 814 -168 -264 933 -164 -272 1083 -99 -234 1229 -167 96.3 339 280 10 shotgun | louie68 elfor kuba18i
+trick curved_ramp -212 -608 -168 -79 -469 -167 32 -343 -85 81 -222 -168 42.7 311 242 8 tommy | louie68 taint hudson
+trick double -559 965 -66 -614 817 -61 -619 719 -15 -618 657 15 -101.7 307 266 11 none | louie68 j0rpi centurion112 titan kore mrdamage
+trick strafe 200 -318 -168 64 -167 -165 -53 -161 -125 -189 -150 -168 174.4 329 240 5 hmg | louie68 kore elfor
+trick strafe 458 824 -192 404 888 -184 333 908 -154 83 935 -167 158.1 336 249 4 hmg | louie68 titan
+trick curved_ramp 205 1010 -168 274 1142 -166 240 1241 -122 81 1394 -168 91.5 314 242 3 safebag | kuba18i louie68 titan
+trick double -104 1077 -120 -96 944 -167 14 926 -124 -0 1001 -62 -23.8 276 332 1 cooling | louie68
+trick strafe -260 923 -168 -107 889 -168 15 905 -123 141 911 -168 7.0 334 240 3 hmg | kuba18i rossi bl00dkl0t
+trick curved_ramp 173 1313 -168 31 1172 -168 -43 1096 -102 -29 934 -95 -150.0 300 255 1 cooling | louie68
+trick curved_ramp -236 1299 -168 -297 1115 -161 -287 952 -46 -467 920 -109 -75.6 372 373 3 armor | killa yakumo
+trick curved_ramp -152 597 -168 -92 702 -162 -25 786 -100 40 797 -76 60.9 386 282 1 hmg | taint

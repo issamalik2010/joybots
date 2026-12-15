@@ -1,0 +1,8 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_deathpit_2024_beta2 (6 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -368 -7 216 -548 -4 216 -791 10 244 -892 34 222 179.3 300 246 6 armor | titan taint joyeuse hudson
+trick ramp -69 35 36 -200 73 36 -328 64 97 -348 35 95 -178.1 360 274 4 none | killa elfor centurion112
+trick ramp 646 287 216 468 360 218 379 422 279 317 446 258 143.7 312 354 2 none | elfor
+trick strafe -753 -410 216 -754 -223 216 -748 -132 259 -714 18 216 86.2 310 262 2 safebag | centurion112
+trick strafe 703 -137 216 654 36 216 624 141 259 586 273 216 105.9 337 264 2 shotgun | willynelson bagged
+trick strafe -970 207 216 -864 121 216 -694 -10 222 -552 -109 216 -57.0 350 240 2 none | titan

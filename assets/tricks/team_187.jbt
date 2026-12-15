@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_187 (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick strafe -259 -121 -40 -366 -25 -40 -398 162 -2 -380 262 -39 98.3 306 240 14 hmg | louie68 taint n_m joyeuse centurion112 casper willynelson titan
+trick curved_ramp 331 -429 -40 456 -418 -37 595 -395 -9 723 -319 -39 10.5 335 240 4 hmg | n_m bl00dkl0t casper bdub
+trick strafe -422 13 -40 -429 128 -40 -375 260 5 -341 393 -40 78.7 414 260 7 hmg | g_t titan louie68 n_m joyeuse bl00dkl0t
+trick strafe 739 -8 -40 682 -101 -40 576 -195 3 457 -266 -37 -148.2 440 240 6 hmg | bdub elfor taint joyeuse titan
+trick strafe 35 -344 -40 -67 -312 -40 -201 -277 5 -334 -252 -40 -163.8 313 260 8 cooling | elfor titan louie68 killa joyeuse
+trick curved_ramp -40 -285 -40 -210 -157 -40 -346 -24 -26 -388 69 -40 141.0 301 256 6 safebag | joyeuse louie68 bdub willynelson
+trick strafe 251 219 -40 431 230 -40 532 243 3 669 237 -39 3.4 328 260 5 cooling | joyeuse louie68 killa g_t bdub
+trick curved_ramp 370 151 -36 176 150 -35 47 184 -6 -122 178 -40 168.1 310 247 3 hmg | titan centurion112 bdub
+trick strafe 372 244 -40 413 51 -40 455 -64 4 501 -181 -40 -68.8 350 260 5 hmg | joyeuse elfor
+trick strafe 210 -297 -40 335 -304 -40 411 -320 -8 530 -350 -36 -9.3 298 251 7 hmg | elfor louie68 rossi joyeuse centurion112 willynelson
+trick strafe 139 -84 -40 216 -89 -40 316 -124 4 440 -168 -40 -19.9 386 285 4 hmg | titan louie68 willynelson elfor
+trick strafe 725 154 -40 661 -29 -40 628 -143 4 595 -257 -40 -106.9 336 240 4 hmg | joyeuse willynelson
+trick strafe 730 -24 -40 690 156 -40 705 263 4 692 389 -40 77.2 331 250 3 cooling | titan joyeuse willynelson
+trick curved_ramp -261 -260 -40 -188 -179 -40 -188 -59 -15 -222 104 -40 70.9 334 265 4 shotgun | titan g_t
+trick curved_ramp 748 305 -40 675 277 -40 409 147 3 334 156 -40 -174.6 320 260 4 tommy | joyeuse willynelson
+trick curved_ramp 85 -234 -34 -125 -226 -37 -302 -196 -28 -385 -106 -9 167.4 314 257 4 safebag | louie68 willynelson titan
+trick strafe -423 25 -38 -416 -146 -38 -410 -241 4 -404 -401 -40 -86.7 324 252 4 cooling | killa louie68 willynelson
+trick strafe 240 166 -39 49 205 -39 -59 211 3 -187 209 -40 176.9 349 283 4 hmg | willynelson taint centurion112
+trick strafe 643 -144 -40 745 23 -40 751 147 4 749 285 -40 84.4 383 282 3 cooling | kuba18i socratez taint
+trick strafe -178 -412 -40 -344 -294 -40 -363 -182 4 -410 -62 -39 104.2 309 251 7 safebag | j0rpi louie68 joyeuse elfor bdub
+trick curved_ramp -217 263 -40 -105 245 -40 33 198 1 109 108 -40 -23.7 326 249 8 none | taint socratez joyeuse louie68 willynelson g_t
+trick curved_ramp -328 123 -39 -203 -27 -40 -110 -83 3 -23 -202 -40 -22.5 395 284 4 tommy | g_t bagged titan killa
+trick strafe -37 425 -40 -106 376 -40 -150 255 7 -166 119 -40 -116.7 341 278 2 hmg | hudson thundergoose
+trick curved_ramp -354 -340 -40 -235 -232 -40 -74 -84 -4 -13 -50 -40 42.8 321 240 5 tommy | louie68 taint kuba18i

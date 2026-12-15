@@ -1,0 +1,19 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_emw_2024 (17 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 962 966 184 1087 1001 184 1249 1100 189 1372 1004 184 33.3 310 255 8 hmg | joyeuse elfor willynelson
+trick ramp 180 350 24 233 293 24 291 275 80 296 277 80 -20.3 305 250 8 armor | joyeuse taint willynelson mrdamage
+trick ramp 498 167 26 432 234 25 362 253 77 340 257 78 159.4 333 287 7 armor | louie68 killa willynelson centurion112 mrdamage
+trick ramp 523 199 24 427 352 24 344 436 80 336 442 80 122.2 305 255 5 armor | joyeuse louie68 elfor
+trick ramp 475 685 24 406 488 24 346 423 80 342 417 80 -119.8 300 255 4 armor | willynelson joyeuse centurion112
+trick ramp 165 530 24 236 441 27 291 329 79 299 286 68 -64.5 324 268 4 armor | killa louie68 bdub willynelson
+trick double 351 1091 216 188 1168 216 154 1197 232 166 1265 276 154.7 304 340 1 cooling | elfor
+trick ramp 545 -38 27 425 28 24 345 88 80 335 100 80 144.3 295 252 3 armor | elfor centurion112
+trick double 437 735 32 356 622 32 312 492 59 314 386 100 -131.5 393 291 2 armor | elfor
+trick double 335 74 30 372 155 34 348 170 80 305 171 102 72.6 286 422 2 armor | centurion112
+trick ramp 72 -373 32 -52 -242 32 -88 -199 88 -87 -193 88 133.5 329 244 2 armor | elfor
+trick curved_ramp 489 581 24 472 475 24 352 358 64 352 257 80 -136.2 330 260 1 armor | joyeuse
+trick ramp 551 887 33 670 752 33 722 710 88 726 702 88 -48.6 318 243 3 none | elfor mrdamage
+trick double 771 851 24 704 752 35 727 705 88 686 420 88 -74.8 369 390 2 none | elfor
+trick ramp 68 -148 32 205 2 24 296 103 80 305 114 80 34.2 378 255 1 armor | elfor
+trick ramp 470 -203 24 401 -98 24 337 -20 78 333 -14 78 129.6 302 334 2 none | louie68
+trick ramp 44 674 32 207 559 26 293 495 80 302 481 80 -36.1 318 252 2 none | louie68

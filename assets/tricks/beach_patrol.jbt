@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: beach_patrol (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 766 -1123 37 588 -1131 42 459 -1131 97 423 -1126 108 179.1 313 266 12 none | turnip trickle saintrat elfor mrdamage louie68 kore
+trick ramp -1209 -703 41 -1210 -522 42 -1203 -400 97 -1205 -369 104 85.5 359 296 12 none | yakumo corpus_cal louie68 saintrat mrdamage titan
+trick ramp 1209 804 39 1190 631 39 1183 511 102 1183 498 104 -101.1 302 276 10 none | turnip titan kore mrdamage elfor savagekurtai
+trick ramp -773 1262 41 -580 1259 40 -444 1246 104 -433 1245 104 -6.1 308 264 10 none | yakumo turnip titan mrdamage kore louie68
+trick ramp 1212 -396 38 1205 -564 39 1182 -665 98 1188 -689 104 -110.1 299 268 7 none | elfor titan savagekurtai mrdamage turnip
+trick ramp -540 -1167 39 -631 -1156 41 -724 -1162 96 -752 -1155 104 175.7 280 329 7 none | yakumo trickle savagekurtai
+trick curved_ramp 108 289 44 23 420 29 39 369 55 -123 273 68 102.8 440 350 2 armor | -
+trick curved_ramp -1210 -994 43 -1170 -1104 43 -1121 -1122 78 -1063 -1121 85 -58.2 313 254 3 tommy | corpus_cal joyeuse
+trick curved_ramp 1040 -1147 42 1133 -1082 37 1203 -1035 84 1198 -1013 77 35.9 300 254 4 none | joyeuse kore corpus_cal turnip
+trick double -1246 1313 38 -1166 1211 40 -1135 1011 91 -1150 937 111 -57.0 296 313 4 none | mrdamage
+trick curved_ramp 1031 -1135 43 1170 -1085 54 1213 -930 109 1178 -825 119 61.1 357 346 4 none | kore corpus_cal
+trick ramp -365 90 23 -337 290 22 -270 357 59 -135 390 33 53.7 350 265 2 armor | socratez yakumo
+trick ramp -1217 463 38 -1210 658 40 -1204 787 100 -1204 814 104 86.5 328 251 5 none | savagekurtai yakumo trickle titan mrdamage
+trick curved_ramp 433 1267 39 630 1265 38 710 1245 91 754 1245 104 -14.3 268 338 3 none | elfor
+trick curved_ramp -677 1246 38 -537 1290 42 -334 1268 162 -266 1223 92 -4.6 297 272 3 none | savagekurtai socratez
+trick curved_ramp 514 -389 -56 430 -241 -14 368 -141 56 277 -103 51 114.6 294 300 1 armor | turnip
+trick curved_ramp 275 -543 -42 311 -345 -11 343 -133 30 287 -91 40 74.9 394 362 1 armor | turnip
+trick strafe -440 -15 4 -358 -93 23 -224 -145 89 -111 -161 60 -21.5 361 341 3 armor | trickle louie68 kore
+trick strafe 229 -258 20 308 -121 30 304 6 91 307 141 43 84.4 332 291 3 armor | turnip socratez corpus_cal
+trick double -1196 175 44 -1189 80 55 -1131 -94 79 -1086 -197 134 -64.8 415 259 2 none | trickle
+trick curved_ramp -1218 -838 36 -1151 -919 38 -979 -1055 106 -852 -1074 108 -18.9 314 270 2 none | trickle
+trick double 1237 1183 38 1146 1192 40 979 1207 86 875 1188 102 143.0 256 304 2 none | turnip saintrat
+trick curved_ramp 1207 1025 43 1158 1187 43 1123 1268 96 1040 1270 76 106.8 336 381 2 none | turnip
+trick curved_ramp -138 -157 55 -2 -295 24 187 -322 43 137 -207 44 -13.4 355 240 2 none | trickle

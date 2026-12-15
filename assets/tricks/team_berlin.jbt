@@ -1,0 +1,11 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_berlin (9 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 277 -284 24 306 -176 84 304 -33 177 299 22 168 73.0 304 379 23 cashspawn | mrdamage titan louie68 joyeuse
+trick ramp -318 -248 24 -170 -350 24 -87 -401 70 -45 -392 72 -34.5 370 281 2 cooling | mrdamage louie68
+trick double 540 -368 24 574 -286 24 583 -215 80 576 -204 135 71.9 268 252 7 none | joyeuse mrdamage
+trick double -357 -364 24 -365 -271 24 -349 -181 80 -350 -161 135 83.7 303 254 6 none | joyeuse louie68
+trick double 103 -303 24 -3 -282 24 -29 -386 72 35 -471 116 -147.7 370 265 1 cooling | elfor
+trick double 129 -546 29 66 -493 27 -19 -434 72 -96 -347 116 146.3 332 275 1 cooling | louie68
+trick ramp -74 463 57 -46 311 82 -55 164 177 -57 111 171 -92.7 294 377 5 none | mrdamage louie68
+trick ramp -318 -321 24 -344 -234 24 -345 -176 78 -350 -176 80 94.2 310 255 4 none | joyeuse louie68
+trick double -535 -160 80 -355 -160 80 -354 -159 135 -343 19 168 0.0 281 254 2 none | joyeuse

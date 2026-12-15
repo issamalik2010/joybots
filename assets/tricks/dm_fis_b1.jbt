@@ -1,0 +1,8 @@
+# Joybots Demo-Mined Trick-Jump Hints: dm_fis_b1 (6 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick strafe -216 -543 32 -380 -546 32 -494 -558 67 -622 -587 35 -178.8 406 252 2 cooling | socratez
+trick double -589 -222 24 -499 -205 24 -334 -194 56 -257 -196 88 3.9 363 340 1 armor | socratez
+trick double -281 -597 24 -165 -435 24 -160 -373 56 -236 -242 88 71.6 356 402 1 armor | louie68
+trick double -290 -560 24 -329 -370 27 -292 -228 72 -251 -245 88 80.1 328 340 1 armor | elfor
+trick double -340 -724 24 -279 -958 72 -244 -947 88 -204 -767 132 -11.0 302 340 1 armor | elfor
+trick double -503 -854 24 -704 -915 24 -810 -939 80 -843 -934 88 -166.3 356 399 2 none | louie68

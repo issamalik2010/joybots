@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: dm_ol (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 268 1329 24 448 1329 24 448 1310 56 448 1281 88 0.0 220 260 1 armor | joyeuse
+trick double 20 1034 264 -56 1028 264 -112 954 308 -48 778 360 -153.4 324 328 1 armor | titan

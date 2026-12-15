@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_3dmark (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 1725 2103 3367 1826 2088 3367 1978 2039 3418 2087 1880 3403 -15.9 310 240 119 bazooka | joyeuse rossi elfor kuba18i yakumo bdub hudson
+trick curved_ramp 979 2018 3367 889 2047 3367 756 2061 3407 603 1897 3400 162.8 314 255 68 bazooka | joyeuse louie68 elfor kore
+trick curved_ramp 1967 1187 3367 1839 1221 3367 1751 1246 3412 1714 1248 3415 160.0 311 240 58 none | rossi joyeuse taint elfor willynelson louie68 centurion112 hudson
+trick strafe 1927 1062 3367 1812 1209 3367 1665 1214 3428 1491 1209 3367 177.3 319 240 23 hmg | joyeuse elfor n_m unknown rossi taint kore centurion112
+trick curved_ramp 738 1261 3367 892 1261 3367 852 1264 3414 645 1235 3367 -0.2 278 253 14 safebag | louie68 joyeuse n_m taint centurion112 titan
+trick double 550 1143 3367 724 1190 3367 862 1234 3428 928 1234 3456 15.2 306 250 28 none | elfor louie68 titan kuba18i joyeuse taint
+trick strafe 1123 1243 3367 1002 1226 3369 882 1207 3422 675 1253 3367 -179.5 317 249 27 safebag | louie68 joyeuse titan taint elfor rossi willynelson
+trick curved_ramp 711 1395 3367 753 1309 3367 845 1240 3421 877 1227 3436 -38.2 316 254 24 none | elfor titan taint joyeuse kuba18i bdub louie68 centurion112
+trick curved_ramp 1098 1386 3367 998 1340 3375 915 1303 3402 801 1215 3399 -167.6 303 256 26 none | louie68 joyeuse elfor yakumo taint killa thundergoose titan
+trick double 935 1312 3384 1019 1310 3367 1054 1304 3394 1128 1229 3421 -20.6 295 348 4 hmg | n_m louie68
+trick curved_ramp 950 1112 3374 929 1240 3367 899 1271 3426 879 1272 3424 108.8 237 244 17 none | joyeuse louie68 elfor n_m willynelson rossi taint
+trick strafe 1751 1344 3367 1595 1321 3367 1498 1280 3403 1387 1176 3367 -160.8 318 240 7 hmg | joyeuse taint willynelson louie68
+trick double 878 1328 3380 998 1199 3367 1066 1155 3398 1143 1140 3414 -43.7 317 320 4 hmg | louie68 centurion112
+trick strafe 876 1211 3367 1056 1207 3367 1192 1203 3408 1318 1200 3368 -1.3 372 240 5 hmg | joyeuse rossi louie68 kuba18i centurion112
+trick strafe 623 1271 3367 723 1237 3367 857 1220 3424 1069 1176 3369 -5.6 306 256 42 none | joyeuse elfor louie68 titan taint kuba18i centurion112
+trick curved_ramp 589 1687 3367 665 1614 3367 725 1422 3390 696 1261 3368 -54.0 311 260 5 safebag | elfor joyeuse
+trick strafe 1520 984 3367 1479 1056 3367 1491 1103 3409 1464 1225 3367 88.1 306 240 5 hmg | rossi joyeuse
+trick curved_ramp 1820 1839 3367 1886 1942 3367 1976 2029 3408 2096 1875 3401 44.1 316 247 9 bazooka | joyeuse elfor killa willynelson
+trick curved_ramp 1090 1560 3367 1105 1449 3367 1127 1365 3405 1166 1304 3393 -81.8 326 240 2 hmg | elfor
+trick strafe 1375 1054 3367 1404 1147 3367 1405 1229 3410 1365 1371 3367 95.8 316 243 4 hmg | titan joyeuse rossi
+trick curved_ramp 1794 2027 3372 1969 1930 3372 2092 1865 3412 1924 1628 3367 -20.1 311 240 4 none | n_m
+trick strafe 735 816 3367 734 928 3367 679 1042 3409 612 1153 3368 102.7 317 248 10 safebag | titan kuba18i elfor joyeuse louie68
+trick strafe 1962 669 3367 1995 867 3367 2031 979 3410 2064 1109 3368 64.5 302 255 9 safebag | kuba18i willynelson mdk rossi joyeuse bl00dkl0t
+trick strafe 835 1007 3367 981 1105 3368 1072 1226 3406 1152 1286 3367 56.0 331 277 5 hmg | louie68 elfor hudson rossi

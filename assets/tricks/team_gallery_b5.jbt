@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_gallery_b5 (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 269 -658 24 157 -630 24 19 -570 57 -140 -589 26 154.8 302 259 3 hmg | joyeuse
+trick double 81 585 29 22 698 30 7 726 63 8 742 96 99.8 281 276 5 hmg | elfor killa
+trick ramp -107 -459 24 -57 -595 24 16 -672 79 16 -673 80 -47.5 332 460 4 hmg | willynelson killa
+trick curved_ramp 346 -59 24 167 -74 24 120 -71 56 108 -38 68 -175.2 342 282 2 cooling | willynelson hudson
+trick double -321 740 26 -156 658 26 14 588 63 67 528 95 -22.0 331 251 4 hmg | louie68 killa
+trick curved_ramp -448 1290 24 -335 1294 24 -243 1286 67 -227 1234 58 -1.5 301 259 3 armor | joyeuse
+trick curved_ramp -61 -450 24 -110 -232 24 -52 -133 66 32 -19 34 52.6 305 240 3 cooling | joyeuse killa rossi
+trick strafe 20 433 24 14 283 24 18 138 68 27 11 32 -90.9 300 245 9 cooling | killa louie68 joyeuse willynelson taint
+trick curved_ramp -371 -659 24 -275 -814 27 -141 -951 78 -33 -982 26 -47.4 351 256 6 safebag | rossi centurion112 kore
+trick ramp -164 28 28 16 28 28 81 29 84 90 15 72 0.0 220 252 3 cooling | joyeuse louie68 yakumo
+trick strafe -260 687 24 -127 615 26 -31 585 68 112 523 24 -20.4 309 240 7 hmg | joyeuse willynelson louie68
+trick curved_ramp -316 710 24 -276 819 26 -191 932 68 -17 1007 27 56.5 322 255 5 safebag | louie68 killa titan elfor
+trick curved_ramp -133 373 24 -105 219 26 -47 75 75 31 10 28 -63.7 331 241 2 cooling | titan killa
+trick curved_ramp 2 -276 24 -17 -432 26 -70 -514 72 -121 -645 39 -122.9 318 240 2 hmg | elfor rossi
+trick curved_ramp 46 379 24 156 181 24 109 96 64 5 32 42 -106.4 330 240 2 cooling | louie68 killa
+trick curved_ramp 293 784 24 158 658 24 28 574 77 -5 429 24 -146.6 301 241 2 hmg | killa
+trick curved_ramp -298 -752 24 -175 -608 26 -52 -526 70 4 -371 24 33.0 293 240 2 hmg | willynelson killa
+trick strafe -249 -675 24 -125 -627 25 -10 -588 68 126 -563 24 21.5 311 248 6 hmg | joyeuse bl00dkl0t killa rossi
+trick curved_ramp 215 -1167 24 286 -1069 24 302 -996 62 310 -931 57 45.5 305 244 5 bazooka | joyeuse killa bdub taint
+trick curved_ramp 638 -752 24 524 -851 25 412 -892 59 326 -943 50 -166.1 342 268 5 bazooka | turnip taint kore rossi
+trick curved_ramp 112 -1118 26 179 -1026 29 269 -935 55 355 -855 30 52.5 326 271 5 bazooka | willynelson rossi mrdamage
+trick double -42 -516 36 -18 -694 36 -12 -710 48 4 -721 96 -82.6 292 260 1 hmg | elfor
+trick curved_ramp -307 -584 35 -128 -602 35 -8 -604 76 18 -512 92 -5.6 384 275 1 hmg | killa
+trick strafe 101 311 24 15 481 28 -74 565 70 -168 639 24 134.9 337 240 3 hmg | louie68 joyeuse rossi

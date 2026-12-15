@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: bar_2018 (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 343 673 104 415 508 104 472 435 166 520 442 184 -66.5 352 340 1 hmg | bdub
+trick double 226 80 88 240 225 88 255 265 104 370 363 147 86.9 280 340 1 hmg | louie68
+trick ramp 720 886 112 683 738 115 717 661 193 698 637 184 -90.3 324 334 2 none | louie68 elfor

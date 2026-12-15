@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: almdm1 (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 580 -52 32 567 42 32 524 93 85 524 93 85 127.8 311 250 4 armor | joyeuse
+trick double 544 -954 176 471 -790 176 443 -725 219 407 -724 240 113.7 287 254 5 none | joyeuse killa
+trick ramp 218 303 32 271 254 40 304 169 115 293 125 96 -62.4 311 307 2 armor | joyeuse
+trick double -1559 782 -96 -1551 664 -48 -1552 615 -16 -1580 482 48 -81.3 379 340 1 armor | killa

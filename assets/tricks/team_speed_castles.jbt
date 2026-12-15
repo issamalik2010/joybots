@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_speed_castles (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -456 -913 -30 -336 -1031 18 -284 -1058 47 -71 -1139 59 -40.3 344 340 7 safebag | louie68 killa elfor
+trick double 466 -1196 56 613 -1174 56 761 -1108 80 802 -971 124 12.3 303 245 5 none | joyeuse
+trick double 490 -894 -16 382 -1014 8 286 -1038 28 52 -1098 56 -129.3 340 340 4 safebag | louie68
+trick double -556 186 -39 -461 317 -38 -361 424 24 -330 450 43 50.9 330 334 8 none | centurion112 willynelson taint elfor
+trick strafe 539 -1444 216 435 -1438 217 346 -1443 258 198 -1398 216 -166.7 380 269 4 hmg | -
+trick double 560 -897 -40 468 -969 -40 375 -1018 15 335 -1062 46 -145.7 304 260 7 none | centurion112 titan joyeuse taint elfor
+trick double 492 240 -37 381 360 -36 315 411 13 236 441 56 130.0 299 347 5 none | rossi louie68 taint willynelson
+trick double -410 531 56 -594 562 56 -736 520 80 -756 367 128 177.7 316 240 2 none | joyeuse
+trick strafe 466 -1273 56 332 -1256 61 223 -1220 100 93 -1169 58 162.9 319 240 3 safebag | kore
+trick strafe -388 -1012 5 -281 -1140 56 -180 -1151 97 -33 -1187 65 -8.8 297 260 7 safebag | louie68 elfor trickle
+trick strafe 185 799 216 272 689 219 373 698 260 508 700 216 7.9 386 282 3 cooling | elfor
+trick ramp 544 413 56 371 463 56 208 492 98 89 529 56 164.0 363 245 2 safebag | socratez trickle
+trick curved_ramp 165 -1060 56 12 -1194 64 -83 -1166 107 -174 -1023 56 171.2 315 240 3 none | kore louie68
+trick curved_ramp 96 508 56 -11 542 63 -113 613 127 -286 624 56 131.2 313 354 5 none | elfor joyeuse centurion112 willynelson
+trick double -359 -670 -14 -347 -850 -14 -330 -1022 22 -166 -1082 56 -86.2 326 340 2 safebag | titan louie68
+trick double -428 282 -40 -396 404 8 -379 477 56 -172 574 76 65.4 357 360 2 safebag | centurion112 elfor
+trick strafe -482 681 57 -410 641 57 -304 607 100 -173 567 56 -17.6 361 276 5 safebag | elfor trickle willynelson
+trick strafe -118 -1314 216 -241 -1303 221 -354 -1306 259 -504 -1292 216 -176.0 352 240 2 cooling | elfor
+trick double 567 198 -37 523 273 -32 459 412 7 419 450 44 115.4 321 338 3 none | kuba18i louie68 centurion112
+trick strafe -436 590 36 -284 557 60 -179 564 99 -57 564 60 2.7 331 240 4 safebag | elfor kore centurion112
+trick ramp -432 201 -35 -491 350 -31 -517 442 52 -480 484 62 108.6 307 304 4 none | centurion112 rossi
+trick ramp -405 -756 -27 -362 -930 -27 -334 -1060 52 -329 -1078 56 -76.1 311 289 4 none | louie68
+trick double 608 -718 -29 559 -863 -39 480 -992 7 458 -1053 36 -117.7 357 340 3 none | louie68 centurion112 elfor
+trick double 439 -711 -37 351 -876 -33 313 -1043 33 276 -1082 56 -99.4 314 303 3 none | louie68 elfor centurion112

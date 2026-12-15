@@ -1,0 +1,10 @@
+# Joybots Demo-Mined Trick-Jump Hints: tennis_2016 (8 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 997 592 231 1053 685 240 1081 734 296 1081 734 296 58.7 304 256 2 armor | joyeuse
+trick curved_ramp 1139 1014 121 965 966 121 881 882 218 950 763 215 -164.6 320 385 2 tommy | killa
+trick curved_ramp -62 947 152 -49 836 161 -103 776 232 -218 756 240 -128.6 326 358 1 armor | joyeuse
+trick double -49 836 161 -248 732 240 -248 668 296 -296 571 296 -89.9 231 260 1 armor | joyeuse
+trick double -68 936 152 -54 770 166 -92 685 194 -296 636 296 -117.9 302 370 1 armor | killa
+trick ramp 884 260 152 893 361 172 982 465 246 998 510 227 52.5 311 333 2 tommy | joyeuse
+trick ramp -228 392 240 -248 493 240 -250 563 296 -256 566 296 90.0 290 240 1 armor | cleopatra
+trick ramp -127 428 211 -194 611 246 -248 637 296 -253 639 296 148.2 332 460 1 armor | killa

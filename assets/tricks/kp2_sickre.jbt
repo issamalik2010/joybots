@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: kp2_sickre (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 828 -1860 16 860 -1724 16 902 -1609 64 842 -1444 16 65.2 313 240 2 none | elfor

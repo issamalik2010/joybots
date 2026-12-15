@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: dm_clownfish_final (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -121 -601 -1072 48 -538 -1072 133 -502 -992 158 -489 -992 20.6 323 390 1 hmg | bdub
+trick double -160 -554 -1137 -52 -614 -1142 11 -637 -1088 100 -620 -1045 -24.6 390 329 3 shotgun | elfor mrdamage centurion112
+trick strafe 198 73 -1504 10 19 -1504 -99 23 -1460 -237 32 -1495 178.2 304 240 2 tommy | corpus_cal

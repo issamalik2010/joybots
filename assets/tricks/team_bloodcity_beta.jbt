@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_bloodcity_beta (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 1708 241 224 1521 166 224 1528 55 272 1521 20 288 -95.7 324 428 1 armor | titan
+trick double 2144 -374 160 2169 -225 160 2182 -74 222 2185 -21 224 80.7 298 340 2 none | louie68 elfor

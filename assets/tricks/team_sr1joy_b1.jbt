@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_sr1joy_b1 (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -1962 2963 902 -2048 2932 922 -2092 2862 964 -2083 2825 986 -128.4 301 256 19 tommy | joyeuse elfor killa g_t
+trick double 1646 1140 954 1777 1169 954 1905 1217 994 1982 1108 1018 18.5 316 251 10 bazooka | joyeuse
+trick double -1389 2153 922 -1387 2226 923 -1367 2267 982 -1330 2307 1017 70.1 266 301 16 none | joyeuse
+trick double 1884 1527 944 1897 1416 954 1916 1275 995 1944 1106 1018 -79.6 302 258 13 bazooka | joyeuse louie68 titan
+trick double -2008 2956 918 -2078 2845 965 -2095 2798 1015 -2093 2764 1048 -110.5 226 258 9 tommy | joyeuse killa
+trick curved_ramp 720 1033 954 805 1071 954 872 1114 998 868 1149 986 30.5 301 253 9 none | joyeuse
+trick curved_ramp -1772 2618 925 -1899 2551 922 -1963 2457 990 -1960 2447 979 -136.4 312 253 3 armor | joyeuse louie68
+trick double -1899 2614 923 -1996 2656 923 -2095 2684 954 -2092 2717 970 155.8 294 297 4 armor | joyeuse
+trick double -1927 2585 923 -1784 2649 925 -1780 2650 949 -1787 2653 978 5.8 220 256 3 armor | joyeuse
+trick curved_ramp 300 -89 922 482 -134 932 588 -273 995 694 -303 956 -50.3 300 292 3 tommy | elfor joyeuse mrdamage
+trick curved_ramp -1889 2145 922 -1918 2256 922 -1936 2319 976 -1917 2359 989 116.7 304 260 2 armor | joyeuse saintrat
+trick ramp -663 1387 922 -553 1417 922 -480 1464 977 -480 1464 977 30.2 312 255 4 none | joyeuse elfor
+trick curved_ramp 1205 2985 922 1134 3124 922 1080 3209 965 1050 3181 953 120.8 365 280 3 tommy | casper titan mrdamage
+trick strafe 556 89 932 449 29 922 336 -8 966 217 -51 922 -161.7 299 240 3 safebag | shambler titan louie68
+trick curved_ramp -1468 2975 794 -1395 2893 794 -1413 2687 794 -1393 2490 794 -81.4 313 253 2 none | joyeuse
+trick curved_ramp -978 1413 1012 -1030 1560 1012 -1038 1623 1134 -1040 1648 1066 109.8 286 300 2 bazooka | n_m
+trick ramp -214 1431 922 -323 1444 922 -454 1475 977 -454 1474 977 167.0 300 251 2 none | joyeuse
+trick strafe 1777 -580 954 1664 -590 954 1428 -596 968 1254 -598 954 -178.6 300 255 4 none | joyeuse
+trick curved_ramp 935 991 954 786 1070 956 668 1132 993 667 1085 994 152.1 307 301 2 shotgun | willynelson titan
+trick double -779 1410 922 -899 1440 925 -1022 1521 983 -1051 1596 1024 152.7 358 330 2 bazooka | elfor socratez
+trick curved_ramp 847 -387 954 680 -284 956 584 -226 995 556 -218 986 147.8 293 254 2 tommy | elfor taint
+trick ramp 1840 2033 794 1888 1865 820 1891 1652 885 1889 1634 887 -79.9 284 240 2 none | kuba18i titan
+trick double -1222 2068 947 -1295 1908 947 -1304 1808 1014 -1300 1777 1039 -114.4 319 366 2 none | elfor taint
+trick strafe 397 343 922 305 273 940 197 197 1010 74 109 922 -145.6 321 330 2 shotgun | joyeuse elfor

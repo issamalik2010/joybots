@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_embm_b10 (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 11 -1119 121 -0 -959 126 -10 -758 215 -11 -753 214 92.7 312 282 49 none | elfor louie68 yakumo willynelson n_m casper titan itzslayr
+trick ramp -6 1111 122 2 967 125 -7 770 215 -7 765 214 -91.7 320 289 47 none | elfor louie68 willynelson yakumo n_m thundergoose
+trick ramp -1394 -157 -1243 -1216 -166 -1240 -1002 -166 -1161 -988 -165 -1160 -2.8 298 346 10 none | elfor louie68 trickle
+trick ramp 1387 -105 -1244 1212 -97 -1244 1003 -73 -1160 985 -68 -1160 177.3 293 395 6 none | louie68 centurion112 trickle
+trick ramp 1233 104 -1273 1052 98 -1182 943 116 -1106 766 140 -1141 -178.4 300 367 6 none | socratez thundergoose joyeuse trickle centurion112
+trick curved_ramp 271 -613 -1160 172 -675 -1160 48 -841 -1067 32 -954 -1160 -135.3 315 262 4 none | titan joyeuse bdub
+trick curved_ramp 792 -328 -1160 680 -336 -1160 545 -402 -1070 682 -613 -1160 -160.2 301 258 3 none | joyeuse titan
+trick curved_ramp -1227 99 -1179 -1047 94 -1177 -892 114 -1113 -777 218 -1160 -1.8 394 438 2 none | yakumo
+trick ramp -1331 -2 -1321 -1181 -31 -1246 -941 -59 -1129 -810 -86 -1156 -8.2 302 378 5 none | joyeuse louie68
+trick curved_ramp 1026 -80 -1174 863 -116 -1158 664 -210 -1069 589 -353 -1146 -159.3 363 364 4 none | titan louie68
+trick ramp -965 -173 -1097 -921 -88 -1156 -831 111 -1065 -831 111 -1065 65.2 301 341 4 none | n_m louie68 bdub elfor
+trick curved_ramp -85 -760 -1114 -249 -814 -1113 -343 -852 -1067 -373 -939 -1057 -165.2 296 240 3 none | louie68 taint
+trick ramp 610 161 -1160 751 211 -1160 909 354 -1065 943 420 -1070 41.7 299 272 2 none | mrdamage
+trick curved_ramp -987 -110 -1160 -856 -78 -1160 -601 -105 -1078 -450 -27 -1160 12.7 304 291 3 none | willynelson rossi
+trick ramp -1365 -22 -1238 -1192 -35 -1238 -997 -6 -1159 -978 -3 -1160 -4.2 292 252 4 none | willynelson elfor
+trick ramp 840 26 -1160 696 132 -1156 536 187 -1068 535 195 -1065 151.6 329 294 4 none | louie68 yakumo killa
+trick ramp 1555 -229 -1368 1422 -94 -1367 1330 -39 -1274 1272 3 -1286 151.8 306 370 4 none | centurion112 joyeuse
+trick ramp 1541 182 -1366 1415 121 -1363 1304 127 -1277 1251 122 -1281 179.8 301 416 4 none | elfor louie68 centurion112
+trick ramp -1505 -182 -1366 -1413 -131 -1362 -1331 -125 -1280 -1273 -117 -1286 4.5 310 396 4 none | elfor louie68
+trick curved_ramp -537 616 -1160 -458 696 -1160 -382 791 -1083 -365 944 -1097 49.6 300 266 2 none | joyeuse elfor
+trick curved_ramp -574 -271 -1137 -722 -294 -1135 -842 -327 -1071 -860 -382 -1065 -173.4 347 297 3 none | yakumo
+trick curved_ramp -902 218 -1152 -877 423 -1068 -827 571 -909 -732 683 -1032 81.9 316 412 3 none | elfor killa
+trick strafe 1202 -65 -1186 1037 -68 -1164 961 -99 -1104 757 -97 -1153 -173.7 306 385 9 none | yakumo titan louie68 bdub
+trick curved_ramp 146 461 -1160 82 641 -1160 0 777 -1071 -7 968 -1160 127.8 290 260 2 none | mdk louie68

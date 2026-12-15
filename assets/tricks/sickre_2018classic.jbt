@@ -1,0 +1,7 @@
+# Joybots Demo-Mined Trick-Jump Hints: sickre_2018classic (5 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -215 -1783 -232 -324 -1750 -232 -383 -1697 -172 -396 -1681 -136 146.3 315 255 3 shotgun | titan joyeuse
+trick ramp 743 -1813 24 796 -1912 34 842 -1951 93 862 -1943 88 -29.0 339 240 2 armor | joyeuse killa
+trick double -268 -1799 -80 -422 -1705 -80 -501 -1680 -51 -573 -1715 -16 148.4 440 272 2 none | socratez killa
+trick curved_ramp -445 -1104 24 -370 -1098 27 -297 -948 53 -80 -967 30 19.4 331 241 2 none | -
+trick ramp 406 -841 -342 219 -857 -296 119 -850 -230 121 -844 -240 -174.0 291 340 2 none | -

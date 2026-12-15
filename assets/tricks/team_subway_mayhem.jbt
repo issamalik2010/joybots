@@ -1,0 +1,9 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_subway_mayhem (7 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -312 10 -412 -327 -105 -416 -342 -168 -360 -366 -196 -331 -93.4 261 244 14 none | joyeuse yakumo titan
+trick curved_ramp -1187 367 -357 -1233 512 -360 -1263 579 -320 -1238 619 -312 118.1 327 240 2 hmg | willynelson yakumo
+trick ramp 703 -245 -360 753 -318 -360 780 -364 -312 776 -368 -312 -52.5 242 382 1 hmg | bagged
+trick curved_ramp -769 -149 -408 -869 -85 -408 -904 -77 -373 -914 -116 -360 170.3 328 260 1 armor | joyeuse
+trick double -305 -786 -412 -321 -594 -416 -350 -456 -376 -361 -323 -328 95.9 309 240 2 none | joyeuse
+trick curved_ramp -830 -427 -368 -897 -327 -408 -905 -278 -373 -936 -266 -360 96.3 334 244 2 none | yakumo kore
+trick ramp -830 -210 -408 -888 -22 -408 -913 102 -360 -921 105 -360 124.1 374 308 1 armor | bagged

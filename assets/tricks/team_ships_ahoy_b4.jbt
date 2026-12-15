@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_ships_ahoy_b4 (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -427 860 -1000 -270 727 -1000 -216 664 -961 -196 554 -968 -41.9 306 240 10 armor | killa titan kuba18i hudson joyeuse yakumo
+trick curved_ramp -1171 306 -996 -998 294 -996 -808 285 -880 -616 345 -1000 -3.9 322 374 5 safebag | mrdamage n_m bagged
+trick curved_ramp -428 327 -1000 -278 322 -1000 -199 390 -958 -194 485 -968 28.0 318 240 4 armor | kuba18i rossi titan killa
+trick curved_ramp 863 690 -1000 742 689 -999 673 664 -960 639 571 -968 -170.6 318 265 6 armor | killa elfor
+trick curved_ramp 1594 610 -998 1452 621 -994 1193 651 -890 1069 590 -996 170.1 315 361 6 safebag | mrdamage taint elfor socratez killa
+trick curved_ramp 876 338 -1000 733 322 -999 669 363 -959 650 472 -968 165.5 321 271 5 armor | killa elfor
+trick curved_ramp -270 939 -1042 -367 846 -1000 -359 705 -933 -435 649 -1000 -120.0 375 262 2 hmg | yakumo titan
+trick curved_ramp -494 565 -1000 -651 599 -997 -890 689 -857 -1005 585 -995 153.2 306 345 2 cooling | bagged titan
+trick curved_ramp 1544 407 -999 1445 408 -996 1170 372 -892 1062 457 -997 -176.3 302 371 4 safebag | socratez taint louie68
+trick ramp -1142 508 -999 -1001 563 -991 -916 628 -930 -879 633 -924 33.3 321 264 9 none | titan kuba18i yakumo bl00dkl0t centurion112 elfor bdub mrdamage
+trick double 1512 497 -998 1489 606 -998 1393 676 -947 1294 655 -912 136.6 323 267 5 none | rossi mrdamage kore bdub willynelson
+trick curved_ramp -1177 647 -998 -999 674 -998 -956 676 -955 -952 645 -943 8.7 298 328 1 cooling | bagged
+trick curved_ramp -1122 546 -1000 -1001 508 -1000 -948 503 -948 -945 444 -946 32.4 308 300 1 cooling | bagged
+trick ramp -504 612 -1000 -615 606 -1000 -815 634 -886 -936 651 -942 172.3 311 253 1 cooling | joyeuse
+trick double -40 258 -1088 -191 173 -1085 -323 207 -997 -491 436 -1000 -154.0 317 350 2 safebag | elfor itzslayr
+trick curved_ramp -1115 368 -996 -996 365 -996 -782 389 -888 -627 476 -1000 -9.7 309 318 2 safebag | itzslayr bagged
+trick curved_ramp -1180 616 -998 -1000 620 -998 -815 630 -881 -596 552 -1000 1.1 327 332 2 safebag | elfor itzslayr
+trick curved_ramp 1539 258 -1000 1449 235 -999 1198 276 -846 1089 373 -1000 179.7 293 315 2 safebag | killa
+trick curved_ramp 434 319 -1096 637 198 -1086 917 82 -970 994 111 -1000 -24.8 330 257 2 bazooka | taint louie68
+trick ramp -1202 286 -999 -1033 329 -999 -851 345 -912 -840 344 -912 12.6 396 299 4 none | titan mrdamage
+trick ramp 510 829 -1081 682 792 -1081 811 782 -987 898 757 -1000 -16.2 289 372 3 none | taint centurion112
+trick ramp -992 426 -988 -894 325 -924 -690 336 -823 -689 336 -823 -2.1 342 370 3 none | kuba18i elfor
+trick ramp -1144 588 -977 -984 670 -977 -841 745 -899 -833 749 -900 27.1 368 309 3 none | titan mrdamage taint
+trick curved_ramp 1779 524 -808 1744 312 -806 1596 157 -804 1410 84 -806 -133.1 331 265 2 bazooka | bdub

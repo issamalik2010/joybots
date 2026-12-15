@@ -1,0 +1,17 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_3dmark_rc1 (15 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 618 1393 3378 751 1281 3372 873 1240 3434 1114 1227 3367 -25.8 326 271 3 hmg | centurion112 louie68 elfor
+trick curved_ramp 954 1907 3368 904 2004 3367 774 2062 3411 611 1905 3406 150.1 308 255 8 bazooka | elfor louie68 joyeuse yakumo
+trick ramp 654 1282 3373 762 1258 3379 905 1234 3455 927 1242 3463 -11.3 350 305 9 none | elfor centurion112
+trick curved_ramp 1754 2115 3367 1856 2062 3367 1997 2024 3412 2083 1866 3407 -21.7 317 256 4 bazooka | joyeuse rossi
+trick strafe 1947 1222 3367 1833 1206 3367 1768 1204 3407 1455 1157 3367 -180.0 319 254 3 hmg | joyeuse taint titan
+trick curved_ramp 1892 2047 3377 2011 1942 3376 2102 1861 3433 2097 1825 3418 -32.1 338 252 4 tommy | kore bdub rossi
+trick curved_ramp 936 2110 3368 843 2117 3371 723 2060 3426 593 1877 3400 -167.8 331 257 3 bazooka | louie68 yakumo elfor
+trick double 1841 1394 3367 1818 1284 3367 1746 1250 3393 1721 1264 3416 -118.6 315 260 3 none | taint joyeuse
+trick curved_ramp 1223 1089 3369 1062 1158 3367 937 1205 3411 874 1232 3415 151.9 296 291 3 none | louie68 centurion112 titan
+trick ramp 1381 1271 3367 1549 1253 3367 1714 1236 3446 1714 1236 3446 -13.3 350 284 3 none | elfor rossi
+trick strafe 1158 1341 3367 1012 1318 3367 931 1278 3407 755 1196 3382 -150.8 345 300 3 safebag | yakumo titan louie68
+trick strafe 678 1098 3367 743 1181 3367 831 1216 3412 1029 1289 3373 22.1 315 255 5 none | joyeuse
+trick strafe 1180 1258 3367 981 1235 3370 824 1236 3440 618 1207 3367 179.0 316 244 2 safebag | centurion112 yakumo
+trick strafe 1762 1288 3367 1858 1268 3367 1964 1237 3410 2094 1206 3367 -17.0 376 255 2 safebag | louie68 centurion112
+trick strafe 1350 1306 3367 1544 1266 3369 1682 1260 3431 1916 1256 3367 -4.8 325 260 3 none | bagged elfor louie68

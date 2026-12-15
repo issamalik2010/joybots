@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_toa (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -684 66 -1384 -864 64 -1384 -917 59 -1344 -888 21 -1288 -179.3 220 260 1 hmg | joyeuse
+trick double -936 197 -1424 -752 75 -1384 -703 56 -1344 -726 16 -1328 -56.3 258 340 1 hmg | bl00dkl0t
+trick ramp -1937 -2208 -1416 -1824 -2182 -1416 -1711 -2170 -1355 -1711 -2170 -1355 5.2 300 251 1 cooling | joyeuse
+trick ramp -1069 203 -1415 -905 128 -1415 -725 64 -1344 -716 58 -1344 -24.8 286 443 1 hmg | bl00dkl0t

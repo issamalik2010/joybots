@@ -1,0 +1,11 @@
+# Joybots Demo-Mined Trick-Jump Hints: fragndie5 (9 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 177 615 248 -27 657 252 -195 669 325 -294 664 313 176.2 301 248 6 hmg | bdub mrdamage
+trick curved_ramp 106 668 248 -73 672 248 -125 671 296 -425 661 248 178.8 300 240 3 hmg | joyeuse
+trick curved_ramp -437 598 248 -258 564 248 -164 615 300 -217 669 308 16.5 298 240 3 hmg | louie68
+trick curved_ramp -916 672 263 -736 672 263 -780 672 344 -798 668 344 0.0 220 240 1 cooling | louie68
+trick ramp -391 -44 88 -333 53 47 -296 84 116 -273 74 104 40.6 253 240 4 shotgun | bdub
+trick double 213 -22 115 59 65 46 -30 42 88 -300 54 111 -167.3 319 243 2 shotgun | louie68 mrdamage
+trick curved_ramp -72 -172 137 -208 -12 44 -259 24 104 -258 32 104 121.2 301 260 2 none | joyeuse bdub
+trick curved_ramp -735 368 248 -616 485 195 -553 595 293 -506 616 248 20.9 318 260 2 none | louie68
+trick ramp -63 356 72 -152 148 46 -211 60 104 -235 50 104 -129.9 297 240 2 none | bdub mrdamage

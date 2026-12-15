@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_downtown_beta1 (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick strafe -325 -1764 23 -380 -1560 12 -402 -1518 24 -497 -1267 24 119.9 338 260 2 cooling | kore

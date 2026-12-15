@@ -1,0 +1,16 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_embm_b9 (14 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -20 1111 120 15 959 126 13 759 215 13 751 214 -91.1 298 282 7 none | elfor centurion112 louie68
+trick ramp -26 -1130 120 -26 -963 125 -20 -758 215 -19 -752 215 90.1 325 293 5 none | elfor
+trick curved_ramp 1241 -36 -1217 1060 -62 -1185 901 -69 -1094 775 10 -1160 -173.0 440 402 3 none | louie68 elfor rossi
+trick ramp -638 334 -1157 -496 443 -1155 -354 580 -1062 -354 580 -1062 44.1 288 291 3 none | titan elfor
+trick ramp 1453 164 -1362 1386 73 -1347 1270 -11 -1269 1248 -40 -1277 -153.3 312 382 3 none | centurion112 bagged taint
+trick ramp -1552 130 -1368 -1407 121 -1359 -1328 145 -1280 -1262 159 -1287 16.8 285 437 3 none | elfor centurion112
+trick curved_ramp -1268 -27 -1290 -1161 -48 -1236 -923 -95 -1128 -804 -140 -1160 -4.1 300 374 2 none | joyeuse taint
+trick curved_ramp 838 -33 -1133 714 -148 -1158 600 -258 -1070 391 -385 -1160 -128.7 326 270 2 none | titan elfor
+trick ramp 1350 -87 -1331 1241 -66 -1276 1010 -58 -1161 1006 -58 -1161 171.6 300 381 2 none | joyeuse centurion112
+trick ramp -1426 128 -1362 -1242 131 -1275 -1016 110 -1163 -983 108 -1164 -6.4 322 411 2 none | centurion112 taint
+trick ramp 285 424 -1128 354 590 -1128 354 693 -1065 354 693 -1065 67.6 400 292 2 none | homem_sancto bdub
+trick strafe -1269 121 -1260 -1087 113 -1199 -962 106 -1104 -745 94 -1160 -3.9 417 424 3 none | taint bdub
+trick strafe 1253 -9 -1274 1063 -68 -1188 957 -89 -1105 758 -138 -1160 -169.6 317 398 2 none | yakumo bagged
+trick strafe -315 505 -1157 -202 650 -1150 -57 797 -1040 34 948 -1160 45.7 331 290 2 none | titan

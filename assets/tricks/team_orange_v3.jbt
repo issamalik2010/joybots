@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_orange_v3 (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -402 57 -157 -308 118 -154 -264 153 -108 -235 147 -102 40.0 306 245 4 hmg | elfor titan kuba18i
+trick ramp -349 92 -157 -443 128 -157 -490 134 -97 -510 134 -97 171.9 276 240 3 hmg | kuba18i n_m
+trick double -1509 890 -524 -1527 812 -519 -1450 703 -477 -1299 590 -430 -80.1 343 298 7 none | kuba18i mrdamage taint rossi
+trick curved_ramp -717 -13 -530 -614 87 -483 -240 68 -412 -261 51 -431 0.0 438 324 1 cooling | kuba18i
+trick curved_ramp -1407 1059 -530 -1472 911 -525 -1428 747 -444 -1356 639 -440 -94.7 305 240 5 none | elfor killa n_m kuba18i
+trick ramp -409 71 -157 -308 12 -157 -248 20 -97 -242 18 -97 5.9 305 248 1 hmg | titan
+trick ramp 1011 -837 -257 845 -832 -256 758 -848 -184 750 -850 -185 -174.8 252 253 6 none | mr_goodfinge kuba18i titan bl00dkl0t
+trick ramp 448 -465 -257 424 -550 -255 390 -648 -185 385 -656 -185 -100.9 282 240 6 none | mr_goodfinge titan kuba18i bl00dkl0t
+trick strafe 251 -53 -430 89 -16 -430 -14 10 -387 -130 26 -422 167.1 331 240 2 cooling | kuba18i n_m
+trick strafe 169 98 -431 34 96 -427 -55 97 -386 -202 94 -431 179.3 301 242 2 cooling | mr_thug
+trick strafe 191 -108 -431 46 -1 -431 -74 31 -386 -234 86 -431 164.6 320 240 2 cooling | mr_thug kuba18i
+trick curved_ramp -1552 1206 -527 -1511 1046 -525 -1480 884 -505 -1499 812 -511 -81.1 328 246 3 none | kuba18i
+trick curved_ramp -775 432 -413 -578 419 -410 -455 286 -370 -544 241 -354 -39.4 359 266 3 bazooka | elfor
+trick ramp -1331 1064 -530 -1444 921 -530 -1433 800 -473 -1433 800 -473 -85.9 307 244 6 none | joyeuse rossi killa
+trick ramp -1540 802 -487 -1439 721 -475 -1286 635 -381 -1151 555 -421 -31.7 389 387 3 none | kuba18i
+trick ramp -1584 833 -530 -1434 700 -471 -1329 696 -393 -1320 696 -395 -20.3 357 442 3 none | kuba18i elfor
+trick strafe -1434 1002 -530 -1342 1168 -527 -1378 1277 -487 -1426 1404 -530 108.2 376 271 2 safebag | kuba18i
+trick ramp 637 -63 -462 461 -50 -462 365 -54 -407 266 -54 -431 175.5 295 346 4 none | kuba18i centurion112
+trick curved_ramp 1161 -642 -530 1059 -589 -530 926 -573 -488 811 -503 -519 168.3 325 254 2 none | kuba18i
+trick ramp 692 -338 -522 571 -274 -518 407 -207 -423 338 -175 -431 157.1 319 358 3 none | mr_thug kuba18i titan
+trick curved_ramp -803 444 -413 -618 419 -413 -490 334 -375 -413 268 -420 -35.0 347 252 2 none | elfor kuba18i
+trick double 956 -996 -530 1132 -968 -530 1146 -953 -483 1125 -962 -450 9.2 272 382 2 none | titan
+trick curved_ramp -251 282 -530 -289 388 -526 -350 416 -480 -392 375 -485 118.0 250 321 2 none | kuba18i willynelson
+trick curved_ramp -1371 1188 -526 -1391 1086 -526 -1410 906 -490 -1460 805 -503 -99.0 342 240 2 none | kuba18i

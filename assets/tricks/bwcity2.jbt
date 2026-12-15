@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: bwcity2 (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 3073 1562 344 2965 1583 344 2885 1640 392 3109 1783 408 151.8 320 260 1 armor | joyeuse
+trick ramp 3245 2192 665 3098 2295 665 3019 2317 722 3011 2317 722 145.0 302 260 2 none | yakumo joyeuse

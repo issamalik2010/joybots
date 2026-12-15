@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: jedi_arena (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 3125 781 104 2996 837 104 2927 879 148 2915 897 152 159.8 342 328 3 shotgun | killa taint titan
+trick double 2604 -608 104 2784 -608 104 2807 -608 164 2841 -608 179 0.0 220 255 3 none | joyeuse titan mrdamage
+trick curved_ramp 1304 787 104 1246 689 104 1110 689 144 1105 734 160 -148.5 310 253 1 armor | joyeuse
+trick ramp 1129 867 104 1028 817 104 955 768 160 955 768 160 -146.3 306 246 2 tommy | joyeuse

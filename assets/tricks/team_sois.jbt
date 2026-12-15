@@ -1,0 +1,9 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_sois (7 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -569 -461 -8 -499 -536 -6 -483 -611 68 -540 -626 66 -47.6 308 305 2 cooling | mrdamage
+trick ramp -910 -115 -8 -891 -294 -8 -886 -364 48 -886 -364 48 -83.9 303 251 1 cooling | joyeuse
+trick ramp -553 -554 -8 -731 -530 -8 -854 -513 48 -882 -510 48 172.3 318 240 1 cooling | bdub
+trick ramp 1266 -114 -8 1256 -229 -8 1296 -294 48 1325 -300 48 -49.0 343 256 1 cooling | taint
+trick ramp 1343 -716 -8 1356 -504 -8 1348 -382 48 1331 -351 48 92.0 326 279 1 cooling | taint
+trick ramp 1108 -547 -8 1230 -382 -4 1313 -334 48 1341 -320 48 26.6 294 248 1 cooling | willynelson
+trick strafe 328 -3 312 259 -138 312 238 -259 355 215 -380 312 -99.5 310 257 2 cooling | joyeuse

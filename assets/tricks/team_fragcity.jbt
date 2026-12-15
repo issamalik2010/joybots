@@ -1,0 +1,12 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_fragcity (10 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -2857 -84 192 -2739 -19 199 -2672 28 239 -2669 63 232 28.7 335 254 6 hmg | joyeuse yakumo n_m
+trick double -2216 716 200 -2145 736 200 -2067 746 250 -2036 748 264 14.7 319 240 12 cooling | rossi taint joyeuse willynelson
+trick double -1180 708 200 -1278 713 200 -1391 703 253 -1409 692 262 -173.1 303 258 9 cooling | joyeuse titan louie68
+trick curved_ramp -2880 256 194 -2768 138 197 -2692 75 239 -2666 76 232 -41.5 312 264 5 hmg | willynelson bl00dkl0t rossi
+trick curved_ramp -565 -7 196 -702 40 196 -767 62 230 -786 90 232 157.5 345 259 4 hmg | louie68 joyeuse
+trick ramp -3442 -258 268 -3421 -373 325 -3329 -466 406 -3277 -487 403 -55.6 315 353 11 none | joyeuse rossi
+trick curved_ramp -3208 440 192 -3081 297 195 -2952 180 231 -2753 64 211 -37.7 298 250 2 hmg | rossi taint
+trick ramp -14 -275 276 -29 -384 330 -107 -481 409 -164 -497 398 -130.0 320 343 4 none | joyeuse kuba18i
+trick curved_ramp -2854 -159 195 -2746 -34 200 -2665 103 235 -2692 356 192 48.4 311 281 3 none | rossi taint
+trick strafe -3237 365 192 -3227 292 196 -3252 196 235 -3338 70 219 -94.2 317 240 2 none | n_m rossi

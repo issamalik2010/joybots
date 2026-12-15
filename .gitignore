@@ -9,6 +9,7 @@ Debug/
 !navlib/navlib.lib
 !msvcrt.lib
 tools/demo_miner/.cache/
+tools/demo_miner/.cache_v*/
 tools/demo_miner/*.exe
 tools/demo_miner/*.obj
 __pycache__/

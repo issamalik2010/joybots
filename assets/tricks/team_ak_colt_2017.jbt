@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_ak_colt_2017 (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -160 434 104 -220 562 152 -259 642 192 -285 656 184 110.8 309 253 7 armor | joyeuse
+trick curved_ramp -533 334 56 -437 447 57 -382 487 104 -363 505 114 43.7 327 293 11 safebag | kuba18i rossi willynelson kore
+trick double -349 505 120 -557 501 60 -626 499 104 -665 502 117 -127.5 304 240 10 armor | kuba18i n_m mrdamage kore joyeuse willynelson taint rossi
+trick curved_ramp -526 455 72 -658 514 111 -732 503 164 -765 525 169 178.5 311 346 6 armor | kore kuba18i n_m
+trick curved_ramp -785 391 119 -817 566 152 -816 646 191 -810 656 190 100.3 309 257 5 armor | rossi joyeuse
+trick curved_ramp -473 2180 108 -649 2210 111 -735 2224 159 -907 2095 152 168.9 294 295 5 hmg | louie68
+trick double -304 1934 104 -462 1968 108 -494 2002 141 -495 2198 184 155.3 347 263 7 safebag | willynelson kore taint titan louie68 killa
+trick curved_ramp -854 2334 56 -818 2226 128 -834 2097 214 -789 2035 178 -83.7 301 256 9 armor | louie68 elfor joyeuse centurion112 taint
+trick double -488 833 104 -505 757 106 -512 677 158 -504 557 184 -106.2 336 381 5 safebag | elfor willynelson rossi
+trick double -616 266 68 -616 389 59 -642 496 108 -699 497 127 86.1 323 349 4 armor | kuba18i
+trick double -227 311 56 -197 404 64 -218 551 152 -323 654 184 109.6 334 276 5 armor | rossi
+trick double -149 344 56 -197 400 61 -195 538 152 -158 644 181 101.1 342 284 10 none | rossi taint
+trick double -455 449 79 -544 464 58 -639 497 104 -737 499 165 161.2 286 343 4 armor | kuba18i n_m titan rossi
+trick ramp -740 2429 65 -785 2355 60 -820 2222 141 -827 2180 159 -101.0 306 354 4 hmg | mrdamage louie68 killa
+trick curved_ramp -574 2144 152 -394 2144 152 -313 2198 164 -281 2188 174 -0.1 220 254 7 armor | louie68 joyeuse mrdamage killa
+trick ramp -733 2399 164 -749 2221 164 -761 2087 229 -751 2035 239 -95.0 301 327 3 armor | louie68 elfor
+trick curved_ramp -463 612 152 -576 607 152 -618 633 187 -621 655 186 155.1 336 250 2 armor | joyeuse rossi
+trick double -267 2379 163 -260 2202 163 -246 2059 216 -250 2055 237 -87.8 292 290 2 armor | louie68
+trick curved_ramp -269 722 147 -433 775 106 -531 802 140 -580 870 136 -170.3 322 260 2 cooling | rossi
+trick ramp -892 2367 166 -891 2219 170 -895 2107 238 -897 2079 239 -79.3 302 328 5 none | elfor
+trick curved_ramp -283 228 56 -396 152 56 -484 117 98 -476 64 92 -161.1 305 249 3 tommy | kuba18i rossi
+trick double -413 2323 95 -549 2253 66 -624 2218 105 -676 2209 120 -152.6 326 340 4 safebag | mrdamage titan
+trick double -571 2386 58 -467 2290 58 -375 2212 116 -328 2203 125 -36.4 292 319 4 armor | titan killa
+trick double -125 2481 68 -187 2312 68 -193 2218 135 -203 2192 152 -110.0 315 281 3 armor | louie68

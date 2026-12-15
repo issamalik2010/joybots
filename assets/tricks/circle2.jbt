@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: circle2 (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 1406 -395 53 1520 -544 41 1570 -691 88 1570 -736 120 -67.9 384 340 2 none | louie68 socratez
+trick curved_ramp 1291 -671 33 1470 -634 35 1553 -624 77 1561 -691 88 27.0 298 284 2 none | killa centurion112

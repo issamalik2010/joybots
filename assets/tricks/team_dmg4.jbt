@@ -1,0 +1,12 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_dmg4 (10 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 827 1022 96 891 854 96 912 798 141 923 785 148 -69.1 315 251 7 armor | joyeuse
+trick ramp -467 -955 96 -471 -775 96 -474 -721 143 -479 -708 148 91.2 316 251 6 armor | joyeuse
+trick double 53 662 120 246 708 152 243 721 198 192 739 232 23.4 224 250 4 cashspawn | joyeuse titan
+trick double 77 755 88 99 678 88 118 658 139 164 677 172 -55.1 308 250 3 cashspawn | joyeuse cleopatra
+trick double -148 481 136 31 566 88 111 615 136 207 687 184 33.6 315 255 3 cashspawn | joyeuse titan
+trick double 86 -694 88 -6 -679 88 -68 -682 136 -221 -723 192 -178.1 330 254 2 bazooka | joyeuse
+trick curved_ramp 2059 896 122 1876 963 98 1800 1039 140 1796 1077 149 146.9 313 240 2 none | titan louie68
+trick ramp -16 -249 88 -34 -372 88 -65 -412 136 -73 -422 136 -121.4 360 410 2 none | elfor bdub
+trick ramp 6 632 88 -53 484 88 -66 433 130 -92 418 136 -101.2 299 284 2 none | centurion112 willynelson
+trick strafe 1877 1065 99 1826 956 99 1787 852 138 1745 710 88 -110.6 304 240 2 shotgun | louie68

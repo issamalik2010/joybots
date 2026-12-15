@@ -1,0 +1,7 @@
+# Joybots Demo-Mined Trick-Jump Hints: bacon_beta1 (5 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 637 -1485 -8 536 -1424 -8 500 -1398 24 352 -1320 96 144.2 307 251 1 hmg | joyeuse
+trick double -197 -1892 -8 -107 -1802 -8 -112 -1792 41 -103 -1730 56 45.0 238 256 2 armor | joyeuse
+trick ramp 603 -1371 40 424 -1359 40 321 -1352 120 230 -1345 96 176.1 291 245 1 hmg | willynelson
+trick double 64 -1962 -8 -28 -1898 -8 -128 -1784 26 -128 -1767 56 127.9 328 260 1 armor | joyeuse
+trick curved_ramp 490 -1668 234 646 -1676 234 777 -1697 275 851 -1727 281 -4.8 440 256 2 none | joyeuse

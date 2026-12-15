@@ -1,0 +1,11 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_westwood_beta3 (9 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 2798 28 -127 2626 62 -127 2573 64 -82 2554 46 -76 168.8 237 249 3 cooling | rossi louie68
+trick ramp 2282 -89 -129 2378 -36 -129 2461 6 -69 2461 6 -69 27.4 300 248 1 cooling | joyeuse
+trick ramp 2611 -259 -129 2504 -299 -129 2450 -312 -74 2445 -310 -72 -167.4 263 259 4 tommy | joyeuse louie68
+trick double 8 -67 -129 55 -166 -129 87 -276 -58 78 -389 -51 -69.8 300 295 3 cashspawn | joyeuse willynelson
+trick double 799 243 -129 782 132 -129 784 50 -70 807 -3 -12 -89.5 317 258 3 none | joyeuse
+trick curved_ramp 661 644 -129 549 668 -129 484 709 -89 488 749 -88 147.3 317 253 3 none | joyeuse centurion112
+trick double 358 -750 -129 471 -778 -129 547 -833 -70 592 -887 -12 -35.6 308 260 2 none | joyeuse
+trick curved_ramp 583 730 -126 737 628 -123 796 601 -70 792 584 -70 -17.1 339 259 2 none | elfor
+trick strafe 2349 -148 -129 2235 -141 -129 2142 -139 -85 1927 -118 -99 179.2 301 275 2 shotgun | joyeuse

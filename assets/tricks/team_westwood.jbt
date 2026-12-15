@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_westwood (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 2773 21 -129 2668 54 -126 2564 39 -77 2538 39 -74 176.0 300 251 5 cooling | titan kuba18i louie68 taint joyeuse
+trick curved_ramp 2357 -136 -129 2243 -145 -129 2082 -149 -67 1909 -117 -99 179.7 301 256 12 armor | joyeuse louie68 n_m
+trick ramp 2266 -144 -129 2384 -61 -129 2479 4 -69 2500 17 -69 32.5 298 247 4 cooling | titan kuba18i
+trick curved_ramp 1004 -880 -109 1075 -1009 -109 1109 -1082 -69 1175 -1091 -70 -65.3 330 240 10 shotgun | joyeuse taint
+trick curved_ramp 502 2071 -126 668 2178 -88 718 2153 -71 696 2136 -73 -6.3 252 345 2 cooling | mrdamage yakumo
+trick curved_ramp 2339 31 -129 2508 95 -128 2542 88 -92 2562 48 -78 -3.4 237 240 2 cooling | taint turnip
+trick ramp 256 -205 -129 104 -223 -129 111 -273 -55 97 -356 -51 -168.6 302 290 8 cashspawn | mrdamage joyeuse kuba18i
+trick curved_ramp 565 482 243 644 321 244 758 195 305 973 141 252 -59.7 330 240 8 none | yakumo elfor taint
+trick curved_ramp 177 1796 -129 153 1644 -129 147 1562 -84 178 1513 -70 -97.5 327 300 7 shotgun | yakumo rossi elfor
+trick curved_ramp 611 650 -129 502 665 -129 461 721 -90 470 747 -88 125.8 335 240 8 none | joyeuse titan n_m
+trick curved_ramp 2256 -344 -129 2188 -258 -129 2084 -159 -70 1897 -122 -99 135.8 301 260 3 armor | joyeuse
+trick double -562 -286 -127 -519 -380 -129 -441 -453 -56 -388 -476 -12 -47.4 308 260 7 none | joyeuse rossi
+trick curved_ramp 364 -406 -126 217 -300 -126 130 -278 -61 96 -331 -51 152.6 332 240 4 cashspawn | mr_thug kuba18i willynelson kore
+trick double -131 9 -120 5 -151 -129 86 -286 -46 56 -385 -51 -56.2 300 269 3 cashspawn | mrdamage joyeuse
+trick curved_ramp 779 1810 -129 792 2006 -129 781 2189 -94 717 2190 -80 90.0 375 265 1 cooling | rossi
+trick curved_ramp 596 528 238 647 431 242 760 330 303 970 235 250 -43.7 334 279 4 none | elfor yakumo
+trick curved_ramp 174 1868 -129 167 1675 -128 202 1545 -51 339 1378 -129 -77.3 314 248 3 bazooka | elfor
+trick curved_ramp 241 689 -12 389 668 -12 400 671 -6 403 722 31 -7.9 226 342 5 none | taint mrdamage willynelson
+trick curved_ramp 179 1542 -127 134 1439 -126 -20 1302 -126 -149 1294 -117 -119.9 300 258 2 armor | blackic rossi
+trick curved_ramp 2572 -86 -129 2494 -255 -120 2402 -320 -43 2364 -264 -67 -133.0 283 240 3 tommy | louie68 kore titan
+trick ramp -496 506 111 -531 673 111 -511 930 215 -513 1071 181 89.1 352 254 5 none | yakumo
+trick double 903 310 -117 801 176 -129 795 36 -70 815 5 -12 -88.5 320 250 2 none | kuba18i joyeuse
+trick ramp 2499 -285 -129 2503 -88 -129 2497 -7 -69 2498 -1 -69 93.9 291 240 1 cooling | louie68
+trick curved_ramp 2616 -458 -129 2506 -428 -129 2368 -277 -20 2174 -211 -129 140.3 305 251 2 none | louie68 joyeuse

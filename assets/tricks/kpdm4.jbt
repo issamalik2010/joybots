@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: kpdm4 (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -199 -626 168 -334 -763 168 -369 -845 232 -380 -859 232 -112.2 292 255 1 armor | willynelson
+trick double 262 -805 168 183 -746 168 79 -725 216 43 -723 248 167.6 302 256 2 none | joyeuse
+trick strafe -991 -1018 584 -974 -839 584 -961 -687 616 -934 -472 584 84.7 300 252 2 none | joyeuse

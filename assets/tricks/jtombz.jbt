@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: jtombz (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 240 -85 104 104 -105 104 -21 3 159 -110 8 180 157.5 314 240 1 hmg | mrdamage
+trick strafe -189 310 104 -140 152 107 -17 -6 158 75 -99 104 -58.2 297 253 2 hmg | krypto

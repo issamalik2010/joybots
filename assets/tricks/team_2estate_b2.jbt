@@ -1,0 +1,15 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_2estate_b2 (13 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 2302 -1428 1048 2307 -1199 984 2336 -1128 1030 2281 -1103 1048 90.0 265 240 1 hmg | n_m
+trick curved_ramp 1228 2119 1048 1206 2230 1048 1162 2294 1087 1107 2275 1080 115.4 305 260 4 none | joyeuse titan yakumo
+trick double 2660 1756 984 2588 1792 984 2513 1794 1032 2446 1811 1072 175.0 311 256 4 none | joyeuse n_m
+trick double 971 1735 984 1093 1903 1032 1099 2073 1092 1124 2238 1080 80.9 302 241 2 none | joyeuse yakumo
+trick double 858 -589 984 974 -583 984 1065 -593 1032 1130 -592 1064 -3.1 301 247 3 none | joyeuse rossi
+trick curved_ramp 1892 698 696 1719 576 684 1659 498 752 1664 467 728 -131.5 328 287 2 none | joyeuse louie68
+trick curved_ramp 2332 1980 1208 2253 2056 1209 2230 2138 1260 2213 2137 1251 107.7 304 260 2 bazooka | joyeuse
+trick curved_ramp 2628 991 984 2580 886 984 2426 724 987 2334 713 984 -132.7 327 260 2 none | joyeuse kuba18i
+trick curved_ramp 2298 794 984 2214 783 984 2107 741 1027 1866 628 984 -158.0 303 323 2 none | joyeuse
+trick double 1321 -73 776 1169 -202 776 1194 -303 814 1257 -328 824 -88.5 321 240 2 none | joyeuse
+trick curved_ramp 2273 1289 776 2411 1437 776 2403 1495 812 2325 1547 824 89.9 312 240 2 none | joyeuse
+trick double 1637 2108 1048 1691 1994 1064 1825 1992 1156 1848 2014 1173 -9.9 295 368 2 none | louie68
+trick ramp 1776 -312 1208 1772 -142 1208 1790 22 1278 1791 35 1277 84.6 279 300 2 none | bdub elfor

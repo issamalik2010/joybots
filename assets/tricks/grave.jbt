@@ -1,0 +1,7 @@
+# Joybots Demo-Mined Trick-Jump Hints: grave (5 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 708 1230 -112 760 1335 -112 852 1452 -59 977 1533 -103 56.5 311 255 2 cooling | joyeuse louie68
+trick double 765 78 -136 600 9 -136 391 -78 -89 285 -78 -75 -157.3 301 240 2 hmg | louie68
+trick ramp 651 81 -136 492 -34 -122 414 -55 -64 400 -59 -65 -165.1 310 325 1 hmg | elfor
+trick curved_ramp 16 -32 -36 -129 41 -1 -229 103 60 -248 84 56 136.8 300 311 2 none | joyeuse
+trick double 705 1054 -128 770 1247 -112 848 1301 -51 967 1394 -51 39.5 308 240 2 none | joyeuse elfor

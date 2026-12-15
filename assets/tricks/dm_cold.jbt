@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: dm_cold (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 644 -168 56 464 -159 56 452 -161 88 406 -176 120 177.1 220 240 2 none | joyeuse
+trick double 332 2096 120 512 2096 120 513 2118 176 522 2146 192 0.0 220 254 2 none | killa joyeuse
+trick ramp 702 485 127 686 337 155 683 195 246 680 158 242 -93.3 322 375 2 none | joyeuse
+trick strafe 1237 1587 24 1228 1697 29 1228 1833 108 1247 1944 56 94.9 304 338 2 none | joyeuse

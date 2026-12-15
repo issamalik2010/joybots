@@ -1,0 +1,9 @@
+# Joybots Demo-Mined Trick-Jump Hints: fsn_2025 (7 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 141 -336 276 321 -336 276 300 -303 334 283 -264 348 0.0 220 316 1 cooling | elfor
+trick double 68 -538 239 124 -366 239 176 -336 277 363 -339 303 71.9 270 391 1 cooling | louie68
+trick ramp 409 -606 304 409 -426 304 412 -337 359 409 -324 359 90.0 322 251 1 cooling | louie68
+trick curved_ramp -262 -127 24 -144 -255 24 -20 -218 66 -4 -145 88 3.2 308 264 3 shotgun | louie68 titan centurion112
+trick curved_ramp 192 12 24 202 -104 24 200 -270 74 77 -371 24 -88.5 440 240 2 tommy | joyeuse corpus_cal
+trick ramp 156 323 24 89 293 26 56 222 88 40 209 88 -114.2 289 244 2 tommy | centurion112
+trick strafe 322 -187 37 312 -28 33 277 56 68 259 213 24 113.8 309 240 2 shotgun | corpus_cal louie68

@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: tsunami (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -997 -791 88 -863 -616 160 -834 -571 184 -809 -563 229 58.8 237 240 2 armor | elfor
+trick ramp -129 -1216 96 68 -1149 88 113 -1095 152 118 -1083 152 35.3 294 255 1 armor | ward

@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: adm2_2025 (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -749 -854 -344 -861 -699 -360 -942 -621 -307 -942 -621 -307 136.2 325 340 1 armor | kore

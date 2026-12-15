@@ -1,0 +1,11 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_dmg2 (9 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -727 -1485 -96 -702 -1383 -96 -689 -1298 -50 -670 -1204 8 80.7 302 259 11 hmg | joyeuse taint
+trick double 1306 2717 -96 1273 2596 -96 1248 2498 -41 1218 2411 2 -104.5 308 251 9 hmg | joyeuse hudson
+trick ramp -672 -1328 -96 -672 -1246 -48 -671 -1192 8 -667 -1190 8 90.0 310 251 2 hmg | willynelson joyeuse
+trick double 832 3154 -96 1012 3154 -96 1008 3184 -64 1008 3241 0 0.0 220 260 1 cooling | joyeuse
+trick curved_ramp 1089 2608 128 1269 2608 128 1246 2612 160 1034 2616 160 0.0 285 260 3 armor | joyeuse titan
+trick double 1295 2222 -96 1271 2409 -96 1232 2435 -42 1229 2476 8 110.1 300 260 2 armor | joyeuse mrdamage
+trick curved_ramp 678 714 -208 686 540 -208 728 430 -164 718 424 -172 -68.0 304 240 3 none | joyeuse
+trick double -747 -973 -96 -728 -1154 -96 -709 -1220 -48 -672 -1313 8 -73.0 314 251 1 armor | joyeuse
+trick double 725 481 -208 552 430 -208 464 413 -176 427 425 -144 -163.6 312 252 2 none | joyeuse

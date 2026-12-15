@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: 4room_sof (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -608 194 -64 -506 62 -64 -449 9 -20 -473 -43 -22 -60.1 332 241 2 tommy | killa joyeuse

@@ -1,0 +1,22 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_valley_2026_beta2 (20 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -2765 -184 400 -2569 -194 400 -2464 -227 444 -2456 -281 448 -11.2 308 240 2 cooling | louie68 n_m
+trick curved_ramp -2231 -242 400 -2411 -240 400 -2470 -240 448 -2482 -256 448 179.2 284 240 1 cooling | n_m
+trick curved_ramp -2581 801 400 -2763 834 402 -2829 873 445 -2836 915 448 151.8 320 240 2 armor | mrdamage
+trick ramp -2862 223 312 -2935 61 328 -2960 -81 392 -2937 -122 400 -108.5 308 260 2 armor | mrdamage n_m
+trick curved_ramp -3041 15 400 -2957 -144 400 -2898 -253 448 -2810 -264 448 -62.2 346 240 1 armor | n_m
+trick ramp 39 325 200 182 289 222 280 287 284 350 286 277 -10.2 282 316 3 none | louie68 rossi
+trick ramp -1754 295 166 -1957 246 226 -2017 126 286 -2025 104 288 -131.1 314 297 2 none | joyeuse yakumo
+trick curved_ramp -242 1539 352 -53 1458 355 8 1386 455 -1 1401 420 -32.6 287 240 2 none | yakumo
+trick curved_ramp 183 6 288 59 -141 288 11 -306 352 -24 -335 352 -96.9 317 240 2 none | kore elfor
+trick double 208 602 288 76 690 291 -67 858 341 -130 960 352 138.6 291 240 2 none | mr_goodfinge kore
+trick ramp -2821 59 298 -2956 -37 368 -2952 -170 430 -2949 -184 428 -91.8 359 260 1 armor | louie68
+trick ramp -2955 493 368 -2948 673 368 -2918 798 425 -2886 872 420 87.8 330 370 1 armor | yakumo
+trick ramp -1175 369 63 -1371 364 51 -1504 362 128 -1595 357 118 178.9 303 304 2 none | louie68
+trick ramp 11 321 192 111 374 197 213 439 268 211 442 267 27.5 279 260 2 none | rossi
+trick ramp -1886 332 233 -2019 320 246 -2163 310 321 -2265 304 297 -175.8 281 290 2 none | louie68
+trick ramp 127 677 288 66 870 288 95 1032 390 90 1152 352 76.6 303 352 2 none | mr_goodfinge rossi
+trick ramp 122 -842 352 253 -818 354 492 -827 425 610 -821 400 1.7 299 242 2 none | n_m kore
+trick strafe -2320 323 288 -2163 435 285 -2075 502 326 -1965 590 288 38.6 314 240 2 tommy | mrdamage n_m
+trick strafe -3010 -90 376 -2880 -181 400 -2764 -184 442 -2621 -194 400 -1.9 342 240 2 tommy | louie68
+trick strafe -2200 552 288 -2027 589 293 -1941 628 329 -1798 692 288 23.6 369 241 2 bazooka | yakumo n_m

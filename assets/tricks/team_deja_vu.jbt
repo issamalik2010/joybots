@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_deja_vu (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 615 -1436 120 513 -1587 120 501 -1629 136 507 -1643 180 -116.2 261 340 2 safebag | louie68 elfor
+trick double 546 2452 120 522 2608 120 515 2653 136 455 2669 180 95.5 329 340 2 safebag | casper louie68
+trick curved_ramp 1318 2568 24 1279 2393 24 1253 2275 65 1160 2172 24 -102.3 371 254 2 none | kuba18i

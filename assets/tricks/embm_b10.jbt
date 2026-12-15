@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: embm_b10 (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 34 -1119 120 7 -976 123 38 -789 215 38 -789 215 80.1 351 311 3 none | elfor turnip
+trick ramp 28 1110 120 24 970 122 42 753 216 45 732 214 -80.2 318 282 3 none | turnip elfor louie68
+trick ramp 843 -536 -1010 707 -654 -1010 573 -770 -937 562 -778 -937 -139.1 293 256 2 none | bdub

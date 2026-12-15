@@ -1,0 +1,7 @@
+# Joybots Demo-Mined Trick-Jump Hints: dm_swk (5 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -23 -109 -40 -95 56 -40 -120 114 20 -122 128 19 113.6 220 262 1 hmg | thundergoose
+trick curved_ramp -287 212 -40 -214 240 -40 -147 211 2 -139 175 8 -1.0 220 350 1 hmg | bl00dkl0t
+trick double -790 -757 24 -645 -755 24 -609 -758 49 -558 -786 83 1.6 324 352 2 armor | bl00dkl0t phoenix
+trick double -967 -450 -40 -934 -554 -40 -956 -622 -3 -887 -687 25 -96.7 300 254 3 none | yakumo joyeuse g_t
+trick curved_ramp -680 -779 56 -774 -730 24 -775 -678 62 -780 -646 67 101.0 280 240 2 none | yakumo kore

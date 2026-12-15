@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_tsunami (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -927 -428 91 -950 -565 92 -901 -607 144 -838 -574 207 -41.6 319 252 17 cooling | joyeuse bagged
+trick double 2 -2893 88 0 -2770 88 -55 -2719 138 -113 -2751 210 138.3 337 257 6 cooling | joyeuse rossi
+trick double -1102 -773 88 -950 -678 88 -905 -632 136 -842 -582 195 32.0 277 253 4 cooling | joyeuse
+trick curved_ramp -741 -1001 88 -750 -823 91 -653 -688 221 -516 -604 93 77.4 386 311 3 hmg | socratez bagged
+trick strafe -604 -191 216 -637 -312 216 -684 -399 259 -726 -529 216 -112.7 317 260 8 cooling | titan joyeuse mrdamage socratez killa
+trick double 4 -2562 166 -91 -2715 166 -126 -2762 226 -236 -2752 216 -121.9 220 240 2 cooling | elfor rossi
+trick strafe -497 -3020 216 -312 -2990 216 -275 -2914 259 -236 -2788 216 72.8 300 240 6 cooling | elfor rossi joyeuse kore
+trick double -448 -587 99 -495 -485 91 -537 -383 156 -577 -327 202 115.5 305 247 10 none | joyeuse socratez taint mrdamage titan
+trick double -166 -1700 48 -40 -1760 48 31 -1829 98 133 -1851 157 -41.1 312 250 8 none | joyeuse bagged louie68
+trick double 55 -2524 88 12 -2629 88 -45 -2688 136 -104 -2738 184 -134.5 304 260 1 cooling | joyeuse
+trick double -1019 -988 92 -847 -936 92 -773 -798 88 -676 -628 224 17.1 401 342 1 cooling | bagged
+trick double -518 -662 89 -609 -745 88 -717 -764 132 -683 -509 216 -139.2 295 350 1 cooling | killa
+trick curved_ramp -963 -926 107 -762 -780 105 -694 -679 203 -720 -617 216 58.0 283 308 1 cooling | elfor
+trick strafe -85 -237 88 -149 -344 90 -235 -408 131 -332 -500 88 -144.7 338 260 3 hmg | bagged socratez
+trick double -515 -2737 99 -502 -2834 93 -431 -2955 143 -382 -2994 187 -67.7 305 257 5 none | joyeuse kore willynelson rossi
+trick ramp -229 -2371 132 -237 -2551 132 -256 -2693 224 -254 -2726 223 -92.7 290 255 1 cooling | louie68
+trick ramp -684 -2888 88 -605 -2800 91 -509 -2725 149 -509 -2725 149 38.0 365 282 1 hmg | elfor
+trick strafe -519 -3046 216 -511 -2944 218 -433 -2884 260 -319 -2800 216 37.4 298 251 2 cooling | kore elfor
+trick strafe -22 -3163 89 -168 -3025 88 -256 -2945 132 -353 -2860 88 137.5 297 240 2 hmg | willynelson
+trick ramp 119 -708 24 88 -818 24 6 -865 88 -21 -886 96 -146.5 399 381 4 none | bagged kore bdub
+trick double -918 -1515 33 -1005 -1503 51 -1062 -1478 96 -1146 -1475 128 174.7 320 321 3 none | mrdamage louie68 rossi
+trick curved_ramp -1045 -2676 24 -994 -2484 59 -923 -2424 103 -932 -2327 108 33.9 313 292 1 armor | killa
+trick double -932 -1694 48 -1006 -1617 48 -1068 -1516 96 -1172 -1472 160 126.1 307 262 2 none | joyeuse
+trick double 420 -1098 88 400 -1012 88 337 -961 130 293 -960 145 119.6 321 260 2 none | kore joyeuse

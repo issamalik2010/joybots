@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_dick_punch_b7 (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 473 475 -177 612 520 -177 609 532 -145 587 506 -98 17.9 220 254 4 none | joyeuse
+trick strafe 503 2500 -298 515 2680 -298 508 2818 -210 503 2956 -279 86.0 300 362 2 none | joyeuse louie68

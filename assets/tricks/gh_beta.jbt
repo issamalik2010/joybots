@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: gh_beta (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick strafe -929 601 -8 -719 591 -8 -599 582 36 -479 578 -4 -3.4 300 250 5 hmg | joyeuse elfor

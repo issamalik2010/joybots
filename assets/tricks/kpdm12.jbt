@@ -1,0 +1,10 @@
+# Joybots Demo-Mined Trick-Jump Hints: kpdm12 (8 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -399 -415 152 -404 -547 88 -439 -699 128 -467 -744 172 -92.9 300 258 2 cooling | joyeuse mrdamage
+trick double 830 416 53 896 342 40 924 288 80 937 291 120 -57.1 280 253 7 tommy | joyeuse bdub
+trick double 283 798 40 199 865 40 105 877 80 94 884 120 164.0 311 254 4 none | joyeuse
+trick double 40 825 120 150 687 40 168 653 80 168 614 120 -36.7 294 254 2 bazooka | joyeuse al0
+trick double -319 374 216 -218 225 216 -220 192 256 -241 160 296 -56.0 248 258 2 none | joyeuse
+trick double 1059 -132 216 994 -219 216 967 -305 264 960 -335 304 -106.7 305 254 2 none | joyeuse bdub
+trick double 346 384 40 525 408 40 606 419 80 632 421 120 7.6 304 254 2 none | joyeuse corpus_cal
+trick double 1055 888 40 937 888 40 850 847 88 837 837 96 -178.8 328 392 2 none | willynelson

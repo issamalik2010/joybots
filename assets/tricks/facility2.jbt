@@ -1,0 +1,11 @@
+# Joybots Demo-Mined Trick-Jump Hints: facility2 (9 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 1170 1233 272 1137 1407 275 1101 1495 320 1070 1770 296 103.3 325 316 2 armor | titan
+trick curved_ramp 2380 2236 272 2325 2135 272 2274 2025 312 2226 1755 312 -118.5 305 254 3 tommy | joyeuse
+trick curved_ramp 2478 1269 272 2404 1361 272 2303 1474 322 2234 1660 312 147.2 308 254 3 tommy | joyeuse taint willynelson
+trick curved_ramp 1709 1213 313 1792 1076 332 1820 1032 378 1859 1028 397 -62.7 313 377 3 none | louie68
+trick curved_ramp 2373 1297 272 2269 1329 272 2246 1432 312 2237 1692 312 175.9 331 254 2 tommy | joyeuse titan
+trick curved_ramp 1527 1080 272 1773 1043 335 1919 1041 437 1971 1105 400 -8.0 323 425 2 bazooka | louie68 willynelson
+trick ramp 1538 2270 456 1419 2274 456 1355 2212 504 1354 2203 504 -147.2 440 355 1 armor | titan
+trick ramp 2108 2228 208 2282 2139 269 2372 2087 340 2380 2088 340 -26.6 363 432 2 none | socratez
+trick ramp 2246 1232 317 2330 1344 272 2339 1426 322 2301 1469 321 80.5 282 388 2 none | willynelson

@@ -1,0 +1,7 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_murderation_b2 (5 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 64 39 24 141 15 28 260 0 72 287 1 88 -9.1 337 350 4 cooling | n_m louie68 centurion112
+trick double 112 -99 24 -62 4 27 -247 -15 72 -280 -53 88 -176.4 339 340 1 cooling | louie68
+trick double -1 76 24 10 -121 30 6 -256 72 4 -298 88 -92.0 290 340 1 armor | killa
+trick curved_ramp 0 -1008 24 -113 -1000 57 -389 -1002 147 -459 -961 88 -171.7 440 309 2 none | joyeuse centurion112
+trick ramp 157 937 88 -41 944 24 -179 957 107 -268 964 88 173.0 287 368 3 none | joyeuse centurion112 elfor

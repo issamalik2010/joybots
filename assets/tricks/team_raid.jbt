@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_raid (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 585 -540 -77 692 -418 -74 779 -323 -28 826 -289 -8 49.5 330 368 6 none | elfor bdub louie68 taint willynelson
+trick double 438 -508 -60 306 -611 -75 241 -704 -19 179 -755 2 -122.4 316 370 5 none | louie68 elfor turnip itzslayr
+trick ramp 370 -672 -48 264 -712 -48 141 -752 24 123 -766 24 -166.7 325 340 2 none | bdub louie68
+trick strafe 380 2065 136 475 2003 136 570 1903 172 706 1734 136 -47.6 302 250 2 none | joyeuse

@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: kpdm14a (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -436 564 -1000 -587 684 -998 -722 673 -938 -770 656 -920 -175.3 304 251 2 hmg | willynelson
+trick curved_ramp -469 607 -1000 -625 720 -1000 -809 744 -911 -874 708 -931 165.4 288 255 2 hmg | willynelson cleopatra
+trick ramp -1144 682 -996 -969 725 -996 -898 746 -923 -880 768 -916 14.0 316 289 2 hmg | centurion112
+trick double -418 831 -1000 -540 843 -1000 -648 869 -956 -761 852 -920 166.4 373 325 1 hmg | elfor

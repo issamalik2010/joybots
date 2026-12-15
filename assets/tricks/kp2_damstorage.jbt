@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: kp2_damstorage (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -112 -35 23 -112 145 23 -112 153 63 -112 180 103 90.2 220 254 1 hmg | joyeuse
+trick double -420 500 23 -374 602 23 -282 610 48 -283 610 88 28.8 304 254 1 armor | joyeuse
+trick strafe 262 658 23 41 626 23 -59 583 67 -173 512 8 -156.9 330 259 2 armor | saintrat

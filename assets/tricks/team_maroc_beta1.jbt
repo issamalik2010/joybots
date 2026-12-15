@@ -1,0 +1,15 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_maroc_beta1 (13 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -654 1562 73 -573 1502 72 -490 1451 120 -428 1429 155 -32.0 301 257 12 cooling | joyeuse louie68
+trick double 686 -1499 72 581 -1478 72 492 -1454 126 440 -1437 148 166.5 307 257 5 cooling | joyeuse g_t
+trick curved_ramp -577 1964 72 -602 2040 72 -609 2119 115 -635 2159 104 95.1 310 256 4 safebag | joyeuse louie68
+trick curved_ramp -838 1401 100 -982 1322 72 -1071 1278 116 -1086 1288 104 -143.2 309 252 2 armor | joyeuse
+trick curved_ramp 992 -1507 72 1018 -1396 72 1083 -1302 127 1067 -1260 104 52.5 308 259 2 armor | joyeuse
+trick double -638 1424 137 -458 1424 137 -418 1424 152 -390 1435 192 0.0 280 365 1 cooling | louie68
+trick curved_ramp 804 -1290 104 976 -1254 72 1082 -1310 116 1084 -1332 104 -21.8 334 264 2 armor | joyeuse centurion112
+trick ramp 47 2162 248 114 2116 248 163 2033 302 174 2020 300 -66.8 315 251 2 armor | joyeuse
+trick double 545 -307 58 334 -328 106 214 -321 163 173 -311 179 171.3 328 410 3 none | centurion112
+trick double -564 -311 216 -676 -332 216 -767 -340 267 -825 -333 296 -177.3 301 250 2 none | joyeuse
+trick curved_ramp -1366 1018 312 -1321 1114 312 -1329 1166 347 -1292 1185 360 102.6 322 260 1 armor | joyeuse
+trick ramp -987 691 -8 -944 837 37 -879 936 96 -875 962 103 63.4 291 295 2 bazooka | elfor louie68
+trick double -762 1888 72 -911 1853 77 -1030 1878 117 -1052 1924 128 170.9 389 340 2 none | centurion112 louie68

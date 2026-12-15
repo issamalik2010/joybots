@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_fo0zball (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 261 652 -304 293 473 -304 314 376 -252 340 377 -251 -83.1 320 240 2 cooling | yakumo titan
+trick strafe -492 1015 -104 -425 1062 -102 -387 1166 -60 -335 1302 -97 69.4 382 243 2 safebag | kuba18i

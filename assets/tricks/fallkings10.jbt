@@ -1,0 +1,12 @@
+# Joybots Demo-Mined Trick-Jump Hints: fallkings10 (10 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 3573 1199 1736 3401 1318 1736 3298 1420 1774 3260 1543 1736 129.7 303 240 5 bazooka | joyeuse centurion112
+trick curved_ramp 2578 1227 1736 2746 1321 1736 2871 1391 1774 2975 1376 1736 30.8 306 240 3 bazooka | joyeuse
+trick curved_ramp 3375 2217 1672 3195 2133 1677 3016 2105 1704 2951 2031 1672 -171.6 333 240 3 bazooka | centurion112
+trick curved_ramp 2809 2569 1608 2964 2686 1608 3074 2699 1645 3215 2607 1608 15.5 300 240 2 bazooka | joyeuse centurion112
+trick curved_ramp 3287 2323 1672 3135 2265 1672 2936 2180 1703 2921 2137 1672 -159.2 319 246 2 bazooka | joyeuse centurion112
+trick curved_ramp 3207 684 1736 3216 803 1736 3357 947 1767 3446 962 1736 45.5 333 240 2 bazooka | centurion112
+trick curved_ramp 3250 2258 1672 3172 2012 1672 3038 1979 1709 2858 1926 1672 -150.3 333 254 2 bazooka | elfor
+trick ramp 2400 347 1372 2400 152 1372 2401 102 1441 2437 98 1449 -90.0 220 242 2 none | mrdamage
+trick strafe 3155 890 1736 2923 894 1736 2814 936 1777 2688 977 1736 156.6 309 240 3 bazooka | joyeuse elfor
+trick strafe 3443 1026 1736 3287 1173 1736 3240 1315 1773 3238 1457 1736 108.1 303 240 2 bazooka | centurion112

@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: shroomcity (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -72 -411 280 -110 -318 280 -159 -123 344 -161 -106 344 107.1 301 259 7 armor | joyeuse socratez g_t
+trick curved_ramp -545 363 888 -446 500 911 -287 653 1017 -246 656 984 50.3 306 350 4 bazooka | louie68 elfor bdub socratez
+trick strafe 407 397 568 451 292 568 491 159 632 492 44 600 -70.4 310 254 17 none | joyeuse bdub socratez ward blackic louie68 g_t elfor
+trick curved_ramp 465 689 568 352 667 568 186 638 630 105 669 600 -166.6 309 253 5 none | joyeuse socratez louie68 elfor
+trick strafe -995 -844 696 -1073 -775 696 -1095 -646 763 -1123 -531 728 110.7 319 255 14 none | joyeuse louie68 socratez thundergoose blackic elfor
+trick curved_ramp -362 -677 280 -255 -635 280 -103 -568 342 -43 -433 280 28.6 305 259 4 none | louie68 joyeuse g_t
+trick ramp -512 -355 685 -407 -482 692 -255 -586 793 -240 -595 790 -34.2 340 319 4 none | louie68 ward elfor
+trick ramp -768 -971 696 -728 -812 696 -660 -693 760 -660 -693 760 60.5 296 249 4 none | elfor
+trick curved_ramp 66 -535 862 189 -421 863 212 -191 914 116 -38 857 42.9 396 368 3 none | n_m socratez bdub
+trick strafe 467 448 568 357 451 568 214 458 632 107 466 601 176.6 302 258 9 none | joyeuse socratez louie68 g_t elfor
+trick curved_ramp -314 -548 696 -121 -580 790 100 -544 926 158 -453 856 12.3 328 388 2 shotgun | louie68 elfor
+trick curved_ramp -227 -654 280 -330 -692 286 -413 -729 335 -464 -941 280 -164.6 378 276 2 shotgun | elfor louie68
+trick curved_ramp -633 358 108 -606 536 108 -600 667 198 -640 706 211 81.5 302 363 2 none | elfor louie68
+trick curved_ramp 27 662 600 143 748 630 140 875 674 11 839 689 56.1 350 450 2 none | louie68 elfor
+trick curved_ramp 177 -3 856 253 177 882 259 298 941 153 346 924 78.3 296 262 2 none | thundergoose louie68
+trick curved_ramp -604 921 732 -728 802 721 -749 651 787 -696 537 744 -97.6 264 268 2 none | louie68 bdub
+trick curved_ramp -353 -125 32 -358 -44 34 -328 146 88 -151 216 27 97.4 341 288 2 none | louie68 elfor
+trick ramp -947 -672 200 -768 -657 200 -677 -648 280 -659 -647 280 4.7 364 340 2 none | louie68
+trick ramp 193 -650 856 23 -590 856 -119 -546 920 -122 -545 919 160.4 318 261 2 none | thundergoose elfor
+trick ramp -257 645 984 -120 661 984 15 685 1048 41 693 1047 4.9 357 313 2 none | thundergoose elfor
+trick strafe -873 -817 696 -721 -720 696 -573 -636 759 -420 -550 689 32.5 317 259 5 none | thundergoose g_t joyeuse socratez
+trick strafe -976 -93 727 -877 36 723 -802 161 781 -723 301 727 57.4 300 265 5 none | louie68 socratez elfor
+trick ramp -505 -386 664 -639 -340 630 -790 -287 702 -790 -287 702 163.2 293 256 2 none | louie68 elfor
+trick ramp 254 650 586 161 686 602 103 744 661 119 796 655 136.6 307 259 2 none | bdub

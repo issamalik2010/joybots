@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: thdm3_kp_final (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 1578 -115 -224 1748 -175 -224 1812 -169 -170 1927 -156 -128 -19.3 303 265 5 hmg | joyeuse kuba18i
+trick double 1737 -396 -208 1842 -250 -208 1870 -208 -176 1880 -207 -128 54.2 220 256 2 hmg | joyeuse
+trick curved_ramp 1059 -772 -224 1119 -866 -224 1197 -879 -177 1229 -850 -192 -21.5 329 260 2 tommy | joyeuse

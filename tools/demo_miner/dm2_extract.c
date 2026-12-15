@@ -222,12 +222,104 @@ typedef struct {
 } print_ev_t;
 
 #define MAX_PRINTS 32768
-#define MAX_ZONE_CELLS 64
+#define MAX_ZONE_CELLS 128
+#define RUNUP_RING_LEN 16
+#define ARC_MAX_SAMPLES 48
+#define MAX_TRICK_ARCS 512
+#define MAX_OVERSPEED_PTS 1024
 
 typedef struct {
-    int cx, cy;
+    int cx, cy, cz;
     int count;
 } zone_cell_t;
+
+typedef struct {
+    double t;
+    float pos[3];
+    float spd2d;
+    float yaw;
+} runup_pt_t;
+
+typedef struct {
+    int init;
+    double last_t;
+    float last_pos[3];
+    float last_vz;
+    int last_on_ground;
+    int overspeed_streak;
+    double last_overspeed_t;
+    double last_explosive_t;
+
+    runup_pt_t ring[RUNUP_RING_LEN];
+    int ring_head;
+    int ring_count;
+
+    int in_arc;
+    int arc_is_double;
+    int arc_saw_jump_frame;
+    double arc_start_t;
+    float arc_runup[3];
+    float arc_takeoff[3];
+    float arc_step_pos[3];
+    float arc_launch_yaw;
+    float arc_launch_spd;
+    float arc_launch_vz;
+    float arc_max_vz;
+    float arc_min_vz;
+    float arc_samples[ARC_MAX_SAMPLES][3];
+    int arc_n;
+
+    int has_pending;
+    int pend_saw_jump_frame;
+    double pend_start_t;
+    double pend_land_t;
+    float pend_runup[3];
+    float pend_takeoff[3];
+    float pend_land[3];
+    float pend_launch_yaw;
+    float pend_launch_spd;
+    float pend_launch_vz;
+    float pend_max_vz;
+    float pend_min_vz;
+    float pend_samples[ARC_MAX_SAMPLES][3];
+    int pend_n;
+} kin_state_t;
+
+enum {
+    TRICK_RAMP = 1,
+    TRICK_CURVED_RAMP = 2,
+    TRICK_DOUBLE = 3,
+    TRICK_STRAFE = 4
+};
+
+static const char *TRICK_NAMES[5] = {
+    "none", "ramp", "curved_ramp", "double", "strafe"
+};
+
+typedef struct {
+    int player_idx;
+    int subtype;
+    int is_pov;
+    float runup[3];
+    float takeoff[3];
+    float apex[3];
+    float land[3];
+    float launch_yaw;
+    float launch_spd;
+    float launch_vz;
+    float perp2d;
+    float bend_deg;
+    float d2d;
+    float dz;
+    float peak_dz;
+} trick_arc_ev_t;
+
+typedef struct {
+    int player_idx;
+    int is_pov;
+    float pos[3];
+    float spd;
+} overspeed_ev_t;
 
 typedef struct {
     int seen;
@@ -237,10 +329,18 @@ typedef struct {
 
     int samples;
     int duck_samples;
+    int combat_samples;
+    int duck_combat_samples;
+    int duck_taps;
+    int was_duck;
     int air_samples;
     int jump_count;
+    int voice_taunts;
     double speed_sum;
     int speed_n;
+    float last_spd;
+    double z_sum;
+    int z_n;
     int flashes[W_MAX];
     double burst_gap_sum;
     int burst_gap_n;
@@ -255,6 +355,10 @@ typedef struct {
     int has_last_pos;
     float last_vz;
 
+    int kin_samples;
+    double kin_time;
+    kin_state_t kin;
+
     zone_cell_t zones[MAX_ZONE_CELLS];
     int num_zones;
 } player_track_t;
@@ -265,6 +369,7 @@ typedef struct {
     char gamedir[64];
     char statusbar[2048];
     int has_hook_sound;
+    uint8_t is_voice_sound[MAX_SOUNDS];
     int fps;
     int playernum;
     int frames_parsed;
@@ -274,6 +379,20 @@ typedef struct {
     double snap_dt;
     double cur_time;
 
+    /* Match-wide player elevation baseline (for high_ground_bias) */
+    double all_z_sum;
+    int all_z_n;
+
+    /* Empirical POV spotting-latency test (stationary/crouched non-firing vs moving/firing) */
+    double spot_stat_sum;
+    int spot_stat_n;
+    double spot_mov_sum;
+    int spot_mov_n;
+    double slot_last_vis_t[MAX_CLIENTS];
+    double slot_appear_t[MAX_CLIENTS];
+    uint8_t slot_appear_kind[MAX_CLIENTS];
+    uint8_t slot_scored[MAX_CLIENTS];
+
     /* POV detailed kinematics */
     int pov_samples;
     double pov_speed_sum;
@@ -282,6 +401,9 @@ typedef struct {
     double pov_yaw_fast_n; /* > 180 deg/s flicks */
     double pov_pitch_abs_sum;
     int pov_duck_frames;
+    int pov_combat_samples;
+    int pov_duck_combat;
+    int pov_duck_taps;
     int pov_air_frames;
     int pov_jump_events;
     int pov_strafe_reversals;
@@ -302,6 +424,14 @@ typedef struct {
     print_ev_t *prints;
     int num_prints;
     int cap_prints;
+
+    /* Phase 1C movement-tech & trick-jump arcs */
+    trick_arc_ev_t *trick_arcs;
+    int num_trick_arcs;
+    int cap_trick_arcs;
+    overspeed_ev_t *overspeeds;
+    int num_overspeeds;
+    int cap_overspeeds;
 } match_t;
 
 /* Parser global state (single file at a time) */
@@ -318,6 +448,7 @@ static double g_prev_pov_t = -1.0;
 static float g_prev_pov_yaw = 0.0f;
 static float g_prev_pov_side = 0.0f;
 static int g_prev_pov_ground = 1;
+static int g_prev_pov_duck = 0;
 static double g_last_pov_fire_t = -99.0;
 static uint8_t g_cpacket_buf[65536];
 
@@ -350,6 +481,10 @@ static player_track_t *find_or_add_player(match_t *m, const char *name) {
     p->seen = 1;
     p->last_flash_t = -999.0;
     p->last_t = -999.0;
+    p->kin.last_t = -999.0;
+    p->kin.last_overspeed_t = -999.0;
+    p->kin.last_explosive_t = -999.0;
+    p->kin.last_on_ground = 1;
     return p;
 }
 
@@ -364,12 +499,13 @@ static void add_player_skin(player_track_t *p, const char *skin) {
     }
 }
 
-static void add_zone_hit(player_track_t *p, float x, float y) {
+static void add_zone_hit(player_track_t *p, float x, float y, float z) {
     int cx = (int)floorf(x / 256.0f);
     int cy = (int)floorf(y / 256.0f);
+    int cz = (int)floorf(z / 128.0f);
     int i, min_i = 0;
     for (i = 0; i < p->num_zones; i++) {
-        if (p->zones[i].cx == cx && p->zones[i].cy == cy) {
+        if (p->zones[i].cx == cx && p->zones[i].cy == cy && p->zones[i].cz == cz) {
             p->zones[i].count++;
             return;
         }
@@ -377,6 +513,7 @@ static void add_zone_hit(player_track_t *p, float x, float y) {
     if (p->num_zones < MAX_ZONE_CELLS) {
         p->zones[p->num_zones].cx = cx;
         p->zones[p->num_zones].cy = cy;
+        p->zones[p->num_zones].cz = cz;
         p->zones[p->num_zones].count = 1;
         p->num_zones++;
     } else {
@@ -386,6 +523,7 @@ static void add_zone_hit(player_track_t *p, float x, float y) {
         if (p->zones[min_i].count <= 2) {
             p->zones[min_i].cx = cx;
             p->zones[min_i].cy = cy;
+            p->zones[min_i].cz = cz;
             p->zones[min_i].count = 1;
         }
     }
@@ -413,6 +551,439 @@ static float angle_diff(float a, float b) {
     return d;
 }
 
+static float vec_yaw_deg(float dx, float dy) {
+    return atan2f(dy, dx) * (180.0f / 3.14159265f);
+}
+
+static float point_seg_perp2d(const float pt[3], const float a[3], const float b[3]) {
+    float vx = b[0] - a[0], vy = b[1] - a[1];
+    float len2 = vx * vx + vy * vy;
+    float t = 0.0f;
+    if (len2 > 1e-4f) {
+        t = ((pt[0] - a[0]) * vx + (pt[1] - a[1]) * vy) / len2;
+        if (t < 0.0f) t = 0.0f;
+        if (t > 1.0f) t = 1.0f;
+    }
+    float px = a[0] + t * vx;
+    float py = a[1] + t * vy;
+    float dx = pt[0] - px, dy = pt[1] - py;
+    return sqrtf(dx * dx + dy * dy);
+}
+
+static void add_overspeed(match_t *m, int pidx, int is_pov, const float pos[3], float spd) {
+    if (m->num_overspeeds >= MAX_OVERSPEED_PTS) return;
+    if (m->num_overspeeds >= m->cap_overspeeds) {
+        int nc = m->cap_overspeeds ? m->cap_overspeeds * 2 : 128;
+        if (nc > MAX_OVERSPEED_PTS) nc = MAX_OVERSPEED_PTS;
+        overspeed_ev_t *np = (overspeed_ev_t *)realloc(m->overspeeds, (size_t)nc * sizeof(overspeed_ev_t));
+        if (!np) return;
+        m->overspeeds = np;
+        m->cap_overspeeds = nc;
+    }
+    overspeed_ev_t *ev = &m->overspeeds[m->num_overspeeds++];
+    ev->player_idx = pidx;
+    ev->is_pov = is_pov;
+    ev->pos[0] = pos[0]; ev->pos[1] = pos[1]; ev->pos[2] = pos[2];
+    ev->spd = spd;
+}
+
+static void add_trick_arc(match_t *m, const trick_arc_ev_t *arc) {
+    if (m->num_trick_arcs >= MAX_TRICK_ARCS) return;
+    if (m->num_trick_arcs >= m->cap_trick_arcs) {
+        int nc = m->cap_trick_arcs ? m->cap_trick_arcs * 2 : 64;
+        if (nc > MAX_TRICK_ARCS) nc = MAX_TRICK_ARCS;
+        trick_arc_ev_t *np = (trick_arc_ev_t *)realloc(m->trick_arcs, (size_t)nc * sizeof(trick_arc_ev_t));
+        if (!np) return;
+        m->trick_arcs = np;
+        m->cap_trick_arcs = nc;
+    }
+    m->trick_arcs[m->num_trick_arcs++] = *arc;
+}
+
+static void pick_runup_pos(const kin_state_t *k, const float takeoff[3], float launch_yaw, double now_t, float out_runup[3]) {
+    int i, best = -1;
+    float best_score = 1e9f;
+    out_runup[0] = takeoff[0]; out_runup[1] = takeoff[1]; out_runup[2] = takeoff[2];
+    for (i = 0; i < k->ring_count; i++) {
+        const runup_pt_t *rp = &k->ring[i];
+        double age = now_t - rp->t;
+        if (age < 0.08 || age > 1.25) continue;
+        float dx = takeoff[0] - rp->pos[0];
+        float dy = takeoff[1] - rp->pos[1];
+        float dz = fabsf(takeoff[2] - rp->pos[2]);
+        float d2d = sqrtf(dx * dx + dy * dy);
+        if (d2d < 48.0f || d2d > 300.0f || dz > 96.0f) continue;
+        float ayaw = vec_yaw_deg(dx, dy);
+        float aerr = fabsf(angle_diff(ayaw, launch_yaw));
+        if (aerr > 65.0f) continue;
+        /* Prefer 160..240u back (ideal center 200u) aligned with launch heading */
+        float sc = fabsf(d2d - 200.0f) + aerr * 1.6f;
+        if (sc < best_score) {
+            best_score = sc;
+            best = i;
+        }
+    }
+    if (best >= 0) {
+        out_runup[0] = k->ring[best].pos[0];
+        out_runup[1] = k->ring[best].pos[1];
+        out_runup[2] = k->ring[best].pos[2];
+    } else {
+        float rad = launch_yaw * (3.14159265f / 180.0f);
+        out_runup[0] = takeoff[0] - cosf(rad) * 180.0f;
+        out_runup[1] = takeoff[1] - sinf(rad) * 180.0f;
+        out_runup[2] = takeoff[2];
+    }
+}
+
+static void finalize_arc(
+    match_t *m, player_track_t *p, int is_pov, int is_double, int saw_jump_frame,
+    double start_t, double end_t,
+    const float runup[3], const float takeoff[3], const float step_pos[3], const float land[3],
+    float launch_yaw, float launch_spd, float launch_vz, float max_vz, float min_vz,
+    float (*samples)[3], int n_samples
+) {
+    double fdt = end_t - start_t;
+    if (fdt < 0.14 || fdt > 2.6) return;
+    if ((start_t - p->kin.last_explosive_t) >= -0.10 && (start_t - p->kin.last_explosive_t) <= 0.38)
+        return;
+
+    float dx = land[0] - takeoff[0];
+    float dy = land[1] - takeoff[1];
+    float dz = land[2] - takeoff[2];
+    float d2d = sqrtf(dx * dx + dy * dy);
+    float d3d = sqrtf(dx * dx + dy * dy + dz * dz);
+    if (d3d < 48.0f || d3d > 620.0f) return;
+
+    /* Reject physically impossible non-explosive knockbacks (enemy rocket/grenade launch) */
+    if (max_vz > 520.0f || dz > 165.0f) return;
+
+    /* For PVS (non-POV), reject steady stair/ramp walking that never showed jump animation or ballistic arc */
+    if (!is_pov && !saw_jump_frame && !(min_vz < -65.0f && (max_vz - min_vz) >= 190.0f))
+        return;
+
+    /* Find highest Z point & farthest 2D perpendicular bend point */
+    float max_z = takeoff[2];
+    float max_z_pos[3] = { takeoff[0], takeoff[1], takeoff[2] };
+    float max_perp2d = 0.0f;
+    float bend_pos[3] = { (takeoff[0] + land[0]) * 0.5f, (takeoff[1] + land[1]) * 0.5f, takeoff[2] + 32.0f };
+    int have_bend = 0;
+    for (int k = 0; k < n_samples; k++) {
+        if (samples[k][2] > max_z) {
+            max_z = samples[k][2];
+            max_z_pos[0] = samples[k][0];
+            max_z_pos[1] = samples[k][1];
+            max_z_pos[2] = samples[k][2];
+        }
+        float d_a = sqrtf((samples[k][0] - takeoff[0]) * (samples[k][0] - takeoff[0]) +
+                          (samples[k][1] - takeoff[1]) * (samples[k][1] - takeoff[1]));
+        float d_b = sqrtf((samples[k][0] - land[0]) * (samples[k][0] - land[0]) +
+                          (samples[k][1] - land[1]) * (samples[k][1] - land[1]));
+        if (d_a >= 16.0f && d_b >= 16.0f) {
+            float p2 = point_seg_perp2d(samples[k], takeoff, land);
+            if (p2 > max_perp2d) {
+                max_perp2d = p2;
+                bend_pos[0] = samples[k][0];
+                bend_pos[1] = samples[k][1];
+                bend_pos[2] = samples[k][2];
+                have_bend = 1;
+            }
+        }
+    }
+    if (land[2] > max_z) {
+        max_z = land[2];
+        max_z_pos[0] = land[0]; max_z_pos[1] = land[1]; max_z_pos[2] = land[2];
+    }
+    float peak_dz = max_z - takeoff[2];
+
+    float bend_deg = 0.0f;
+    if (d2d >= 36.0f) {
+        float chord_yaw = vec_yaw_deg(dx, dy);
+        float d1 = fabsf(angle_diff(launch_yaw, chord_yaw));
+        bend_deg = d1;
+        if (have_bend) {
+            float ex = land[0] - bend_pos[0], ey = land[1] - bend_pos[1];
+            if (ex * ex + ey * ey >= 20.0f * 20.0f) {
+                float d2 = fabsf(angle_diff(launch_yaw, vec_yaw_deg(ex, ey)));
+                if (d2 > bend_deg) bend_deg = d2;
+            }
+        }
+    }
+
+    int subtype = 0;
+    if (is_double && (dz > 52.0f || peak_dz > 62.0f || (d2d > 210.0f && dz >= -32.0f))) {
+        subtype = TRICK_DOUBLE;
+    } else if ((max_perp2d >= 28.0f || bend_deg >= 50.0f) &&
+               (d2d >= 44.0f || max_perp2d >= 28.0f) &&
+               (launch_vz > 240.0f || peak_dz > 50.0f || dz > 32.0f || (d2d > 165.0f && dz >= -40.0f))) {
+        subtype = TRICK_CURVED_RAMP;
+    } else if ((launch_vz > 300.0f || max_vz > 305.0f || dz > 52.0f || peak_dz > 64.0f) && dz >= -48.0f) {
+        subtype = TRICK_RAMP;
+    } else if (d2d > 210.0f && dz >= -64.0f && (launch_spd >= 245.0f || (d2d / (float)fdt) >= 265.0f)) {
+        subtype = TRICK_STRAFE;
+    }
+
+    if (!subtype) return;
+
+    trick_arc_ev_t ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.player_idx = (int)(p - m->players);
+    ev.subtype = subtype;
+    ev.is_pov = is_pov;
+    ev.runup[0] = runup[0]; ev.runup[1] = runup[1]; ev.runup[2] = runup[2];
+    ev.takeoff[0] = takeoff[0]; ev.takeoff[1] = takeoff[1]; ev.takeoff[2] = takeoff[2];
+    if (subtype == TRICK_DOUBLE) {
+        ev.apex[0] = step_pos[0]; ev.apex[1] = step_pos[1]; ev.apex[2] = step_pos[2];
+    } else if (subtype == TRICK_CURVED_RAMP && have_bend) {
+        ev.apex[0] = bend_pos[0]; ev.apex[1] = bend_pos[1];
+        float lift_z = takeoff[2] + peak_dz * 0.72f;
+        ev.apex[2] = (bend_pos[2] > lift_z) ? bend_pos[2] : lift_z;
+    } else {
+        ev.apex[0] = max_z_pos[0]; ev.apex[1] = max_z_pos[1]; ev.apex[2] = max_z_pos[2];
+    }
+    ev.land[0] = land[0]; ev.land[1] = land[1]; ev.land[2] = land[2];
+    ev.launch_yaw = launch_yaw;
+    ev.launch_spd = launch_spd;
+    ev.launch_vz = (max_vz > launch_vz) ? max_vz : launch_vz;
+    ev.perp2d = max_perp2d;
+    ev.bend_deg = bend_deg;
+    ev.d2d = d2d;
+    ev.dz = dz;
+    ev.peak_dz = peak_dz;
+    add_trick_arc(m, &ev);
+}
+
+static void flush_pending_arc(match_t *m, player_track_t *p, int is_pov) {
+    kin_state_t *k = &p->kin;
+    if (!k->has_pending) return;
+    k->has_pending = 0;
+    finalize_arc(
+        m, p, is_pov, 0, k->pend_saw_jump_frame,
+        k->pend_start_t, k->pend_land_t,
+        k->pend_runup, k->pend_takeoff, k->pend_land, k->pend_land,
+        k->pend_launch_yaw, k->pend_launch_spd, k->pend_launch_vz,
+        k->pend_max_vz, k->pend_min_vz,
+        k->pend_samples, k->pend_n
+    );
+}
+
+static void kin_reset_arc(kin_state_t *k) {
+    k->in_arc = 0;
+    k->arc_is_double = 0;
+    k->arc_n = 0;
+    k->has_pending = 0;
+    k->overspeed_streak = 0;
+}
+
+static void kin_update_player(
+    match_t *m, player_track_t *p, double t,
+    const float pos[3], const float exact_vel[3], int have_exact_vel,
+    int on_ground_exact, int alive, int on_ladder, int is_jump_frame, int is_pov
+) {
+    kin_state_t *k = &p->kin;
+    if (!alive || on_ladder) {
+        if (k->has_pending) flush_pending_arc(m, p, is_pov);
+        kin_reset_arc(k);
+        k->init = 0;
+        return;
+    }
+
+    if (!k->init) {
+        k->init = 1;
+        k->last_t = t;
+        k->last_pos[0] = pos[0]; k->last_pos[1] = pos[1]; k->last_pos[2] = pos[2];
+        k->last_vz = have_exact_vel ? exact_vel[2] : 0.0f;
+        k->last_on_ground = have_exact_vel ? on_ground_exact : 1;
+        return;
+    }
+
+    double dt = t - k->last_t;
+    /* Sample POV at full rate (>= 0.02s); sample PVS at >= 0.045s (~20 Hz) to suppress 0.25u quantization */
+    double min_dt = have_exact_vel ? 0.018 : 0.045;
+    if (dt < min_dt) return;
+    if (dt > 0.30) {
+        if (k->has_pending) flush_pending_arc(m, p, is_pov);
+        kin_reset_arc(k);
+        k->last_t = t;
+        k->last_pos[0] = pos[0]; k->last_pos[1] = pos[1]; k->last_pos[2] = pos[2];
+        k->last_vz = have_exact_vel ? exact_vel[2] : 0.0f;
+        k->last_on_ground = have_exact_vel ? on_ground_exact : 1;
+        return;
+    }
+
+    float dx = pos[0] - k->last_pos[0];
+    float dy = pos[1] - k->last_pos[1];
+    float dz = pos[2] - k->last_pos[2];
+    float step3d = sqrtf(dx * dx + dy * dy + dz * dz);
+    if (step3d > 165.0f) {
+        /* Teleport or respawn jump */
+        if (k->has_pending) flush_pending_arc(m, p, is_pov);
+        kin_reset_arc(k);
+        k->last_t = t;
+        k->last_pos[0] = pos[0]; k->last_pos[1] = pos[1]; k->last_pos[2] = pos[2];
+        k->last_vz = have_exact_vel ? exact_vel[2] : 0.0f;
+        k->last_on_ground = have_exact_vel ? on_ground_exact : 1;
+        return;
+    }
+
+    float vx, vy, vz, launch_vz_est;
+    if (have_exact_vel) {
+        vx = exact_vel[0]; vy = exact_vel[1]; vz = exact_vel[2];
+        launch_vz_est = vz;
+    } else {
+        vx = dx / (float)dt; vy = dy / (float)dt; vz = dz / (float)dt;
+        /* Gravity midpoint correction for initial takeoff vertical velocity */
+        launch_vz_est = (vz > 110.0f && dt <= 0.13) ? (vz + 400.0f * (float)dt) : vz;
+    }
+    float spd2d = sqrtf(vx * vx + vy * vy);
+    float mov_yaw = (spd2d > 25.0f) ? vec_yaw_deg(vx, vy) : 0.0f;
+    p->kin_samples++;
+    p->kin_time += dt;
+
+    /* Flush expired pending chain if > 0.36s elapsed since first landing */
+    if (k->has_pending && !k->in_arc && (t - k->pend_land_t) > 0.36) {
+        flush_pending_arc(m, p, is_pov);
+    }
+
+    /* Strafe/circle-jump overspeed bursts (> 315 u/s, < 900 u/s, 2 consecutive ticks, not rocket boost) */
+    if (spd2d > 315.0f && spd2d < 900.0f &&
+        ((t - k->last_explosive_t) > 0.50 || (t - k->last_explosive_t) < 0.0)) {
+        k->overspeed_streak++;
+        if (k->overspeed_streak >= 2 && (t - k->last_overspeed_t) >= 0.45) {
+            add_overspeed(m, (int)(p - m->players), is_pov, pos, spd2d);
+            k->last_overspeed_t = t;
+        }
+    } else {
+        k->overspeed_streak = 0;
+    }
+
+    /* Ground / takeoff / landing classification */
+    int on_ground;
+    int launched = 0;
+    int landed = 0;
+    if (have_exact_vel) {
+        on_ground = on_ground_exact;
+        launched = (!k->in_arc && k->last_on_ground && !on_ground && vz > 125.0f);
+        landed = (k->in_arc && on_ground && (t - k->arc_start_t) >= 0.08);
+    } else {
+        if (!k->in_arc) {
+            /* In PVS, require Kingpin jump animation (FRAME_jump_01..07) OR genuine jump-impulse jump in vz
+             * (walking onto a 45 deg ramp gives vz <= 212 without jump frame; pressing Jump adds +270!) */
+            launched = ((is_jump_frame && launch_vz_est > 145.0f && (launch_vz_est - k->last_vz) >= 85.0f) ||
+                        (launch_vz_est >= 245.0f && (launch_vz_est - k->last_vz) >= 145.0f));
+            on_ground = (!launched && !is_jump_frame);
+        } else {
+            double age = t - k->arc_start_t;
+            landed = (age >= 0.12 &&
+                      ((!is_jump_frame && fabsf(vz) < 42.0f) ||
+                       (vz > -28.0f && k->last_vz < -85.0f) ||
+                       age > 2.1));
+            on_ground = landed;
+        }
+    }
+
+    /* Update grounded run-up ring buffer */
+    if (on_ground && !k->in_arc) {
+        runup_pt_t *rp = &k->ring[k->ring_head];
+        rp->t = t;
+        rp->pos[0] = pos[0]; rp->pos[1] = pos[1]; rp->pos[2] = pos[2];
+        rp->spd2d = spd2d;
+        rp->yaw = mov_yaw;
+        k->ring_head = (k->ring_head + 1) % RUNUP_RING_LEN;
+        if (k->ring_count < RUNUP_RING_LEN) k->ring_count++;
+    }
+
+    /* Start new arc (or chain into two-tap double-jump!) */
+    if (launched) {
+        float tpos[3] = { k->last_pos[0], k->last_pos[1], k->last_pos[2] };
+        if (k->has_pending && (t - k->pend_land_t) <= 0.36 && (t - k->pend_start_t) <= 0.85) {
+            /* Chain two-tap double-jump! */
+            k->has_pending = 0;
+            k->in_arc = 1;
+            k->arc_is_double = 1;
+            k->arc_saw_jump_frame = k->pend_saw_jump_frame || is_jump_frame;
+            k->arc_start_t = k->pend_start_t;
+            memcpy(k->arc_runup, k->pend_runup, sizeof(k->arc_runup));
+            memcpy(k->arc_takeoff, k->pend_takeoff, sizeof(k->arc_takeoff));
+            memcpy(k->arc_step_pos, k->pend_land, sizeof(k->arc_step_pos));
+            k->arc_launch_yaw = k->pend_launch_yaw;
+            k->arc_launch_spd = (spd2d > k->pend_launch_spd) ? spd2d : k->pend_launch_spd;
+            k->arc_launch_vz = k->pend_launch_vz;
+            k->arc_max_vz = (launch_vz_est > k->pend_max_vz) ? launch_vz_est : k->pend_max_vz;
+            k->arc_min_vz = k->pend_min_vz;
+            k->arc_n = k->pend_n;
+            memcpy(k->arc_samples, k->pend_samples, (size_t)k->pend_n * sizeof(float[3]));
+        } else {
+            if (k->has_pending) flush_pending_arc(m, p, is_pov);
+            k->in_arc = 1;
+            k->arc_is_double = 0;
+            k->arc_saw_jump_frame = is_jump_frame;
+            k->arc_start_t = k->last_t;
+            k->arc_takeoff[0] = tpos[0]; k->arc_takeoff[1] = tpos[1]; k->arc_takeoff[2] = tpos[2];
+            k->arc_step_pos[0] = tpos[0]; k->arc_step_pos[1] = tpos[1]; k->arc_step_pos[2] = tpos[2];
+            k->arc_launch_yaw = mov_yaw;
+            k->arc_launch_spd = spd2d;
+            k->arc_launch_vz = launch_vz_est;
+            k->arc_max_vz = launch_vz_est;
+            k->arc_min_vz = vz;
+            pick_runup_pos(k, tpos, mov_yaw, k->last_t, k->arc_runup);
+            k->arc_n = 0;
+        }
+        if (k->arc_n < ARC_MAX_SAMPLES) {
+            k->arc_samples[k->arc_n][0] = pos[0];
+            k->arc_samples[k->arc_n][1] = pos[1];
+            k->arc_samples[k->arc_n][2] = pos[2];
+            k->arc_n++;
+        }
+    } else if (k->in_arc && !landed) {
+        if (is_jump_frame) k->arc_saw_jump_frame = 1;
+        if (launch_vz_est > k->arc_max_vz && (t - k->arc_start_t) <= 0.20) k->arc_max_vz = launch_vz_est;
+        if (vz < k->arc_min_vz) k->arc_min_vz = vz;
+        if (k->arc_n < ARC_MAX_SAMPLES) {
+            k->arc_samples[k->arc_n][0] = pos[0];
+            k->arc_samples[k->arc_n][1] = pos[1];
+            k->arc_samples[k->arc_n][2] = pos[2];
+            k->arc_n++;
+        }
+        if ((t - k->arc_start_t) > 2.5) {
+            k->in_arc = 0;
+        }
+    } else if (k->in_arc && landed) {
+        k->in_arc = 0;
+        double fdt = t - k->arc_start_t;
+        if (!k->arc_is_double && fdt <= 0.72) {
+            /* Hold briefly in pending buffer in case the player immediately double-jumps off this lip! */
+            k->has_pending = 1;
+            k->pend_saw_jump_frame = k->arc_saw_jump_frame;
+            k->pend_start_t = k->arc_start_t;
+            k->pend_land_t = t;
+            memcpy(k->pend_runup, k->arc_runup, sizeof(k->pend_runup));
+            memcpy(k->pend_takeoff, k->arc_takeoff, sizeof(k->pend_takeoff));
+            k->pend_land[0] = pos[0]; k->pend_land[1] = pos[1]; k->pend_land[2] = pos[2];
+            k->pend_launch_yaw = k->arc_launch_yaw;
+            k->pend_launch_spd = k->arc_launch_spd;
+            k->pend_launch_vz = k->arc_launch_vz;
+            k->pend_max_vz = k->arc_max_vz;
+            k->pend_min_vz = k->arc_min_vz;
+            k->pend_n = k->arc_n;
+            memcpy(k->pend_samples, k->arc_samples, (size_t)k->arc_n * sizeof(float[3]));
+        } else {
+            finalize_arc(
+                m, p, is_pov, k->arc_is_double, k->arc_saw_jump_frame,
+                k->arc_start_t, t,
+                k->arc_runup, k->arc_takeoff, k->arc_step_pos, pos,
+                k->arc_launch_yaw, k->arc_launch_spd, k->arc_launch_vz,
+                k->arc_max_vz, k->arc_min_vz,
+                k->arc_samples, k->arc_n
+            );
+        }
+    }
+
+    k->last_t = t;
+    k->last_pos[0] = pos[0]; k->last_pos[1] = pos[1]; k->last_pos[2] = pos[2];
+    k->last_vz = vz;
+    k->last_on_ground = on_ground;
+}
+
 static void emit_match(FILE *out) {
     match_t *m = &g_match;
     double dur = 0.0;
@@ -422,6 +993,15 @@ static void emit_match(FILE *out) {
 
     if (!g_in_match) return;
     g_in_match = 0;
+
+    for (i = 0; i < m->num_players; i++) {
+        if (m->players[i].kin.has_pending) {
+            int is_p = (m->playernum >= 0 && m->playernum < MAX_CLIENTS &&
+                        m->slot_active[m->playernum] &&
+                        strcmp(m->slot_name[m->playernum], m->players[i].name) == 0);
+            flush_pending_arc(m, &m->players[i], is_p);
+        }
+    }
 
     if (m->first_frame >= 0 && m->last_frame >= m->first_frame)
         dur = (m->last_frame - m->first_frame) * m->snap_dt;
@@ -447,13 +1027,17 @@ static void emit_match(FILE *out) {
     fputs("  \"map\": ", out); json_escape(out, m->mapname);
     fputs(", \"gamedir\": ", out); json_escape(out, m->gamedir);
     fputs(", \"mode\": ", out); json_escape(out, mode);
-    fprintf(out, ", \"fps\": %d, \"duration\": %.2f, \"frames\": %d, \"errors\": %d, \"pov\": ",
-            m->fps, dur, m->frames_parsed, m->parse_errors);
+    fprintf(out, ", \"fps\": %d, \"duration\": %.2f, \"frames\": %d, \"errors\": %d, \"z_mean\": %.1f, \"spot\": [%.3f, %d, %.3f, %d], \"pov\": ",
+            m->fps, dur, m->frames_parsed, m->parse_errors,
+            (m->all_z_n > 0) ? (m->all_z_sum / (double)m->all_z_n) : 0.0,
+            m->spot_stat_sum, m->spot_stat_n, m->spot_mov_sum, m->spot_mov_n);
     json_escape(out, pov_name);
-    fprintf(out, ",\n  \"pov_kin\": {\"samples\": %d, \"speed_sum\": %.1f, \"yaw_sum\": %.1f, \"yaw_n\": %d, \"yaw_fast\": %.0f, \"pitch_abs_sum\": %.1f, \"duck\": %d, \"air\": %d, \"jumps\": %d, \"strafe_rev\": %d, \"low_hp_fight\": %d, \"low_hp_retreat\": %d, \"cash_fire_sum\": %.1f, \"cash_fire_n\": %d},\n",
+    fprintf(out, ",\n  \"pov_kin\": {\"samples\": %d, \"speed_sum\": %.1f, \"yaw_sum\": %.1f, \"yaw_n\": %d, \"yaw_fast\": %.0f, \"pitch_abs_sum\": %.1f, \"duck\": %d, \"combat_samples\": %d, \"duck_combat\": %d, \"duck_taps\": %d, \"air\": %d, \"jumps\": %d, \"strafe_rev\": %d, \"low_hp_fight\": %d, \"low_hp_retreat\": %d, \"cash_fire_sum\": %.1f, \"cash_fire_n\": %d},\n",
             m->pov_samples, m->pov_speed_sum, m->pov_yaw_rate_sum, m->pov_yaw_rate_n,
-            m->pov_yaw_fast_n, m->pov_pitch_abs_sum, m->pov_duck_frames, m->pov_air_frames,
-            m->pov_jump_events, m->pov_strafe_reversals, m->pov_low_hp_fight, m->pov_low_hp_retreat,
+            m->pov_yaw_fast_n, m->pov_pitch_abs_sum, m->pov_duck_frames,
+            m->pov_combat_samples, m->pov_duck_combat, m->pov_duck_taps,
+            m->pov_air_frames, m->pov_jump_events, m->pov_strafe_reversals,
+            m->pov_low_hp_fight, m->pov_low_hp_retreat,
             m->pov_cash_fire_sum, m->pov_cash_fire_n);
 
     fputs("  \"players\": [\n", out);
@@ -466,9 +1050,10 @@ static void emit_match(FILE *out) {
             if (j > 0) fputs(", ", out);
             json_escape(out, p->skins[j]);
         }
-        fprintf(out, "], \"samples\": %d, \"duck\": %d, \"air\": %d, \"jumps\": %d, \"speed_sum\": %.1f, \"speed_n\": %d, \"burst_short\": %d, \"burst_med\": %d, \"flashes\": {",
-                p->samples, p->duck_samples, p->air_samples, p->jump_count,
-                p->speed_sum, p->speed_n, p->burst_short_n, p->burst_med_n);
+        fprintf(out, "], \"samples\": %d, \"kin_samples\": %d, \"kin_time\": %.2f, \"duck\": %d, \"combat_samples\": %d, \"duck_combat\": %d, \"duck_taps\": %d, \"air\": %d, \"jumps\": %d, \"voice_taunts\": %d, \"speed_sum\": %.1f, \"speed_n\": %d, \"z_sum\": %.1f, \"z_n\": %d, \"burst_short\": %d, \"burst_med\": %d, \"flashes\": {",
+                p->samples, p->kin_samples, p->kin_time, p->duck_samples, p->combat_samples, p->duck_combat_samples, p->duck_taps,
+                p->air_samples, p->jump_count, p->voice_taunts,
+                p->speed_sum, p->speed_n, p->z_sum, p->z_n, p->burst_short_n, p->burst_med_n);
         int first_w = 1;
         for (w = 1; w < W_MAX; w++) {
             if (p->flashes[w] > 0) {
@@ -487,7 +1072,7 @@ static void emit_match(FILE *out) {
             }
         }
         fputs("}, \"zones\": [", out);
-        /* Sort top 8 zones inline */
+        /* Sort top 16 3D zones inline */
         for (j = 0; j < p->num_zones; j++) {
             int k;
             for (k = j + 1; k < p->num_zones; k++) {
@@ -498,12 +1083,33 @@ static void emit_match(FILE *out) {
                 }
             }
         }
-        int nz = p->num_zones < 8 ? p->num_zones : 8;
+        int nz = p->num_zones < 16 ? p->num_zones : 16;
         for (j = 0; j < nz; j++) {
             if (j > 0) fputs(", ", out);
-            fprintf(out, "[%d, %d, %d]", p->zones[j].cx, p->zones[j].cy, p->zones[j].count);
+            fprintf(out, "[%d, %d, %d, %d]", p->zones[j].cx, p->zones[j].cy, p->zones[j].cz, p->zones[j].count);
         }
         fputs("]}", out);
+    }
+    fputs("\n  ],\n  \"trick_arcs\": [\n", out);
+    for (i = 0; i < m->num_trick_arcs; i++) {
+        const trick_arc_ev_t *a = &m->trick_arcs[i];
+        if (i > 0) fputs(",\n", out);
+        fprintf(out,
+                "    [%d, \"%s\", %d, [%.1f,%.1f,%.1f], [%.1f,%.1f,%.1f], [%.1f,%.1f,%.1f], [%.1f,%.1f,%.1f], %.1f, %.1f, %.1f, %.1f, %.1f, %.1f, %.1f]",
+                a->player_idx, TRICK_NAMES[a->subtype], a->is_pov,
+                a->runup[0], a->runup[1], a->runup[2],
+                a->takeoff[0], a->takeoff[1], a->takeoff[2],
+                a->apex[0], a->apex[1], a->apex[2],
+                a->land[0], a->land[1], a->land[2],
+                a->launch_yaw, a->launch_spd, a->launch_vz,
+                a->perp2d, a->bend_deg, a->d2d, a->dz);
+    }
+    fputs("\n  ],\n  \"overspeeds\": [\n", out);
+    for (i = 0; i < m->num_overspeeds; i++) {
+        const overspeed_ev_t *os = &m->overspeeds[i];
+        if (i > 0) fputs(",\n", out);
+        fprintf(out, "    [%d, %d, %.1f, %.1f, %.1f, %.1f]",
+                os->player_idx, os->is_pov, os->pos[0], os->pos[1], os->pos[2], os->spd);
     }
     fputs("\n  ],\n  \"prints\": [\n", out);
     for (i = 0; i < m->num_prints; i++) {
@@ -518,6 +1124,14 @@ static void emit_match(FILE *out) {
     m->prints = NULL;
     m->num_prints = 0;
     m->cap_prints = 0;
+    free(m->trick_arcs);
+    m->trick_arcs = NULL;
+    m->num_trick_arcs = 0;
+    m->cap_trick_arcs = 0;
+    free(m->overspeeds);
+    m->overspeeds = NULL;
+    m->num_overspeeds = 0;
+    m->cap_overspeeds = 0;
 }
 
 static void start_match(void) {
@@ -536,7 +1150,12 @@ static void start_match(void) {
     g_prev_pov_yaw = 0.0f;
     g_prev_pov_side = 0.0f;
     g_prev_pov_ground = 1;
+    g_prev_pov_duck = 0;
     g_last_pov_fire_t = -99.0;
+    for (int s = 0; s < MAX_CLIENTS; s++) {
+        g_match.slot_last_vis_t[s] = -99.0;
+        g_match.slot_appear_t[s] = -99.0;
+    }
 }
 
 static int parse_entity_bits(reader_t *r, uint32_t *bits_out) {
@@ -730,13 +1349,54 @@ static const ent_t *find_ent_in_frame(const frame_t *f, int num) {
     return NULL;
 }
 
+static float view_angle_deg_to(const ps_t *ps, const float target[3], float *dist_out) {
+    float dx = target[0] - ps->origin[0];
+    float dy = target[1] - ps->origin[1];
+    float dz = target[2] - ps->origin[2];
+    float dist = sqrtf(dx * dx + dy * dy + dz * dz);
+    if (dist_out) *dist_out = dist;
+    if (dist < 1.0f) return 0.0f;
+    float p_rad = -ps->viewangles[0] * (3.14159265f / 180.0f);
+    float y_rad = ps->viewangles[1] * (3.14159265f / 180.0f);
+    float cp = cosf(p_rad);
+    float fx = cp * cosf(y_rad);
+    float fy = cp * sinf(y_rad);
+    float fz = sinf(p_rad);
+    float dot = (dx * fx + dy * fy + dz * fz) / dist;
+    if (dot > 1.0f) dot = 1.0f;
+    if (dot < -1.0f) dot = -1.0f;
+    return acosf(dot) * (180.0f / 3.14159265f);
+}
+
 static void sample_frame(match_t *m, const frame_t *f) {
     int i;
+    int pov_alive = (f->ps.pm_type == 0 && f->ps.stats[STAT_HEALTH] > 0);
+    int pov_duck = (f->ps.pm_flags & PMF_DUCKED) != 0;
+    int pov_in_combat = (m->cur_time - g_last_pov_fire_t) <= 0.65;
+
+    /* Catch rapid firefight crouch-taps at full frame rate (up to 40 Hz)! */
+    if (pov_alive) {
+        if (!g_prev_pov_duck && pov_duck && pov_in_combat)
+            m->pov_duck_taps++;
+        g_prev_pov_duck = pov_duck;
+    } else {
+        g_prev_pov_duck = 0;
+    }
+
+    /* Full-rate POV movement-tech & trick-jump arc tracking */
+    if (m->playernum >= 0 && m->playernum < MAX_CLIENTS && m->slot_active[m->playernum]) {
+        player_track_t *pp = find_or_add_player(m, m->slot_name[m->playernum]);
+        if (pp) {
+            int on_g = (f->ps.pm_flags & PMF_ON_GROUND) != 0;
+            kin_update_player(m, pp, m->cur_time, f->ps.origin, f->ps.velocity, 1, on_g, pov_alive, 0, !on_g, 1);
+        }
+    }
+
     /* POV telemetry at ~10 Hz */
     double dt_pov = m->cur_time - g_prev_pov_t;
     if (dt_pov >= 0.08 || g_prev_pov_t < 0.0) {
         int hp = f->ps.stats[STAT_HEALTH];
-        if (f->ps.pm_type == 0 && hp > 0) {
+        if (pov_alive) {
             float vx = f->ps.velocity[0], vy = f->ps.velocity[1], vz = f->ps.velocity[2];
             float spd = sqrtf(vx * vx + vy * vy);
             float pitch = f->ps.viewangles[0];
@@ -761,7 +1421,11 @@ static void sample_frame(match_t *m, const frame_t *f) {
                 if (fabsf(side) > 50.0f)
                     g_prev_pov_side = side;
             }
-            if (f->ps.pm_flags & PMF_DUCKED) m->pov_duck_frames++;
+            if (pov_duck) m->pov_duck_frames++;
+            if (pov_in_combat) {
+                m->pov_combat_samples++;
+                if (pov_duck) m->pov_duck_combat++;
+            }
             if (!on_ground) m->pov_air_frames++;
             if (g_prev_pov_ground && !on_ground && vz > 140.0f) m->pov_jump_events++;
             g_prev_pov_ground = on_ground;
@@ -771,7 +1435,13 @@ static void sample_frame(match_t *m, const frame_t *f) {
             }
             if (m->playernum >= 0 && m->playernum < MAX_CLIENTS && m->slot_active[m->playernum]) {
                 player_track_t *pp = find_or_add_player(m, m->slot_name[m->playernum]);
-                if (pp) add_zone_hit(pp, f->ps.origin[0], f->ps.origin[1]);
+                if (pp) {
+                    add_zone_hit(pp, f->ps.origin[0], f->ps.origin[1], f->ps.origin[2]);
+                    pp->z_sum += f->ps.origin[2];
+                    pp->z_n++;
+                    m->all_z_sum += f->ps.origin[2];
+                    m->all_z_n++;
+                }
             }
             g_prev_pov_yaw = yaw;
         }
@@ -786,11 +1456,66 @@ static void sample_frame(match_t *m, const frame_t *f) {
         if (slot == m->playernum || !m->slot_active[slot]) continue;
         player_track_t *p = find_or_add_player(m, m->slot_name[slot]);
         if (!p) continue;
+
+        /* Kingpin actual crouch frames (m_player.h: 307..373, excluding crouch death 374..385) */
+        int fr = f->ents[i].frame;
+        int is_duck = (fr >= 307 && fr <= 373);
+        int is_duck_shoot = ((fr >= 334 && fr <= 339) || (fr >= 363 && fr <= 367));
+        int in_combat = ((m->cur_time - p->last_flash_t) <= 0.65 || is_duck_shoot);
+
+        /* Track rapid crouch-taps at full frame rate */
+        if (!p->was_duck && is_duck && in_combat)
+            p->duck_taps++;
+        p->was_duck = is_duck;
+
+        /* Full-rate (~20 Hz) PVS movement-tech & trick-jump arc tracking */
+        {
+            int pvs_alive = (fr < 231 || (fr >= 307 && fr <= 373));
+            int pvs_ladder = (fr >= 222 && fr <= 230);
+            int pvs_jump_fr = (fr >= 215 && fr <= 221);
+            kin_update_player(m, p, m->cur_time, f->ents[i].origin, NULL, 0, 0, pvs_alive, pvs_ladder, pvs_jump_fr, 0);
+        }
+
+        /* Track fresh target visual appearances in POV view cone for empirical spotting-latency check */
+        if (pov_alive && fr < 231) { /* alive standing/running/jump/climb/crouch; ignore death frames 231..306, 374..385 */
+            float dist = 0.0f;
+            float ang = view_angle_deg_to(&f->ps, f->ents[i].origin, &dist);
+            if (dist >= 320.0f && dist <= 1600.0f && ang <= 38.0f) {
+                if ((m->cur_time - m->slot_last_vis_t[slot]) >= 2.0) {
+                    int quiet_stat = (is_duck || (p->speed_n > 0 && p->last_spd < 45.0f)) &&
+                                     ((m->cur_time - p->last_flash_t) > 1.0);
+                    int active_mov = ((p->speed_n > 0 && p->last_spd > 130.0f) ||
+                                      ((m->cur_time - p->last_flash_t) <= 0.8));
+                    m->slot_appear_t[slot] = m->cur_time;
+                    m->slot_appear_kind[slot] = quiet_stat ? 1 : (active_mov ? 2 : 0);
+                    m->slot_scored[slot] = 0;
+                }
+                m->slot_last_vis_t[slot] = m->cur_time;
+            }
+        } else if (pov_alive && is_duck) {
+            float dist = 0.0f;
+            float ang = view_angle_deg_to(&f->ps, f->ents[i].origin, &dist);
+            if (dist >= 320.0f && dist <= 1600.0f && ang <= 38.0f) {
+                if ((m->cur_time - m->slot_last_vis_t[slot]) >= 2.0) {
+                    int quiet_stat = ((m->cur_time - p->last_flash_t) > 1.0) && !is_duck_shoot;
+                    m->slot_appear_t[slot] = m->cur_time;
+                    m->slot_appear_kind[slot] = quiet_stat ? 1 : 2;
+                    m->slot_scored[slot] = 0;
+                }
+                m->slot_last_vis_t[slot] = m->cur_time;
+            }
+        }
+
         double dt = m->cur_time - p->last_t;
         if (dt < 0.18) continue;
 
         p->samples++;
-        add_zone_hit(p, f->ents[i].origin[0], f->ents[i].origin[1]);
+        add_zone_hit(p, f->ents[i].origin[0], f->ents[i].origin[1], f->ents[i].origin[2]);
+        p->z_sum += f->ents[i].origin[2];
+        p->z_n++;
+        m->all_z_sum += f->ents[i].origin[2];
+        m->all_z_n++;
+
         if (p->has_last_pos && dt >= 0.15 && dt <= 0.6) {
             float dx = f->ents[i].origin[0] - p->last_pos[0];
             float dy = f->ents[i].origin[1] - p->last_pos[1];
@@ -800,13 +1525,17 @@ static void sample_frame(match_t *m, const frame_t *f) {
             if (spd < 650.0f) {
                 p->speed_sum += spd;
                 p->speed_n++;
+                p->last_spd = spd;
             }
             if (vz > 110.0f && p->last_vz <= 40.0f) p->jump_count++;
             if (fabsf(vz) > 70.0f) p->air_samples++;
             p->last_vz = vz;
         }
-        if (f->ents[i].frame >= 135 && f->ents[i].frame <= 172)
-            p->duck_samples++;
+        if (is_duck) p->duck_samples++;
+        if (in_combat) {
+            p->combat_samples++;
+            if (is_duck) p->duck_combat_samples++;
+        }
         p->last_pos[0] = f->ents[i].origin[0];
         p->last_pos[1] = f->ents[i].origin[1];
         p->last_pos[2] = f->ents[i].origin[2];
@@ -955,7 +1684,17 @@ static void parse_messages(reader_t *r, FILE *out, int depth) {
                 strncpy(g_match.mapname, m, sizeof(g_match.mapname) - 1);
                 for (char *q = g_match.mapname; *q; q++) *q = (char)tolower((unsigned char)*q);
             } else if (idx >= CS_SOUNDS && idx < CS_SOUNDS + MAX_SOUNDS) {
+                int si = idx - CS_SOUNDS;
                 if (strstr(sbuf, "hook")) g_match.has_hook_sound = 1;
+                if (strncmp(sbuf, "actors/", 7) == 0 &&
+                    !strstr(sbuf, "pain") && !strstr(sbuf, "death") &&
+                    !strstr(sbuf, "drown") && !strstr(sbuf, "fall") &&
+                    !strstr(sbuf, "gasp") && !strstr(sbuf, "burn") &&
+                    !strstr(sbuf, "step")) {
+                    g_match.is_voice_sound[si] = 1;
+                } else {
+                    g_match.is_voice_sound[si] = 0;
+                }
             } else if (idx >= CS_PLAYERSKINS && idx < CS_PLAYERSKINS + MAX_CLIENTS) {
                 int slot = idx - CS_PLAYERSKINS;
                 char *bs = strchr(sbuf, '\\');
@@ -996,15 +1735,25 @@ static void parse_messages(reader_t *r, FILE *out, int depth) {
 
         case SVC_SOUND: {
             uint8_t flags = (uint8_t)r_byte(r);
-            if (flags & SND_INDEX16) (void)r_ushort(r); else (void)r_byte(r);
+            int snd_num = (flags & SND_INDEX16) ? (int)r_ushort(r) : r_byte(r);
+            uint32_t ent_chan = 0;
             if (flags & SND_VOLUME) (void)r_byte(r);
             if (flags & SND_ATTENUATION) (void)r_byte(r);
             if (flags & SND_OFFSET) (void)r_byte(r);
             else if (flags & SND_OFFSET_NEG) (void)r_byte(r);
             if (flags & SND_ENT) {
-                if (flags & SND_ENT32) (void)r_long(r); else (void)r_ushort(r);
+                ent_chan = (flags & SND_ENT32) ? r_ulong(r) : (uint32_t)r_ushort(r);
             }
             if (flags & SND_POS) r_skip(r, 6);
+            if (g_in_match && (flags & SND_ENT) && snd_num > 0 && snd_num < MAX_SOUNDS &&
+                g_match.is_voice_sound[snd_num]) {
+                int s_ent = (int)(ent_chan >> 3);
+                int s_slot = s_ent - 1;
+                if (s_slot >= 0 && s_slot < MAX_CLIENTS && g_match.slot_active[s_slot]) {
+                    player_track_t *pt = find_or_add_player(&g_match, g_match.slot_name[s_slot]);
+                    if (pt) pt->voice_taunts++;
+                }
+            }
             break;
         }
 
@@ -1032,6 +1781,30 @@ static void parse_messages(reader_t *r, FILE *out, int depth) {
                     int cash = g_cur_frame.ps.stats[STAT_CASH] + g_cur_frame.ps.stats[STAT_BAGCASH];
                     g_match.pov_cash_fire_sum += cash;
                     g_match.pov_cash_fire_n++;
+
+                    /* Empirical spotting-latency scoring: check if POV is firing at a freshly-appeared target */
+                    for (int k = 0; k < g_cur_frame.num_ents; k++) {
+                        int oen = g_cur_frame.ents[k].number;
+                        if (oen < 1 || oen > MAX_CLIENTS) break;
+                        int oslot = oen - 1;
+                        if (oslot == g_match.playernum || !g_match.slot_active[oslot]) continue;
+                        if (g_match.slot_scored[oslot] || g_match.slot_appear_kind[oslot] == 0) continue;
+                        double lat = g_match.cur_time - g_match.slot_appear_t[oslot];
+                        if (lat < 0.06 || lat > 2.2) continue;
+                        float dist = 0.0f;
+                        float ang = view_angle_deg_to(&g_cur_frame.ps, g_cur_frame.ents[k].origin, &dist);
+                        if (dist >= 320.0f && ang <= 16.0f) {
+                            if (g_match.slot_appear_kind[oslot] == 1) {
+                                g_match.spot_stat_sum += lat;
+                                g_match.spot_stat_n++;
+                            } else if (g_match.slot_appear_kind[oslot] == 2) {
+                                g_match.spot_mov_sum += lat;
+                                g_match.spot_mov_n++;
+                            }
+                            g_match.slot_scored[oslot] = 1;
+                            break;
+                        }
+                    }
                 }
                 if (slot >= 0 && slot < MAX_CLIENTS && g_match.slot_active[slot]) {
                     player_track_t *pt = find_or_add_player(&g_match, g_match.slot_name[slot]);
@@ -1045,6 +1818,8 @@ static void parse_messages(reader_t *r, FILE *out, int depth) {
                             else if (dt < 1.2) pt->burst_med_n++;
                         }
                         pt->last_flash_t = g_match.cur_time;
+                        if (weap == W_BAZOOKA || weap == W_GRENADE)
+                            pt->kin.last_explosive_t = g_match.cur_time;
 
                         /* Distance to nearest other visible player */
                         const ent_t *pe = find_ent_in_frame(&g_cur_frame, ent);

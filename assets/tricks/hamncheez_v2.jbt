@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: hamncheez_v2 (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -695 -89 29 -736 -196 32 -746 -295 92 -745 -311 92 -103.5 299 310 2 hmg | corpus_cal

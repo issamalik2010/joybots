@@ -1,18 +1,50 @@
 /*
  * jb_population.c -- Per-level player count configs, automatic map-size
- *                    recommended player count fallback, and debounced dynamic
- *                    backfill when humans join, leave, or go into spectator.
+ *                    recommended player count fallback, skill-balanced team
+ *                    selection, 3-tier doppelganger avoidance, human-only
+ *                    bot voting, empty-server auto-restore, and dynamic backfill.
  */
 
 #include "jb_bot.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 jb_map_cfg_t jb_map_cfg;
 
 static float jb_pop_next_check = 0.0f;
 static int   jb_pop_roster_cursor = 0;
+
+/* Bot autofill mode & captured server defaults (restored when last human leaves) */
+static int      jb_bot_mode = JB_MODE_AUTOFILL;
+static qboolean jb_defaults_captured = false;
+static qboolean jb_vote_modified_settings = false;
+static char     jb_def_enable[16] = "1";
+static char     jb_def_autofill[16] = "1";
+static char     jb_def_skill[16] = "1.0";
+static char     jb_def_chat[16] = "1";
+static char     jb_def_min_players[16] = "0";
+static char     jb_def_max_players[16] = "0";
+static int      jb_def_bot_mode = JB_MODE_AUTOFILL;
+
+/* Pending human-only bot vote state (VOTE_ON_BOTS) */
+enum {
+    JB_VT_NONE = 0,
+    JB_VT_BOTS,
+    JB_VT_NOBOTS,
+    JB_VT_LEVELBOTS,
+    JB_VT_SKILL,
+    JB_VT_CHAT,
+    JB_VT_MOREBOTS,
+    JB_VT_LESSBOTS,
+    JB_VT_BOTCOUNT
+};
+
+static int   jb_pending_vote_type = JB_VT_NONE;
+static float jb_pending_vote_fval = 0.0f;
+static int   jb_pending_vote_ival = 0;
+static char  jb_pending_vote_desc[96];
 
 static void jb_pop_trim(char *s)
 {
@@ -58,25 +90,15 @@ static qboolean jb_load_map_cfg_file(const char *path)
             continue;
 
         if (!Q_stricmp(key, "target_players") || !Q_stricmp(key, "dm_players"))
-        {
             jb_map_cfg.target_players = !Q_stricmp(val, "auto") ? 0 : atoi(val);
-        }
         else if (!Q_stricmp(key, "target_per_team") || !Q_stricmp(key, "team_players"))
-        {
             jb_map_cfg.target_per_team = !Q_stricmp(val, "auto") ? 0 : atoi(val);
-        }
         else if (!Q_stricmp(key, "target_dragons"))
-        {
             jb_map_cfg.target_dragons = atoi(val);
-        }
         else if (!Q_stricmp(key, "target_nikki"))
-        {
             jb_map_cfg.target_nikki = atoi(val);
-        }
         else if (!Q_stricmp(key, "skill"))
-        {
             jb_map_cfg.skill_override = (float)atof(val);
-        }
         else if ((!Q_stricmp(key, "bot") || !Q_stricmp(key, "pinned_bot")) &&
                  jb_map_cfg.num_pinned < JB_MAX_MAP_PINNED)
         {
@@ -101,7 +123,6 @@ void JB_PopLoadMapConfig(const char *mapname)
     jb_map_cfg.skill_override = -1.0f;
     jb_pop_next_check = level.time + 2.0f;
 
-    /* Load global defaults first, then overlay map-specific config if present */
     Com_sprintf(path, sizeof(path), "%s/maps/_default.cfg", gamedir);
     jb_load_map_cfg_file(path);
 
@@ -131,6 +152,97 @@ static int jb_pop_max_clients(void)
     if (mc < 0)
         mc = 0;
     return mc;
+}
+
+/* =========================================================================
+ * Server Defaults Capture / Restore & KPX Bot-Mode Sync
+ * ========================================================================= */
+int JB_PopGetBotMode(void)
+{
+    return jb_bot_mode;
+}
+
+static int jb_bot_mode_to_kpx_wire(int mode)
+{
+    /* KPX cl_vote.c contract: 0 = enabled/autofill, 1 = off/nobots, 2 = levelbots */
+    if (mode == JB_MODE_OFF) return 1;
+    if (mode == JB_MODE_LEVEL) return 2;
+    return 0;
+}
+
+static qboolean jb_pop_is_kpx_client(const edict_t *ent)
+{
+    const char *ver;
+    if (!ent || !ent->inuse || !ent->client || JB_IsBot(ent))
+        return false;
+    ver = Info_ValueForKey(ent->client->pers.userinfo, "ver");
+    if (ver && (strstr(ver, "kpx") || strstr(ver, "KPX")))
+        return true;
+    return false;
+}
+
+void JB_PopSyncBotState(edict_t *ent)
+{
+    if (!jb_pop_is_kpx_client(ent))
+        return;
+    gi.WriteByte(svc_stufftext);
+    gi.WriteString(va("\x7fp vbots %d\n", jb_bot_mode_to_kpx_wire(jb_bot_mode)));
+    gi.unicast(ent, true);
+}
+
+void JB_PopSyncBotStateAll(void)
+{
+    int i, mc = jb_pop_max_clients();
+    if (!g_edicts)
+        return;
+    for (i = 0; i < mc; i++)
+    {
+        edict_t *e = g_edicts + 1 + i;
+        if (e->inuse && !JB_IsBot(e) && e->client && e->client->pers.connected > 0)
+            JB_PopSyncBotState(e);
+    }
+}
+
+void JB_PopCaptureServerDefaults(void)
+{
+    if (jb_defaults_captured)
+        return;
+    jb_defaults_captured = true;
+    if (jb_enable && jb_enable->string)
+        { strncpy(jb_def_enable, jb_enable->string, sizeof(jb_def_enable) - 1); jb_def_enable[sizeof(jb_def_enable) - 1] = '\0'; }
+    if (jb_autofill && jb_autofill->string)
+        { strncpy(jb_def_autofill, jb_autofill->string, sizeof(jb_def_autofill) - 1); jb_def_autofill[sizeof(jb_def_autofill) - 1] = '\0'; }
+    if (jb_skill && jb_skill->string)
+        { strncpy(jb_def_skill, jb_skill->string, sizeof(jb_def_skill) - 1); jb_def_skill[sizeof(jb_def_skill) - 1] = '\0'; }
+    if (jb_chat && jb_chat->string)
+        { strncpy(jb_def_chat, jb_chat->string, sizeof(jb_def_chat) - 1); jb_def_chat[sizeof(jb_def_chat) - 1] = '\0'; }
+    if (jb_min_players && jb_min_players->string)
+        { strncpy(jb_def_min_players, jb_min_players->string, sizeof(jb_def_min_players) - 1); jb_def_min_players[sizeof(jb_def_min_players) - 1] = '\0'; }
+    if (jb_max_players && jb_max_players->string)
+        { strncpy(jb_def_max_players, jb_max_players->string, sizeof(jb_def_max_players) - 1); jb_def_max_players[sizeof(jb_def_max_players) - 1] = '\0'; }
+
+    if (jb_enable && jb_enable->value <= 0)
+        jb_bot_mode = JB_MODE_OFF;
+    else
+        jb_bot_mode = JB_MODE_AUTOFILL;
+    jb_def_bot_mode = jb_bot_mode;
+}
+
+void JB_PopRestoreServerDefaults(void)
+{
+    if (!jb_defaults_captured || !jb_vote_modified_settings)
+        return;
+    jb_vote_modified_settings = false;
+    jb_bot_mode = jb_def_bot_mode;
+    gi.cvar_set("jb_enable", jb_def_enable);
+    gi.cvar_set("jb_autofill", jb_def_autofill);
+    gi.cvar_set("jb_skill", jb_def_skill);
+    gi.cvar_set("jb_chat", jb_def_chat);
+    gi.cvar_set("jb_min_players", jb_def_min_players);
+    gi.cvar_set("jb_max_players", jb_def_max_players);
+    jb_pop_next_check = level.time + 0.5f;
+    gi.bprintf(PRINT_HIGH, "Joybots: all human players left; restoring default bot mode\n");
+    JB_PopSyncBotStateAll();
 }
 
 static int jb_pop_count_nonplaying_humans(void)
@@ -165,10 +277,6 @@ static int jb_pop_max_cap(void)
         max_cap = 0;
     if (cvar_max > 0 && cvar_max < max_cap)
         max_cap = cvar_max;
-    /* Reserve 1 open slot on an empty dedicated server so the first joining human never
-     * has to evict a bot. Once humans are playing (or on a local listen server where the
-     * host is already in-game), allow all non-spectator slots to fill cleanly (e.g. full
-     * 4v4 at maxclients=8 instead of clamping down to 3v3!). */
     if (dedicated && dedicated->value && active_h == 0 && nonplay == 0 &&
         max_cap > 2 && max_cap == mc)
         max_cap -= 1;
@@ -201,8 +309,6 @@ static void jb_get_effective_targets(int *out_dm_total, int *out_t1, int *out_t2
         if (per < 1)
             per = 1;
 
-        /* Normalize any explicit per-team overrides to a symmetric target so autofill
-         * NEVER intentionally targets lopsided teams (e.g. 3v4 or 5v2). */
         if (jb_map_cfg.target_dragons > 0 || jb_map_cfg.target_nikki > 0)
         {
             int raw1 = jb_map_cfg.target_dragons > 0 ? jb_map_cfg.target_dragons : per;
@@ -215,8 +321,6 @@ static void jb_get_effective_targets(int *out_dm_total, int *out_t1, int *out_t2
         if (cvar_min > 0 && (per * 2) < cvar_min)
             per = (cvar_min + 1) / 2;
 
-        /* Clamp symmetrically so Dragons target ALWAYS equals Nikki target!
-         * E.g. on maxclients=8 (max_cap=7), 4v4 clamps cleanly to 3v3 rather than 3v4. */
         while ((per * 2) > max_cap && per > 1)
             per--;
 
@@ -240,6 +344,9 @@ static void jb_get_effective_targets(int *out_dm_total, int *out_t1, int *out_t2
     }
 }
 
+/* =========================================================================
+ * 3-Tier Doppelganger Avoidance + Skill-Balanced Team Selection
+ * ========================================================================= */
 static qboolean jb_persona_already_in_game(int persona_idx)
 {
     int i, mc = jb_pop_max_clients();
@@ -256,12 +363,89 @@ static qboolean jb_persona_already_in_game(int persona_idx)
     return false;
 }
 
+/* Returns:
+ *   0 = no connected human matches persona_idx (Tier 1: preferred)
+ *   1 = matching human is connected as spectator only (Tier 2: fallback)
+ *   2 = matching human is actively playing (Tier 3: last resort) */
+static int jb_persona_human_tier(int persona_idx)
+{
+    int i, mc = jb_pop_max_clients();
+    int worst_tier = 0;
+    if (persona_idx < 0 || persona_idx >= jb_num_personas)
+        return 0;
+
+    for (i = 0; i < mc; i++)
+    {
+        edict_t *e = g_edicts + 1 + i;
+        int match_p;
+        if (!e->inuse || e->jb_is_bot || jb_bots[i].active || !e->client || e->client->pers.connected <= 0)
+            continue;
+        match_p = JB_FindPersonaByName(e->client->pers.netname);
+        if (match_p == persona_idx)
+        {
+            int tier = (e->client->pers.spectator == PLAYING) ? 2 : 1;
+            if (tier > worst_tier)
+                worst_tier = tier;
+        }
+    }
+    return worst_tier;
+}
+
+static float jb_team_skill_sum(int team, int *out_count)
+{
+    int i, mc = jb_pop_max_clients(), cnt = 0;
+    float sum = 0.0f;
+    qboolean is_bm = (teamplay && teamplay->value == 1);
+
+    for (i = 0; i < mc; i++)
+    {
+        edict_t *e = g_edicts + 1 + i;
+        if (!e->inuse || !e->client || e->client->pers.connected <= 0)
+            continue;
+        if (e->client->pers.spectator != PLAYING)
+            continue;
+        if (e->client->pers.team != team)
+            continue;
+        cnt++;
+        if (jb_bots[i].active)
+        {
+            sum += JB_GetPersonaBalanceSkill(&jb_bots[i].profile, is_bm);
+        }
+        else
+        {
+            int pidx = JB_FindPersonaByName(e->client->pers.netname);
+            if (pidx >= 0)
+                sum += JB_GetPersonaBalanceSkill(&jb_personas[pidx], is_bm);
+            else
+            {
+                /* Unknown human: estimate smoothly around community mean 1.05 from live impact */
+                float mins = (level.time > 30.0f) ? (level.time / 60.0f) : 0.5f;
+                float fpm = (float)e->client->resp.score / mins;
+                float est = 0.90f + fpm * 0.14f;
+                if (is_bm)
+                {
+                    float cash10 = (float)(e->client->resp.deposited + e->client->resp.stole) * (10.0f / mins);
+                    float bm_est = 0.85f + (cash10 / 2200.0f);
+                    est = 0.45f * est + 0.55f * bm_est;
+                }
+                if (est < 0.75f) est = 0.75f;
+                if (est > 1.45f) est = 1.45f;
+                sum += est;
+            }
+        }
+    }
+    if (out_count) *out_count = cnt;
+    return sum;
+}
+
 static const char *jb_pick_next_bot_name(int desired_team, qboolean *out_pinned)
 {
     int i;
+    qboolean allow_dop = (jb_allow_doppelganger && jb_allow_doppelganger->value > 0);
+    qboolean is_bm = (teamplay && teamplay->value == 1);
     *out_pinned = false;
 
-    /* 1. Honor any map-pinned named bots not yet spawned */
+    /* 1. Honor any map-pinned named bots not yet spawned (respecting tier 0/1 when doppelganger is OFF) */
     for (i = 0; i < jb_map_cfg.num_pinned; i++)
     {
         int pidx;
@@ -271,38 +455,91 @@ static const char *jb_pick_next_bot_name(int desired_team, qboolean *out_pinned)
         pidx = JB_FindPersonaByName(jb_map_cfg.pinned_names[i]);
         if (pidx >= 0 && !jb_persona_already_in_game(pidx))
         {
+            if (!allow_dop && jb_persona_human_tier(pidx) >= 2)
+                continue;
             *out_pinned = true;
             return jb_personas[pidx].name;
         }
     }
 
-    /* 2. Draw from the top demo-mined named community personas (cycling smoothly) */
+    /* 2. Draw from demo-mined named personas with 3-tier doppelganger avoidance & skill-balanced selection */
     if (jb_num_personas > 0)
     {
-        int k;
-        /* Favor top 24 most recognizable regulars first, then the rest of the 48 */
-        int pool = jb_num_personas;
-        for (k = 0; k < pool; k++)
+        int max_tier;
+        int my_cnt = 0, opp_cnt = 0;
+        float my_sum = 0.0f, opp_sum = 0.0f, ideal_skill = 1.05f;
+        qboolean balance_skill = false;
+
+        if (teamplay && teamplay->value && (desired_team == 1 || desired_team == 2))
         {
-            int idx = (jb_pop_roster_cursor + k) % pool;
-            if (!jb_persona_already_in_game(idx))
+            int opp_team = (desired_team == 1) ? 2 : 1;
+            my_sum = jb_team_skill_sum(desired_team, &my_cnt);
+            opp_sum = jb_team_skill_sum(opp_team, &opp_cnt);
+            if (opp_cnt > 0)
             {
-                jb_pop_roster_cursor = (idx + 1) % pool;
-                return jb_personas[idx].name;
+                float opp_avg = opp_sum / (float)opp_cnt;
+                ideal_skill = opp_avg * (float)(my_cnt + 1) - my_sum;
+                if (ideal_skill < 0.72f) ideal_skill = 0.72f;
+                if (ideal_skill > 1.50f) ideal_skill = 1.50f;
+                balance_skill = true;
             }
+        }
+
+        for (max_tier = 0; max_tier <= 2; max_tier++)
+        {
+            int k;
+            int best_idx = -1;
+            float best_cost = 1e9f;
+            int tier_cap = allow_dop ? 2 : max_tier;
+
+            for (k = 0; k < jb_num_personas; k++)
+            {
+                int idx = (jb_pop_roster_cursor + k) % jb_num_personas;
+                int htier;
+                float cost;
+
+                if (jb_persona_already_in_game(idx))
+                    continue;
+                htier = jb_persona_human_tier(idx);
+                if (htier > tier_cap)
+                    continue;
+
+                if (!balance_skill)
+                {
+                    jb_pop_roster_cursor = (idx + 1) % jb_num_personas;
+                    return jb_personas[idx].name;
+                }
+
+                cost = (float)fabs(JB_GetPersonaBalanceSkill(&jb_personas[idx], is_bm) - ideal_skill);
+                /* Gentle rotation diversity jitter so lobbies stay varied while keeping teams fair */
+                cost += (float)(k % 11) * 0.014f + random() * 0.08f;
+                if (cost < best_cost)
+                {
+                    best_cost = cost;
+                    best_idx = idx;
+                }
+            }
+
+            if (best_idx >= 0)
+            {
+                jb_pop_roster_cursor = (best_idx + 1) % jb_num_personas;
+                return jb_personas[best_idx].name;
+            }
+            if (allow_dop)
+                break;
         }
     }
 
-    /* 3. Fall back to generic community bot */
     return "generic";
 }
 
-/* Pick the least disruptive bot to disconnect/move; strictly filters team when require_team > 0! */
+/* Pick the least disruptive bot to disconnect/move; prioritizes evicting doppelgangers! */
 static edict_t *jb_pick_bot_to_evict(int require_team)
 {
     edict_t *best = NULL;
     float best_evict_score = -1e9f;
     int i, mc = jb_pop_max_clients();
+    qboolean allow_dop = (jb_allow_doppelganger && jb_allow_doppelganger->value > 0);
 
     for (i = 0; i < mc; i++)
     {
@@ -318,14 +555,22 @@ static edict_t *jb_pick_bot_to_evict(int require_team)
         if (require_team > 0 && e->client->pers.team != require_team)
             continue;
 
+        /* Evict a bot whose human counterpart just entered active play FIRST! */
+        if (!allow_dop && b->persona_idx >= 0)
+        {
+            int htier = jb_persona_human_tier(b->persona_idx);
+            if (htier >= 2) sc += 120.0f;
+            else if (htier == 1) sc += 30.0f;
+        }
+
         if (b->is_generic)
-            sc += 50.0f;       /* Disconnect generic bots before named community personas */
+            sc += 50.0f;
         if (!b->pinned)
-            sc += 35.0f;       /* Disconnect unpinned bots before map-pinned bots */
+            sc += 35.0f;
         if (e->deadflag)
-            sc += 25.0f;       /* Prefer disconnecting/swapping a dead bot cleanly */
+            sc += 25.0f;
         if (JB_BotTotalCash(e) >= 100)
-            sc -= 60.0f;       /* Avoid kicking a bot mid-extraction with a huge cash bag */
+            sc -= 60.0f;
 
         if (sc > best_evict_score)
         {
@@ -336,21 +581,372 @@ static edict_t *jb_pick_bot_to_evict(int require_team)
     return best;
 }
 
+/* =========================================================================
+ * Human-Only Bot Voting (`vote bots|nobots|levelbots|botskill|botchat|morebots|lessbots|botcount`)
+ * ========================================================================= */
+void JB_VoteClear(void)
+{
+    jb_pending_vote_type = JB_VT_NONE;
+    jb_pending_vote_fval = 0.0f;
+    jb_pending_vote_ival = 0;
+    jb_pending_vote_desc[0] = '\0';
+}
+
+static void jb_apply_bot_vote_now(int vtype, float fval, int ival, const char *desc)
+{
+    char buf[24];
+    int tdm = 0, t1 = 0, t2 = 0;
+    jb_vote_modified_settings = true;
+
+    switch (vtype)
+    {
+    case JB_VT_NOBOTS:
+        jb_bot_mode = JB_MODE_OFF;
+        gi.cvar_set("jb_enable", "0");
+        JB_RemoveAllBots();
+        gi.bprintf(PRINT_HIGH, "The bot vote has passed (%s)\n", desc);
+        gi.bprintf(PRINT_HIGH, "All bots have been removed by vote\n");
+        JB_PopSyncBotStateAll();
+        break;
+
+    case JB_VT_LEVELBOTS:
+        jb_bot_mode = JB_MODE_LEVEL;
+        gi.cvar_set("jb_enable", "1");
+        gi.cvar_set("jb_autofill", "1");
+        jb_pop_next_check = level.time;
+        gi.bprintf(PRINT_HIGH, "The bot vote has passed (%s)\n", desc);
+        gi.bprintf(PRINT_HIGH, "Bots set to level teams only by vote\n");
+        JB_PopSyncBotStateAll();
+        break;
+
+    case JB_VT_BOTS:
+        jb_bot_mode = JB_MODE_AUTOFILL;
+        gi.cvar_set("jb_enable", "1");
+        gi.cvar_set("jb_autofill", "1");
+        jb_pop_next_check = level.time;
+        gi.bprintf(PRINT_HIGH, "The bot vote has passed (%s)\n", desc);
+        gi.bprintf(PRINT_HIGH, "Bots have been re-enabled by vote\n");
+        JB_PopSyncBotStateAll();
+        break;
+
+    case JB_VT_SKILL:
+        Com_sprintf(buf, sizeof(buf), "%.2f", fval);
+        gi.cvar_set("jb_skill", buf);
+        gi.bprintf(PRINT_HIGH, "The bot vote has passed (%s)\n", desc);
+        break;
+
+    case JB_VT_CHAT:
+        gi.cvar_set("jb_chat", ival ? "1" : "0");
+        gi.bprintf(PRINT_HIGH, "The bot vote has passed (%s)\n", desc);
+        break;
+
+    case JB_VT_MOREBOTS:
+    case JB_VT_LESSBOTS:
+        jb_get_effective_targets(&tdm, &t1, &t2);
+        {
+            int step = (teamplay && teamplay->value) ? 2 : 1;
+            int nv = (vtype == JB_VT_MOREBOTS) ? (tdm + step) : (tdm - step);
+            int mc = jb_pop_max_clients();
+            if (nv < 2) nv = 2;
+            if (nv > mc) nv = mc;
+            Com_sprintf(buf, sizeof(buf), "%d", nv);
+            gi.cvar_set("jb_min_players", buf);
+            gi.cvar_set("jb_max_players", buf);
+            if (jb_bot_mode != JB_MODE_AUTOFILL)
+            {
+                jb_bot_mode = JB_MODE_AUTOFILL;
+                gi.cvar_set("jb_enable", "1");
+                gi.cvar_set("jb_autofill", "1");
+            }
+            jb_pop_next_check = level.time;
+            gi.bprintf(PRINT_HIGH, "The bot vote has passed (target players = %d)\n", nv);
+            JB_PopSyncBotStateAll();
+        }
+        break;
+
+    case JB_VT_BOTCOUNT:
+        if (ival <= 0)
+        {
+            gi.cvar_set("jb_min_players", "0");
+            gi.cvar_set("jb_max_players", "0");
+            gi.bprintf(PRINT_HIGH, "The bot vote has passed (bot count reset to auto)\n");
+        }
+        else
+        {
+            int mc = jb_pop_max_clients();
+            int nv = ival;
+            if (nv > mc) nv = mc;
+            Com_sprintf(buf, sizeof(buf), "%d", nv);
+            gi.cvar_set("jb_min_players", buf);
+            gi.cvar_set("jb_max_players", buf);
+            if (jb_bot_mode != JB_MODE_AUTOFILL)
+            {
+                jb_bot_mode = JB_MODE_AUTOFILL;
+                gi.cvar_set("jb_enable", "1");
+                gi.cvar_set("jb_autofill", "1");
+            }
+            gi.bprintf(PRINT_HIGH, "The bot vote has passed (target players = %d)\n", nv);
+        }
+        jb_pop_next_check = level.time;
+        JB_PopSyncBotStateAll();
+        break;
+    }
+}
+
+void JB_VoteApplyPassed(void)
+{
+    if (jb_pending_vote_type != JB_VT_NONE)
+        jb_apply_bot_vote_now(jb_pending_vote_type, jb_pending_vote_fval, jb_pending_vote_ival, jb_pending_vote_desc);
+    JB_VoteClear();
+}
+
+void JB_VoteAnnounceFailed(qboolean timed_out)
+{
+    if (timed_out)
+        gi.bprintf(PRINT_HIGH, "The bot vote has failed\n");
+    else
+        gi.bprintf(PRINT_HIGH, "The bot vote has been voted down\n");
+    JB_VoteClear();
+}
+
+qboolean JB_VoteStart(edict_t *ent, const char *subcmd, const char *arg)
+{
+    int vtype = JB_VT_NONE;
+    float fval = 0.0f;
+    int ival = 0;
+    char desc[96];
+    edict_t *dude;
+    int i, human_voters = 0;
+
+    if (!ent || !ent->client || JB_IsBot(ent) || !subcmd || !subcmd[0])
+        return false;
+
+    if (!Q_stricmp(subcmd, "nobots"))
+    {
+        if (jb_bot_mode == JB_MODE_OFF)
+        {
+            cprintf(ent, PRINT_HIGH, "Bots have already been voted off\n");
+            return true;
+        }
+        vtype = JB_VT_NOBOTS;
+        Com_sprintf(desc, sizeof(desc), "removing all bots");
+    }
+    else if (!Q_stricmp(subcmd, "levelbots"))
+    {
+        if (jb_bot_mode == JB_MODE_LEVEL)
+        {
+            cprintf(ent, PRINT_HIGH, "Bots are already set to level teams only\n");
+            return true;
+        }
+        vtype = JB_VT_LEVELBOTS;
+        Com_sprintf(desc, sizeof(desc), "bots to level teams only");
+    }
+    else if (!Q_stricmp(subcmd, "bots"))
+    {
+        if (jb_bot_mode == JB_MODE_AUTOFILL && jb_enable && jb_enable->value > 0)
+        {
+            cprintf(ent, PRINT_HIGH, "Bots are already enabled\n");
+            return true;
+        }
+        vtype = JB_VT_BOTS;
+        Com_sprintf(desc, sizeof(desc), "re-enabling bots");
+    }
+    else if (!Q_stricmp(subcmd, "botskill"))
+    {
+        if (!arg || !arg[0])
+        {
+            cprintf(ent, PRINT_HIGH, "Usage: vote botskill <easy|casual|normal|hard|brutal|0.50..2.00>\n");
+            return true;
+        }
+        if (!Q_stricmp(arg, "easy")) fval = 0.65f;
+        else if (!Q_stricmp(arg, "casual")) fval = 0.85f;
+        else if (!Q_stricmp(arg, "normal")) fval = 1.00f;
+        else if (!Q_stricmp(arg, "hard")) fval = 1.25f;
+        else if (!Q_stricmp(arg, "brutal") || !Q_stricmp(arg, "nightmare")) fval = 1.50f;
+        else fval = (float)atof(arg);
+        if (fval < 0.50f || fval > 2.00f)
+        {
+            cprintf(ent, PRINT_HIGH, "Bot skill must be between 0.50 and 2.00 (or easy/casual/normal/hard/brutal)\n");
+            return true;
+        }
+        vtype = JB_VT_SKILL;
+        Com_sprintf(desc, sizeof(desc), "bot skill %.2f", fval);
+    }
+    else if (!Q_stricmp(subcmd, "botchat"))
+    {
+        if (!arg || !arg[0])
+            ival = (jb_chat && jb_chat->value > 0) ? 0 : 1;
+        else if (!Q_stricmp(arg, "on") || !Q_stricmp(arg, "1") || !Q_stricmp(arg, "yes"))
+            ival = 1;
+        else if (!Q_stricmp(arg, "off") || !Q_stricmp(arg, "0") || !Q_stricmp(arg, "no"))
+            ival = 0;
+        else
+        {
+            cprintf(ent, PRINT_HIGH, "Usage: vote botchat <on|off>\n");
+            return true;
+        }
+        vtype = JB_VT_CHAT;
+        Com_sprintf(desc, sizeof(desc), "bot chat %s", ival ? "ON" : "OFF");
+    }
+    else if (!Q_stricmp(subcmd, "morebots"))
+    {
+        vtype = JB_VT_MOREBOTS;
+        Com_sprintf(desc, sizeof(desc), "more bots");
+    }
+    else if (!Q_stricmp(subcmd, "lessbots"))
+    {
+        vtype = JB_VT_LESSBOTS;
+        Com_sprintf(desc, sizeof(desc), "fewer bots");
+    }
+    else if (!Q_stricmp(subcmd, "botcount"))
+    {
+        if (!arg || !arg[0])
+        {
+            cprintf(ent, PRINT_HIGH, "Usage: vote botcount <N|default>\n");
+            return true;
+        }
+        if (!Q_stricmp(arg, "default") || !Q_stricmp(arg, "auto") || !Q_stricmp(arg, "0"))
+        {
+            ival = 0;
+            Com_sprintf(desc, sizeof(desc), "default bot count");
+        }
+        else
+        {
+            ival = atoi(arg);
+            if (ival < 2 || ival > 24)
+            {
+                cprintf(ent, PRINT_HIGH, "Bot count must be 2..24 (or 'default')\n");
+                return true;
+            }
+            Com_sprintf(desc, sizeof(desc), "target player count %d", ival);
+        }
+        vtype = JB_VT_BOTCOUNT;
+    }
+    else
+    {
+        return false;
+    }
+
+    if (level.voteset != NO_VOTES)
+    {
+        cprintf(ent, PRINT_HIGH, "A vote is already in progress\n");
+        return true;
+    }
+
+    /* Count eligible human voters (bots NEVER count or vote) */
+    for_each_player(dude, i)
+    {
+        if (JB_IsBot(dude))
+            continue;
+        human_voters++;
+    }
+
+    if (human_voters <= 1)
+    {
+        /* Solo human passes immediately without waiting on a nonexistent second voter */
+        jb_apply_bot_vote_now(vtype, fval, ival, desc);
+        return true;
+    }
+
+    for_each_player(dude, i)
+    {
+        if (JB_IsBot(dude))
+            continue;
+        dude->client->resp.vote = HASNT_VOTED;
+    }
+    ent->client->resp.vote = CALLED_VOTE;
+    level.voteset = VOTE_ON_BOTS;
+    level.voteframe = level.framenum;
+
+    jb_pending_vote_type = vtype;
+    jb_pending_vote_fval = fval;
+    jb_pending_vote_ival = ival;
+    strncpy(jb_pending_vote_desc, desc, sizeof(jb_pending_vote_desc) - 1);
+    jb_pending_vote_desc[sizeof(jb_pending_vote_desc) - 1] = '\0';
+
+    gi.bprintf(PRINT_CHAT, "%s has requested %s. Please vote YES or NO\n",
+               ent->client->pers.netname, desc);
+    return true;
+}
+
+/* =========================================================================
+ * Population Backfill Driver (AUTOFILL & LEVELBOTS)
+ * ========================================================================= */
 void JB_PopThink(void)
 {
     int target_dm = 0, target_t1 = 0, target_t2 = 0;
     float skill_mult = 1.0f;
 
-    if (!jb_enable || jb_enable->value <= 0)
+    if (!jb_enable || jb_enable->value <= 0 || jb_bot_mode == JB_MODE_OFF)
         return;
     if (!jb_autofill || jb_autofill->value <= 0)
         return;
     if (level.intermissiontime || (level.modeset != PUBLIC && level.modeset != MATCH))
         return;
 
-    jb_get_effective_targets(&target_dm, &target_t1, &target_t2);
     if (jb_map_cfg.skill_override > 0.0f)
         skill_mult = jb_map_cfg.skill_override;
+
+    /* LEVELBOTS mode: 0 bots when human teams are even (or DM), bots ONLY to level uneven human teams! */
+    if (jb_bot_mode == JB_MODE_LEVEL)
+    {
+        if (!teamplay || !teamplay->value)
+        {
+            if (JB_CountBots(0) > 0 && level.time >= jb_pop_next_check)
+            {
+                JB_RemoveAllBots();
+                jb_pop_next_check = level.time + 1.0f;
+            }
+            return;
+        }
+        else
+        {
+            int h1 = JB_CountActiveHumans(1);
+            int h2 = JB_CountActiveHumans(2);
+            int need_b1 = (h2 > h1) ? (h2 - h1) : 0;
+            int need_b2 = (h1 > h2) ? (h1 - h2) : 0;
+            int b1 = JB_CountBots(1);
+            int b2 = JB_CountBots(2);
+
+            if (level.time < jb_pop_next_check)
+                return;
+
+            if (b1 > need_b1)
+            {
+                edict_t *ev = jb_pick_bot_to_evict(1);
+                if (ev) JB_RemoveBot(ev->client->pers.netname);
+                jb_pop_next_check = level.time + 0.75f;
+                return;
+            }
+            if (b2 > need_b2)
+            {
+                edict_t *ev = jb_pick_bot_to_evict(2);
+                if (ev) JB_RemoveBot(ev->client->pers.netname);
+                jb_pop_next_check = level.time + 0.75f;
+                return;
+            }
+            if (b1 < need_b1 && jb_pop_count_free_slots() > 0)
+            {
+                qboolean pinned = false;
+                const char *bname = jb_pick_next_bot_name(1, &pinned);
+                JB_SpawnBot(bname, 1, skill_mult, pinned);
+                jb_pop_next_check = level.time + 0.75f;
+                return;
+            }
+            if (b2 < need_b2 && jb_pop_count_free_slots() > 0)
+            {
+                qboolean pinned = false;
+                const char *bname = jb_pick_next_bot_name(2, &pinned);
+                JB_SpawnBot(bname, 2, skill_mult, pinned);
+                jb_pop_next_check = level.time + 0.75f;
+                return;
+            }
+            jb_pop_next_check = level.time + 1.0f;
+            return;
+        }
+    }
+
+    jb_get_effective_targets(&target_dm, &target_t1, &target_t2);
 
     if (teamplay && teamplay->value)
     {
@@ -364,14 +960,10 @@ void JB_PopThink(void)
         int desired_per = target_t1;
         int guard;
 
-        /* If humans stack one team above the map's default per-team target, raise desired_per
-         * to match the larger human side rather than evicting bots from the opposing team. */
         if (h1 > desired_per) desired_per = h1;
         if (h2 > desired_per) desired_per = h2;
 
-        /* PHASE 1 (ZERO DEBOUNCE — EVERY SERVER FRAME):
-         * Enforce strict |Dragons - Nikki| <= 1 (and Dragons == Nikki whenever total is even)
-         * immediately on human team switches, multi-human joins, or simultaneous leaves. */
+        /* PHASE 1 (ZERO DEBOUNCE): enforce strict |Dragons - Nikki| <= 1 every frame */
         for (guard = 0; guard < MAX_CLIENTS && abs(tot1 - tot2) > 1; guard++)
         {
             int big_team = (tot1 > tot2) ? 1 : 2;
@@ -390,7 +982,6 @@ void JB_PopThink(void)
             }
             else if (big_tot > desired_per && big_bots > 0 && small_tot < desired_per)
             {
-                /* Atomic team swap (e.g. 5v3 -> 4v4 in a single move when a human switches teams!) */
                 edict_t *ev = jb_pick_bot_to_evict(big_team);
                 if (ev && JB_SetBotTeam(ev->client->pers.netname, small_team))
                     acted = true;
@@ -427,12 +1018,41 @@ void JB_PopThink(void)
             jb_pop_next_check = level.time + 0.75f;
         }
 
-        /* PHASE 2 (DEBOUNCED): Smoothly converge balanced teams toward desired_per v desired_per
-         * without EVER violating |tot1 - tot2| <= 1. */
+        /* PHASE 2 (DEBOUNCED): converge smoothly toward desired_per v desired_per */
         if (level.time < jb_pop_next_check)
             return;
 
-        /* 2a. Evict excess bots strictly from a team that is >= the other team */
+        /* 2.0. Active doppelganger replacement: if jb_allow_doppelganger == 0 and a human
+         *      entered active play whose persona is already running on EITHER team, replace
+         *      that bot seamlessly with a different persona on the same team! */
+        if (!jb_allow_doppelganger || jb_allow_doppelganger->value <= 0)
+        {
+            int si, mc_s = jb_pop_max_clients();
+            for (si = 0; si < mc_s; si++)
+            {
+                edict_t *be = g_edicts + 1 + si;
+                jb_bot_t *bb;
+                if (!be->inuse || !be->jb_is_bot || !be->client)
+                    continue;
+                bb = JB_GetBot(be);
+                if (!bb || !bb->active || bb->persona_idx < 0)
+                    continue;
+                if (jb_persona_human_tier(bb->persona_idx) >= 2 && JB_BotTotalCash(be) < 100)
+                {
+                    int bteam = be->client->pers.team;
+                    qboolean pinned = false;
+                    const char *rep = jb_pick_next_bot_name(bteam, &pinned);
+                    if (rep && Q_stricmp(rep, bb->profile.name) != 0)
+                    {
+                        JB_RemoveBot(be->client->pers.netname);
+                        JB_SpawnBot(rep, bteam, skill_mult, pinned);
+                        jb_pop_next_check = level.time + 0.75f;
+                        return;
+                    }
+                }
+            }
+        }
+
         if ((tot1 > desired_per && b1 > 0 && tot1 >= tot2) ||
             (tot2 > desired_per && b2 > 0 && tot2 >= tot1))
         {
@@ -458,7 +1078,6 @@ void JB_PopThink(void)
             }
         }
 
-        /* 2b. Backfill missing slots strictly on the smaller team (or equal team below target) */
         if ((tot1 < desired_per || tot2 < desired_per) && (tot1 + tot2) < max_cap)
         {
             int spawn_team;
@@ -505,6 +1124,34 @@ void JB_PopThink(void)
         bots = JB_CountBots(0);
         total = humans + bots;
 
+        /* Active doppelganger replacement in DM too */
+        if (!jb_allow_doppelganger || jb_allow_doppelganger->value <= 0)
+        {
+            int si, mc_s = jb_pop_max_clients();
+            for (si = 0; si < mc_s; si++)
+            {
+                edict_t *be = g_edicts + 1 + si;
+                jb_bot_t *bb;
+                if (!be->inuse || !be->jb_is_bot || !be->client)
+                    continue;
+                bb = JB_GetBot(be);
+                if (!bb || !bb->active || bb->persona_idx < 0)
+                    continue;
+                if (jb_persona_human_tier(bb->persona_idx) >= 2)
+                {
+                    qboolean pinned = false;
+                    const char *rep = jb_pick_next_bot_name(0, &pinned);
+                    if (rep && Q_stricmp(rep, bb->profile.name) != 0)
+                    {
+                        JB_RemoveBot(be->client->pers.netname);
+                        JB_SpawnBot(rep, 0, skill_mult, pinned);
+                        jb_pop_next_check = level.time + 0.75f;
+                        return;
+                    }
+                }
+            }
+        }
+
         if (total > target_dm && bots > 0)
         {
             edict_t *ev = jb_pick_bot_to_evict(0);
@@ -540,17 +1187,19 @@ void JB_PopPrintStatus(void)
             cnct_slots++;
     }
 
-    gi.dprintf("=== Joybots Status (map=%s mode=%s) ===\n",
+    gi.dprintf("=== Joybots Status (map=%s mode=%s bot_mode=%d mask=0x%03X) ===\n",
                jb_nav.mapname,
-               (teamplay && teamplay->value) ? "TEAM/BAGMAN" : "DEATHMATCH");
+               (teamplay && teamplay->value) ? "TEAM/BAGMAN" : "DEATHMATCH",
+               jb_bot_mode, JB_GetBehavMask());
     gi.dprintf("  Targets: total=%d (Dragons=%d Nikki=%d) | Active humans: total=%d (D=%d N=%d) | Bots: total=%d (D=%d N=%d) | cnct_slots=%d\n",
                tdm, t1, t2,
                JB_CountActiveHumans(0), JB_CountActiveHumans(1), JB_CountActiveHumans(2),
                JB_CountBots(0), JB_CountBots(1), JB_CountBots(2),
                cnct_slots);
     {
-        int disc = 0, air_n = 0, jump_n = 0, jump_e = 0, j;
+        int disc = 0, air_n = 0, jump_n = 0, jump_e = 0, trick_e = 0, j;
         int tot_doors = 0, tot_switches = 0, tot_pads = 0, tot_denials = 0;
+        int tot_trk_att = 0, tot_trk_land = 0, tot_trk_whiff = 0;
         for (i = 0; i < jb_nav.num_items; i++)
             if (jb_nav.items[i].discovered) disc++;
         if (jb_nav.nodes)
@@ -560,7 +1209,10 @@ void JB_PopPrintStatus(void)
                 if (jb_nav.nodes[i].type == JB_NODE_AIR) air_n++;
                 else if (jb_nav.nodes[i].type == JB_NODE_JUMP) jump_n++;
                 for (j = 0; j < jb_nav.nodes[i].num_edges; j++)
+                {
                     if (jb_nav.nodes[i].edges[j].move_type == JB_EDGE_JUMP) jump_e++;
+                    else if (jb_nav.nodes[i].edges[j].move_type == JB_EDGE_TRICK) trick_e++;
+                }
             }
         }
         for (i = 0; i < mc; i++)
@@ -575,13 +1227,17 @@ void JB_PopPrintStatus(void)
             tot_switches += b->switches_activated;
             tot_pads += b->jump_pads_used;
             tot_denials += b->door_denials;
+            tot_trk_att += b->tricks_attempted;
+            tot_trk_land += b->tricks_landed;
+            tot_trk_whiff += b->trick_whiffs;
         }
-        gi.dprintf("  Map Knowledge: %d nodes (cap=%d jump=%d air=%d jump_edges=%d), %d fixtures (%d discovered), auto_dm=%d, auto_per_team=%d\n",
-                   jb_nav.num_nodes, jb_nav.cap_nodes, jump_n, air_n, jump_e, jb_nav.num_items,
+        gi.dprintf("  Map Knowledge: %d nodes (cap=%d jump=%d air=%d jump_edges=%d trick_edges=%d tricks=%d), %d fixtures (%d discovered), auto_dm=%d, auto_per_team=%d\n",
+                   jb_nav.num_nodes, jb_nav.cap_nodes, jump_n, air_n, jump_e, trick_e, jb_nav.num_tricks, jb_nav.num_items,
                    disc, jb_nav.recommended_dm, jb_nav.recommended_per_team);
-        gi.dprintf("  Mechanics: safes=%d push_pads=%d | doors_activated=%d switches_activated=%d jump_pads_used=%d door_denials=%d\n",
-                   jb_nav.num_safes, jb_nav.num_push_pads,
-                   tot_doors, tot_switches, tot_pads, tot_denials);
+        gi.dprintf("  Mechanics: safes=%d push_pads=%d switch_gates=%d ambient=%d | doors_activated=%d switches_activated=%d jump_pads_used=%d door_denials=%d tricks=%d/%d(whiff=%d)\n",
+                   jb_nav.num_safes, jb_nav.num_push_pads, jb_nav.num_switch_gates, jb_nav.num_ambient_emitters,
+                   tot_doors, tot_switches, tot_pads, tot_denials,
+                   tot_trk_land, tot_trk_att, tot_trk_whiff);
     }
     for (i = 0; i < mc; i++)
     {
@@ -595,9 +1251,9 @@ void JB_PopPrintStatus(void)
         yaw_avg = (b->cruise_time > 0.05f) ? (b->cruise_yaw_deg_total / b->cruise_time) : 0.0f;
         yaw_rev_rate = (b->cruise_time > 0.05f) ? ((float)b->cruise_yaw_reversals / b->cruise_time) : 0.0f;
         pitch_avg = (b->cruise_yaw_samples > 0) ? (b->cruise_pitch_abs_total / (float)b->cruise_yaw_samples) : 0.0f;
-        gi.dprintf("  [slot %2d] %-14s team=%d role=%d goal=%d hp=%3d arm=%3d cash=$%d+%d frags=%d dep=$%d stole=$%d moved=%.0fu stuck=%d spin=%d hmg=%d cool=%d active_s=%.1f stuck_sec=%.2f cruise_s=%.1f yaw_avg=%.1f yaw_max=%.1f yaw_rev=%d yaw_rev_rate=%.2f pitch_avg=%.1f goal_switches=%d doors=%d switches=%d jump_pads=%d denials=%d\n",
+        gi.dprintf("  [slot %2d] %-14s team=%d role=%d goal=%d hp=%3d arm=%3d cash=$%d+%d frags=%d dep=$%d stole=$%d moved=%.0fu stuck=%d spin=%d hmg=%d cool=%d active_s=%.1f stuck_sec=%.2f cruise_s=%.1f yaw_avg=%.1f yaw_max=%.1f yaw_rev=%d yaw_rev_rate=%.2f pitch_avg=%.1f goal_switches=%d doors=%d switches=%d jump_pads=%d denials=%d anchor_s=%.1f noise=%.2f trk=%d/%d\n",
                    i, e->client->pers.netname, e->client->pers.team,
-                   b->bm_role, b->goal_type, e->health, JB_BotArmorTotal(e),
+                   JB_BotDominantStyleIndex(&b->profile), b->goal_type, e->health, JB_BotArmorTotal(e),
                    e->client->pers.currentcash, e->client->pers.bagcash,
                    e->client->resp.score, e->client->resp.deposited, e->client->resp.stole,
                    b->total_dist_moved, b->total_stuck_recoveries, b->total_spin_breaks,
@@ -606,7 +1262,9 @@ void JB_PopPrintStatus(void)
                    yaw_avg, b->cruise_yaw_rate_max, b->cruise_yaw_reversals,
                    yaw_rev_rate, pitch_avg, b->goal_switches,
                    b->doors_activated, b->switches_activated,
-                   b->jump_pads_used, b->door_denials);
+                   b->jump_pads_used, b->door_denials,
+                   b->anchor_time_total, b->local_noise_level,
+                   b->tricks_landed, b->tricks_attempted);
     }
     for (i = 0; i < mc; i++)
     {

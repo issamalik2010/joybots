@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: kp2_wdwdm4 (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -784 60 -76 -626 67 -37 -568 164 11 -560 250 40 27.2 333 368 6 armor | louie68 socratez elfor
+trick curved_ramp -597 629 24 -828 669 64 -876 641 88 -999 456 88 -157.8 361 340 2 shotgun | louie68 elfor

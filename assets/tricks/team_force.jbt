@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_force (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 112 896 24 203 867 31 392 786 57 452 767 24 -25.1 393 240 2 armor | elfor shambler
+trick strafe -60 700 24 78 720 26 182 753 67 319 789 24 17.0 317 240 2 armor | willynelson kore
+trick strafe -573 903 24 -522 823 24 -445 746 68 -327 672 24 -45.0 316 241 2 bazooka | kore

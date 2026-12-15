@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: kpdm5 (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick strafe 741 -425 216 793 -537 216 837 -698 283 890 -892 216 -74.9 303 240 64 armor | joyeuse yakumo stigma
+trick strafe 1091 -453 216 1064 -556 216 1022 -682 276 951 -892 216 -107.2 305 253 51 armor | joyeuse yakumo killa
+trick curved_ramp 774 -447 216 911 -462 216 1054 -449 234 1190 -461 226 31.3 320 240 4 hmg | joyeuse
+trick curved_ramp 674 -368 216 807 -433 216 950 -422 250 1077 -364 216 2.0 313 240 4 hmg | joyeuse yakumo
+trick curved_ramp 1015 20 225 1046 -81 225 1067 -191 258 1048 -361 227 -75.9 440 240 3 hmg | -
+trick curved_ramp 971 -974 216 963 -857 216 1010 -664 260 1086 -535 216 84.2 331 240 3 hmg | -
+trick curved_ramp -427 -1449 216 -362 -1353 216 -211 -1248 297 -133 -1132 231 34.3 302 250 11 none | joyeuse
+trick curved_ramp 1120 100 216 956 174 216 1011 46 240 1027 -93 242 155.8 386 240 6 none | louie68 yakumo killa joyeuse
+trick curved_ramp 1060 -454 216 1061 -274 216 974 -147 242 1031 -2 216 89.6 332 240 6 none | joyeuse
+trick curved_ramp 472 -463 216 573 -454 216 787 -431 238 947 -451 222 7.6 306 240 6 none | joyeuse
+trick curved_ramp 522 75 24 390 17 24 367 -14 64 151 -5 34 178.7 310 241 3 bazooka | joyeuse
+trick curved_ramp 441 -887 216 429 -776 216 419 -554 229 543 -424 220 88.7 315 240 5 none | joyeuse
+trick double 877 1055 -30 894 918 -30 896 813 18 883 696 79 -95.6 298 245 4 none | joyeuse
+trick strafe 421 -1458 216 367 -1358 216 272 -1283 265 116 -1135 232 142.6 305 252 12 none | joyeuse
+trick curved_ramp 890 -716 24 840 -631 24 846 -508 65 955 -412 46 98.0 335 240 3 shotgun | -
+trick curved_ramp 852 -119 216 805 -289 216 855 -487 233 882 -565 216 -67.4 303 240 4 none | joyeuse stigma
+trick curved_ramp 793 -462 216 798 -282 216 857 -115 242 1048 -31 223 88.3 440 240 4 none | joyeuse
+trick curved_ramp 1019 305 218 950 264 218 847 189 255 779 51 238 -155.4 394 240 4 none | yakumo
+trick strafe 684 -439 233 850 -508 233 933 -529 258 1076 -475 228 -22.5 337 240 2 hmg | louie68
+trick double 880 847 88 905 673 88 919 572 141 929 484 184 -81.8 309 240 3 none | joyeuse
+trick curved_ramp 748 -49 216 764 -136 216 861 -333 252 865 -520 219 -73.5 319 240 3 none | joyeuse
+trick curved_ramp 594 1014 -40 671 1120 -40 862 1051 -35 898 863 -8 -8.0 334 240 3 none | yakumo joyeuse
+trick curved_ramp 1028 -105 216 1050 74 216 897 59 252 940 -152 216 83.2 300 240 3 none | joyeuse
+trick curved_ramp 206 1523 -35 216 1411 -35 191 1164 -2 411 1108 -19 -84.9 440 263 3 none | -

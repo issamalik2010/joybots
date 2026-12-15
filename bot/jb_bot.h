@@ -16,10 +16,12 @@
  * Constants & Limits
  * ========================================================================= */
 #define JB_MAX_PERSONAS         64
-#define JB_MAX_TAUNTS_PER_CAT   10
+#define JB_MAX_TAUNTS_PER_CAT   12
 #define JB_MAX_RIVAL_TAUNTS     16
+#define JB_MAX_DIRECTED_TAUNTS  12
+#define JB_MAX_RIVAL_TARGETS    8
 #define JB_MAX_TAUNT_LEN        96
-#define JB_MAX_MAP_ZONES        24
+#define JB_MAX_MAP_ZONES        96
 
 #define JB_NODE_INIT_CAP        512
 #define JB_NODE_HARD_CAP        262144
@@ -35,9 +37,15 @@
 #define JB_MAX_SAFE_OPENERS     12
 #define JB_MAX_PUSH_PADS        64
 #define JB_MAX_ELEVATORS        16
+#define JB_MAX_AMBIENT_EMITTERS 64
+#define JB_MAX_SWITCH_GATES     32
+#define JB_MAX_TRICKS           64
+#define JB_MAX_TRICK_PERFORMERS 8
+#define JB_RUNUP_RING_LEN       16
+#define JB_MAX_TRICK_TRACK      8
 
 #define JB_JBK_MAGIC            0x314B424Au /* "JBK1" */
-#define JB_JBK_VERSION          6
+#define JB_JBK_VERSION          7
 
 /* Weapon slots matching demo miner order */
 enum {
@@ -66,6 +74,54 @@ enum {
     JB_T_COUNT
 };
 
+/* Strict condition bitmask for context-tagged taunts ([tag] prefix in .jbp) */
+#define JB_TC_ANY               0u
+#define JB_TC_WEAP_GRENADE      (1u << 0)
+#define JB_TC_WEAP_FLAME        (1u << 1)
+#define JB_TC_WEAP_ROCKET       (1u << 2)
+#define JB_TC_WEAP_SHOTGUN      (1u << 3)
+#define JB_TC_AMBUSH_CAMP       (1u << 4)
+#define JB_TC_DOMINATED         (1u << 5)
+#define JB_TC_MELTED            (1u << 6)
+#define JB_TC_NICE_SHOT         (1u << 7)
+#define JB_TC_CLOSE_SURPRISE    (1u << 8)
+#define JB_TC_MK3               (1u << 9)
+#define JB_TC_MK4               (1u << 10)
+#define JB_TC_HEIST_DEPOSIT     (1u << 11)
+#define JB_TC_BAG_ROBBED        (1u << 12)
+#define JB_TC_REVENGE_KILL      (1u << 13)
+
+/* Debug / Test behavior toggle bitmask (jb_behav_mask) */
+#define JB_BEHAV_MOVE           (1u << 0)
+#define JB_BEHAV_FIRE           (1u << 1)
+#define JB_BEHAV_TARGET_HUMANS  (1u << 2)
+#define JB_BEHAV_AIM            (1u << 3)
+#define JB_BEHAV_DODGE          (1u << 4)
+#define JB_BEHAV_JUMPPADS       (1u << 5)
+#define JB_BEHAV_DOORS          (1u << 6)
+#define JB_BEHAV_LOOT           (1u << 7)
+#define JB_BEHAV_BAGMAN         (1u << 8)
+#define JB_BEHAV_ANCHOR         (1u << 9)
+#define JB_BEHAV_HEARING        (1u << 10)
+#define JB_BEHAV_CHAT           (1u << 11)
+#define JB_BEHAV_ALL            0x0FFFu
+
+/* Test sandbox puppet pace modes */
+enum {
+    JB_PACE_NORMAL = 0,
+    JB_PACE_RUN,
+    JB_PACE_STRAFE,
+    JB_PACE_WALK,
+    JB_PACE_FOLLOW_ME
+};
+
+/* Bot autofill / vote modes */
+enum {
+    JB_MODE_OFF = 0,        /* nobots: remove all bots */
+    JB_MODE_AUTOFILL = 1,   /* bots: fill to map recommended target */
+    JB_MODE_LEVEL = 2       /* levelbots: 0 bots when even, 1 bot to level odd human teams */
+};
+
 /* Navigation node & edge types */
 enum {
     JB_NODE_WALK = 0,
@@ -89,7 +145,26 @@ enum {
     JB_EDGE_JUMP,
     JB_EDGE_DROP,
     JB_EDGE_LADDER,
-    JB_EDGE_TELEPORT
+    JB_EDGE_TELEPORT,
+    JB_EDGE_TRICK
+};
+
+#define JB_EF_PROTECTED (1u << 0)   /* Never pruned on failed bot attempts (human-recorded / .jbt demo-seeded) */
+
+enum {
+    JB_TRICK_NONE = 0,
+    JB_TRICK_RAMP,
+    JB_TRICK_CURVED_RAMP,
+    JB_TRICK_DOUBLE,
+    JB_TRICK_STRAFE
+};
+
+enum {
+    JB_TPHASE_NONE = 0,
+    JB_TPHASE_RUNUP,
+    JB_TPHASE_LAUNCH,
+    JB_TPHASE_AIR,
+    JB_TPHASE_DOUBLE_TAP
 };
 
 /* Known fixture / item categories for honest discovery & utility AI */
@@ -119,15 +194,9 @@ enum {
     JB_GOAL_BM_RAID_SAFE,
     JB_GOAL_BM_DEFEND_SAFE,
     JB_GOAL_BM_INTERCEPT,
-    JB_GOAL_MAP_ZONE
-};
-
-/* Bagman dynamic roles */
-enum {
-    JB_ROLE_SLAYER = 0,
-    JB_ROLE_RUNNER,
-    JB_ROLE_RAIDER,
-    JB_ROLE_DEFENDER
+    JB_GOAL_MAP_ZONE,
+    JB_GOAL_BM_ESCORT,
+    JB_GOAL_BM_ANCHOR
 };
 
 /* Gaze controller modes (calm cruise vs tactical alert vs combat tracking) */
@@ -141,21 +210,34 @@ enum {
  * Persona Data (loaded from joybots/personas/*.jbp)
  * ========================================================================= */
 typedef struct {
-    char        target_slug[32];
-    qboolean    is_kill;    /* true = after killing target; false = after dying repeatedly to target */
-    char        msg[JB_MAX_TAUNT_LEN];
+    unsigned short  cond_mask;
+    char            msg[JB_MAX_TAUNT_LEN];
+} jb_taunt_entry_t;
+
+typedef struct {
+    char            target_slug[32];
+    qboolean        is_kill;
+    unsigned short  cond_mask;
+    char            msg[JB_MAX_TAUNT_LEN];
 } jb_rival_taunt_t;
 
 typedef struct {
-    char    mapname[32];
-    float   x, y;
-    float   weight;
+    char            target_slug[32];
+    float           weight; /* >1.0 lift ratio for rival target tie-break */
+} jb_rival_target_t;
+
+typedef struct {
+    char        mapname[32];
+    float       x, y, z;
+    qboolean    has_z;
+    float       weight;
 } jb_map_zone_t;
 
 typedef struct {
     qboolean    loaded;
     qboolean    is_generic;
     char        name[24];
+    char        nickname[24];
     char        slug[32];
     char        model[24];
     char        skin_dm[64];
@@ -163,6 +245,15 @@ typedef struct {
     char        skin_nikki[64];
 
     float       skill;
+    float       bm_skill;
+    float       bm_impact;
+    float       dm_skill;
+    float       m_hmg;
+    float       m_rocket;
+    float       m_grenade;
+    float       m_shotgun;
+    float       m_tommy;
+
     float       aggression;
     float       retreat_hp;
     float       engage_dist;
@@ -170,9 +261,16 @@ typedef struct {
     float       strafe_freq;
     float       jump_rate;
     float       crouch_rate;
+    float       crouch_tap_rate;
     float       move_pace;
     float       aim_turn_speed;
     float       flick_bias;
+    float       high_ground_bias;
+    float       rearm_discipline;
+    float       item_camp_bias;
+    float       item_route_bias;
+    float       voice_taunt_rate;
+    float       movement_tech;
     float       hmg_priority;
 
     float       w_dm[JB_W_COUNT];
@@ -187,24 +285,73 @@ typedef struct {
     float       dm_item_greed;
     float       dm_third_party;
 
+    /* Continuous Bagman playstyle affinities (0..1) */
+    qboolean    has_v2_affinities;
+    float       bm_cash_drive;
+    float       bm_raid_drive;
+    float       bm_slay_drive;
+    float       bm_anchor_bias;
+    float       bm_raid_stealth;
+    float       bm_carrier_focus;
+    float       bm_thief_chase;
+    float       chase_bias;
+    float       revenge_drive;
+
+    /* Legacy role fields retained strictly as fallback when reading old v1 .jbp files */
     float       bm_role_runner;
     float       bm_role_raider;
     float       bm_role_defender;
     float       bm_role_slayer;
+
     float       bm_deposit_threshold;
     float       bm_deposit_greedy;
     float       bm_carrier_caution;
     float       bm_safe_defense;
 
     float       chat_rate; /* lines per 10 min */
-    char        taunts[JB_T_COUNT][JB_MAX_TAUNTS_PER_CAT][JB_MAX_TAUNT_LEN];
+    jb_taunt_entry_t taunts[JB_T_COUNT][JB_MAX_TAUNTS_PER_CAT];
     int         taunt_counts[JB_T_COUNT];
+    jb_taunt_entry_t directed_death[JB_MAX_DIRECTED_TAUNTS];
+    int         num_directed_death;
+    jb_taunt_entry_t directed_kill[JB_MAX_DIRECTED_TAUNTS];
+    int         num_directed_kill;
     jb_rival_taunt_t rivals[JB_MAX_RIVAL_TAUNTS];
     int              num_rivals;
+    jb_rival_target_t rival_targets[JB_MAX_RIVAL_TARGETS];
+    int               num_rival_targets;
 
     jb_map_zone_t zones[JB_MAX_MAP_ZONES];
     int           num_zones;
 } jb_persona_t;
+
+/* =========================================================================
+ * Live Team & Match-State Sitrep (scans ALL alive teammates: humans + bots)
+ * ========================================================================= */
+typedef struct {
+    int         team_size;
+    int         enemy_team_size;
+    int         mates_with_hmg;
+    int         mates_at_cash;
+    int         mates_raiding;
+    int         mates_guarding_safe;
+    int         mates_anchoring;
+    int         mates_depositing;
+    int         mates_escorting;
+    int         mates_crusher_overwatch;
+
+    edict_t     *friendly_carrier;
+    qboolean    friendly_carrier_is_human;
+    int         friendly_carrier_cash;
+    vec3_t      friendly_carrier_pos;
+
+    float       match_time_remaining;   /* < 0 if no timelimit */
+    float       cash_ratio_my;          /* 0..1 of cashlimit (0 if no limit) */
+    float       cash_ratio_enemy;
+    int         score_diff;             /* team_cash[my] - team_cash[enemy] */
+    qboolean    broke_cash_push;
+    qboolean    desperate_raid_surge;
+    qboolean    late_lead_protect;
+} jb_team_sitrep_t;
 
 /* =========================================================================
  * Persistent ReaperBot Map Knowledge Graph
@@ -213,12 +360,30 @@ typedef struct {
     int             to;
     byte            move_type;
     byte            is_hint;
+    byte            flags;          /* JB_EF_PROTECTED etc. */
+    byte            pad;
+    short           trick_idx;      /* -1 for non-trick, or index into jb_nav.tricks[] */
     unsigned short  successes;
     unsigned short  failures;
     float           dist;
-    float           launch_yaw;     /* Takeoff yaw (deg) for JB_EDGE_JUMP */
-    float           launch_speed;   /* Horizontal launch speed (u/s) for JB_EDGE_JUMP */
+    float           launch_yaw;     /* Takeoff yaw (deg) for JB_EDGE_JUMP / JB_EDGE_TRICK */
+    float           launch_speed;   /* Horizontal launch speed (u/s) for JB_EDGE_JUMP / JB_EDGE_TRICK */
 } jb_edge_t;
+
+typedef struct {
+    byte            subtype;                            /* JB_TRICK_* */
+    byte            num_performers;
+    byte            from_jbt;                           /* 1 = demo-seeded .jbt, 0 = live learned */
+    byte            pad;
+    vec3_t          runup_pos;                          /* Approach start (~160..240u back) */
+    vec3_t          takeoff_pos;
+    vec3_t          apex_pos;                           /* Mid-air bend (curved) or intermediate lip (double) */
+    vec3_t          landing_pos;
+    float           launch_yaw;
+    float           launch_speed;
+    float           launch_vz;
+    unsigned int    performer_hashes[JB_MAX_TRICK_PERFORMERS];
+} jb_trick_meta_t;
 
 typedef struct {
     vec3_t      origin;
@@ -245,6 +410,23 @@ typedef struct {
     edict_t     *ent;           /* live world entity pointer (re-linked on map load) */
     char        classname[32];
 } jb_known_item_t;
+
+typedef struct {
+    edict_t     *ent;
+    vec3_t      origin;
+    float       radius;
+    float       loudness;
+} jb_ambient_emitter_t;
+
+typedef struct {
+    edict_t     *blocker;
+    vec3_t      blocker_center;
+    edict_t     *opener;
+    vec3_t      opener_center;
+    qboolean    is_button;
+    qboolean    shootable;
+    int         opener_node;
+} jb_switch_gate_t;
 
 typedef struct {
     qboolean        loaded;
@@ -327,6 +509,18 @@ typedef struct {
         int         top_node;
     } elevators[JB_MAX_ELEVATORS];
 
+    /* Continuous looping ambient sound emitters (for volume-masked acoustic hearing) */
+    int                  num_ambient_emitters;
+    jb_ambient_emitter_t ambient_emitters[JB_MAX_AMBIENT_EMITTERS];
+
+    /* Generalized non-safe switch-gated blockers (e.g., dukeburger kitchen force-field button) */
+    int              num_switch_gates;
+    jb_switch_gate_t switch_gates[JB_MAX_SWITCH_GATES];
+
+    /* Demo-seeded (.jbt) & live-learned human trick-jump shortcuts (persisted in .jbk v7) */
+    int              num_tricks;
+    jb_trick_meta_t  tricks[JB_MAX_TRICKS];
+
     /* Team-wide safe-raid alert state */
     float           safe_raid_time[3];
     vec3_t          safe_raid_pos[3];
@@ -338,7 +532,7 @@ typedef struct {
 } jb_map_knowledge_t;
 
 /* =========================================================================
- * Per-Actor Trail Tracker (tracks BOTH humans and bots for ReaperBot learning)
+ * Per-Actor Trail & Context Trackers (tracks BOTH humans and bots; ABI-safe)
  * ========================================================================= */
 #define JB_MAX_AIR_SAMPLES      64
 
@@ -356,12 +550,46 @@ typedef struct {
     qboolean    in_air_arc;
     qboolean    air_was_jump;
     vec3_t      takeoff_pos;
+    vec3_t      takeoff_runup;
     float       takeoff_yaw;
     float       takeoff_speed;
+    float       takeoff_vz;
+    float       max_air_vz;
     float       takeoff_time;
     vec3_t      air_samples[JB_MAX_AIR_SAMPLES];
     int         num_air_samples;
+
+    /* Grounded run-up anchor ring (~160..240u back) + two-tap double-jump chain memory (<= 0.65s) */
+    vec3_t      runup_ring[JB_RUNUP_RING_LEN];
+    float       runup_ring_time[JB_RUNUP_RING_LEN];
+    int         runup_ring_head;
+    int         runup_ring_count;
+    float       last_runup_sample_time;
+    qboolean    has_prev_hop;
+    float       prev_hop_start_t;
+    float       prev_hop_land_t;
+    vec3_t      prev_hop_runup;
+    vec3_t      prev_hop_takeoff;
+    vec3_t      prev_hop_land;
+    float       prev_hop_yaw;
+    float       prev_hop_speed;
+    float       prev_hop_vz;
+    int         prev_hop_takeoff_node;
 } jb_trail_t;
+
+typedef struct {
+    vec3_t      last_pos;
+    float       last_update_time;
+    float       slow_duration;                  /* seconds with speed < 75 u/s (for [ambush_camp]) */
+    float       dmg_dealt[MAX_CLIENTS];         /* damage dealt to victim slot in recent window */
+    float       dmg_dealt_time[MAX_CLIENTS];
+    float       first_hurt_by_time[MAX_CLIENTS];/* start of current exchange (for fast TTK [melted]) */
+    int         kill_streak;                    /* kills in current life (for [dominated]) */
+    float       last_killed_by_time[MAX_CLIENTS];
+    byte        recent_killed_by[MAX_CLIENTS];  /* deaths to attacker within 45s */
+    int         last_bagcash;                   /* bagcash right before death (for [bag_robbed]) */
+    qboolean    greeted_humans;
+} jb_player_track_t;
 
 /* =========================================================================
  * Per-Bot Runtime AI State (sidecar indexed by client slot 0..MAX_CLIENTS-1)
@@ -387,8 +615,7 @@ typedef struct {
     jb_persona_t    profile;        /* active copy (allows per-bot skill/variance tweaks) */
     float           skill_mult;     /* per-bot multiplier combined with jb_skill */
     int             desired_team;   /* 0=DM, 1=Dragons, 2=Nikki */
-    int             bm_role;        /* JB_ROLE_* */
-    float           role_eval_time;
+    float           decision_seed;  /* subtle per-bot utility jitter */
 
     /* Timing (strictly dt-based, safe at 10Hz..60Hz) */
     float           last_think_time;
@@ -406,6 +633,11 @@ typedef struct {
     edict_t         *goal_ent;
     vec3_t          goal_pos;
 
+    /* Bounded safe-camper-safe lane anchoring (JB_GOAL_BM_ANCHOR) */
+    float           anchor_hold_until;
+    float           anchor_peek_next;
+    float           anchor_peek_dir;
+
     /* Path following */
     int             path[JB_MAX_PATH];
     int             path_len;
@@ -415,7 +647,7 @@ typedef struct {
     int             cur_node;
     int             prev_node;
 
-    /* Active JB_EDGE_JUMP & Q2 air-control execution */
+    /* Active JB_EDGE_JUMP / JB_EDGE_TRICK & Q2 air-control execution */
     qboolean        air_jumping;
     int             jump_from_node;
     int             jump_to_node;
@@ -423,6 +655,21 @@ typedef struct {
     float           jump_launch_yaw;
     float           jump_launch_speed;
     float           jump_start_time;
+
+    /* Phase 1C Trick-Jump state machine & per-bot whiff/taboo tracker (1-2 attempt cap + 15s taboo) */
+    int             trick_phase;        /* JB_TPHASE_* */
+    int             trick_idx;          /* active jb_nav.tricks[] index, or -1 */
+    int             trick_from_node;
+    int             trick_to_node;
+    int             trick_land_node;
+    float           trick_phase_start;
+    qboolean        trick_jump_released;
+    qboolean        trick_double_fired;
+    struct {
+        int         trick_idx;
+        int         attempts;
+        float       taboo_until;
+    } trick_track[JB_MAX_TRICK_TRACK];
 
     /* Continuous smooth steering, decoupled human gaze & curiosity exploration */
     vec3_t          explore_dir;
@@ -432,7 +679,7 @@ typedef struct {
     float           yaw_vel;            /* angular velocity (deg/s) for critically damped gaze */
     float           pitch_vel;          /* pitch angular velocity (deg/s) */
     int             gaze_mode;          /* JB_GAZE_CRUISE / ALERT / COMBAT */
-    float           gaze_hold_until;    /* tactical hold timer (defender angles / glances) */
+    float           gaze_hold_until;    /* tactical hold timer (anchor angles / glances) */
     float           gaze_hold_yaw;      /* held yaw for smooth glance/hold */
     float           smooth_wish_yaw;    /* low-pass filtered movement yaw (independent of gaze!) */
     float           last_feeler_side;   /* -1 or +1 obstacle pass-side commitment */
@@ -441,6 +688,8 @@ typedef struct {
     float           next_strafe_flip;
     float           jump_cooldown;
     float           crouch_until;
+    float           crouch_tap_until;
+    float           next_crouch_tap_time;
     float           ladder_time;
 
     /* Anti-stuck, anti-spin, rolling box-trap detector & unreachable-goal blacklist */
@@ -464,7 +713,7 @@ typedef struct {
     float           cash_spot_cooldown_until;
     vec3_t          cash_spot_cooldown_pos;
 
-    /* Interactive doors, safe switches, trigger_push jump pads & crusher denial */
+    /* Interactive doors, safe switches, generalized switch-gates, breakables, jump pads & crusher denial */
     edict_t         *activate_target;
     vec3_t          activate_pos;
     float           activate_until;
@@ -472,6 +721,11 @@ typedef struct {
     int             switch_safe_idx;
     int             switch_opener_idx;
     float           switch_hold_until;
+    int             gate_idx;
+    float           gate_hold_until;
+    edict_t         *breakable_target;
+    vec3_t          breakable_pos;
+    float           breakable_until;
     edict_t         *denial_target;
     vec3_t          denial_pos;
     float           denial_until;
@@ -480,18 +734,26 @@ typedef struct {
     vec3_t          push_pad_vel;
     float           elev_wait_start;
 
-    /* Combat, perception & tactical threat anticipation */
+    /* Combat, realistic mouse tracking, volume-masked hearing & tactical anticipation */
     edict_t         *enemy;
     vec3_t          enemy_last_pos;
     vec3_t          enemy_last_vel;
+    vec3_t          enemy_prev_strafe_vel;
+    float           strafe_lag_until;
+    float           target_switch_until;
+    float           flick_overshoot_yaw;
     float           enemy_seen_time;
     float           enemy_first_seen;   /* for realistic reaction delay */
     float           enemy_lost_time;
-    vec3_t          threat_pos;         /* recent gunfire / safe-raid / re-peek cue */
+    vec3_t          threat_pos;         /* recent gunfire / safe-raid / acoustic cue */
     float           threat_time;
     float           last_hurt_time;
     vec3_t          last_hurt_dir;
     edict_t         *last_attacker;
+    float           burst_dmg_accum;
+    float           burst_dmg_window_end;
+    vec3_t          cover_duck_pos;
+    float           cover_duck_until;
     float           burst_on_until;
     float           burst_off_until;
     float           aim_err_yaw;
@@ -503,16 +765,37 @@ typedef struct {
     float           kill_linger_until;
     vec3_t          kill_linger_pos;
 
+    /* Volume-masked acoustic state */
+    float           local_noise_level;
+    float           last_ambient_sample_time;
+    float           cached_ambient_noise;
+
+    /* Anti-feed death memory & revenge tracking */
+    vec3_t          last_death_pos;
+    float           last_death_time;
+    edict_t         *last_killer_ent;
+    float           revenge_until;
+
     /* Personal item knowledge (honest fog-of-war + team sharing) */
     byte            item_seen[JB_MAX_ITEMS_KNOWN];
 
-    /* Contextual chat & taunts */
+    /* Contextual chat, voice taunts & directed history */
     float           next_chat_time;
     float           next_teams_chat_time;
+    float           next_voice_taunt_time;
     float           pending_chat_time;
+    float           pending_chat_queued_at;
+    qboolean        pending_chat_is_gg;
     char            pending_chat_msg[JB_MAX_TAUNT_LEN];
     int             last_taunt_idx[JB_T_COUNT];
     byte            killed_by_count[MAX_CLIENTS];
+
+    /* Test / Debug sandbox puppet overrides (admin/listen/cheats only) */
+    int             test_pace_mode;
+    float           test_pace_until;
+    edict_t         *test_follow_ent;
+    float           test_force_crouch_until;
+    float           test_force_fire_until;
 
     /* Live telemetry for verification & debug overlay */
     int             total_stuck_recoveries;
@@ -520,6 +803,7 @@ typedef struct {
     int             total_pickups;
     float           total_dist_moved;
     vec3_t          last_frame_pos;
+    float           anchor_time_total;
 
     /* Gaze smoothness, wall-stuck & decision telemetry (Gates 3 & 4) */
     float           active_time;            /* total alive playing seconds */
@@ -534,11 +818,14 @@ typedef struct {
     float           cruise_pitch_abs_total; /* cumulative |pitch| (deg) while cruising */
     int             goal_switches;          /* count of distinct macro goal changes */
 
-    /* Interactive world mechanics telemetry (Phase 2: 26-map sweep) */
-    int             doors_activated;        /* untargeted doors opened via Cmd_Activate_f */
-    int             switches_activated;     /* func_button switches activated via Cmd_Activate_f */
-    int             jump_pads_used;         /* trigger_push jump pads ridden */
-    int             door_denials;           /* shoot-to-close crusher/door denial shots */
+    /* Interactive world mechanics & trick-jump telemetry */
+    int             doors_activated;
+    int             switches_activated;
+    int             jump_pads_used;
+    int             door_denials;
+    int             tricks_attempted;
+    int             tricks_landed;
+    int             trick_whiffs;
 } jb_bot_t;
 
 /* =========================================================================
@@ -572,6 +859,10 @@ extern cvar_t *jb_debug;
 extern cvar_t *jb_save_knowledge;
 extern cvar_t *jb_use_nod_hints;
 extern cvar_t *jb_pregame_time;
+extern cvar_t *jb_allow_doppelganger;
+extern cvar_t *jb_debug_menu;
+extern cvar_t *jb_behav_mask;
+extern cvar_t *sv_reload_cancel;
 
 extern jb_persona_t         jb_personas[JB_MAX_PERSONAS];
 extern int                  jb_num_personas;
@@ -579,15 +870,17 @@ extern jb_persona_t         jb_generic_persona;
 extern jb_map_knowledge_t   jb_nav;
 extern jb_bot_t             jb_bots[MAX_CLIENTS];
 extern jb_trail_t           jb_trails[MAX_CLIENTS];
+extern jb_player_track_t    jb_player_track[MAX_CLIENTS];
 extern jb_map_cfg_t         jb_map_cfg;
 
 /* =========================================================================
  * Public Entrypoints Called From MonkeyMod Hooks
  * ========================================================================= */
 
-/* MonkeyMod weapon clip & +activate helpers */
+/* MonkeyMod weapon clip, +activate & voice-taunt helpers */
 extern int  QweryClipIndex(gitem_t *item);
 extern void Cmd_Activate_f(edict_t *ent);
+extern void Cmd_Wave_f(edict_t *ent, edict_t *other, int who);
 
 /* jb_main.c */
 void        JB_InitGame(void);
@@ -596,14 +889,22 @@ void        JB_LevelInit(const char *mapname);
 void        JB_LevelExit(void);
 void        JB_RunFrame(void);
 qboolean    JB_ServerCommand(void);
+qboolean    JB_ClientCommand(edict_t *ent, const char *cmd);
+qboolean    JB_BehavEnabled(unsigned int flag);
+unsigned int JB_GetBehavMask(void);
 void        JB_OnHumanConnect(edict_t *ent);
 void        JB_OnHumanDisconnect(edict_t *ent);
+void        JB_OnHumanChat(edict_t *speaker, const char *msg);
 void        JB_OnPlayerDamage(edict_t *targ, edict_t *attacker, vec3_t dir, int damage);
 void        JB_OnPlayerKilled(edict_t *targ, edict_t *attacker, int mod);
 void        JB_OnItemPickup(edict_t *item_ent, edict_t *picker);
 void        JB_OnSafeSteal(edict_t *thief, int victim_team, int amount);
 void        JB_OnSafeDeposit(edict_t *player, int team, int amount);
 void        JB_OnGunSound(edict_t *shooter, vec3_t pos);
+void        JB_OnSoundEvent(edict_t *source_ent, vec3_t pos, float loudness);
+void        JB_SyncDebugStateToClient(edict_t *ent);
+void        JB_SyncDebugStateAll(void);
+qboolean    JB_IsDebugHudEnabled(const edict_t *ent);
 
 edict_t     *JB_SpawnBot(const char *name_or_generic, int team, float skill_mult, qboolean pinned);
 qboolean    JB_RemoveBot(const char *selector);
@@ -611,6 +912,7 @@ void        JB_RemoveAllBots(void);
 qboolean    JB_SetBotTeam(const char *botname, int team);
 int         JB_CountBots(int team_filter);
 int         JB_CountActiveHumans(int team_filter);
+int         JB_CountConnectedHumans(void);
 qboolean    JB_IsBot(const edict_t *ent);
 qboolean    JB_IsSpawningBot(void);
 jb_bot_t    *JB_GetBot(const edict_t *ent);
@@ -622,9 +924,18 @@ void        JB_Say(edict_t *bot_ent, const char *msg);
 /* jb_persona.c */
 void        JB_LoadAllPersonas(void);
 int         JB_FindPersonaByName(const char *name);
+float       JB_GetPersonaModeSkill(const jb_persona_t *p, qboolean is_bagman);
+float       JB_GetPersonaBalanceSkill(const jb_persona_t *p, qboolean is_bagman);
+float       JB_GetPersonaRivalLift(const jb_persona_t *p, const edict_t *other_ent);
+qboolean    JB_MakeShortNickname(const char *raw_name, char *out, size_t cap);
+qboolean    JB_GetPlayerNickname(const edict_t *ent, char *out, size_t cap);
+unsigned short JB_ParseTauntCondTags(const char *raw, char *clean_out, size_t clean_cap);
 void        JB_InitGenericProfile(jb_persona_t *out, char *name_out, size_t name_cap, int seed);
 void        JB_QueueTaunt(edict_t *bot_ent, int category, float chance_mult);
+void        JB_QueueTauntEx(edict_t *bot_ent, int category, unsigned short event_conds, float chance_mult);
 void        JB_QueueRivalTaunt(edict_t *bot_ent, edict_t *other_ent, qboolean is_kill, float chance_mult);
+void        JB_QueueDirectedTaunt(edict_t *bot_ent, edict_t *other_ent, qboolean is_kill, unsigned short event_conds, float chance_mult);
+void        JB_QueueGreetingReply(edict_t *bot_ent, float delay_sec);
 void        JB_ResetChatTimers(void);
 void        JB_PumpChat(edict_t *bot_ent, jb_bot_t *b);
 const char  *JB_GetPersonaSkin(const jb_persona_t *p, int team);
@@ -650,6 +961,11 @@ void        JB_NavBlacklistGoal(jb_bot_t *b, int item_idx, edict_t *ent, const v
 qboolean    JB_NavIsGoalBlacklisted(const jb_bot_t *b, int item_idx, const edict_t *ent, const vec3_t pos);
 void        JB_NavResetBoxTrap(jb_bot_t *b, const vec3_t origin);
 void        JB_NavRecordEdgeResult(int from_node, int to_node, qboolean success);
+unsigned int JB_HashSlug(const char *s);
+qboolean    JB_NavTrickHasPerformer(const jb_trick_meta_t *tm, const char *slug);
+qboolean    JB_NavIsTrickTaboo(const jb_bot_t *b, int trick_idx);
+void        JB_NavRecordTrickResult(jb_bot_t *b, int trick_idx, qboolean landed);
+int         JB_NavAddTrickEdge(int takeoff_node, int air_node, int landing_node, const jb_trick_meta_t *meta, qboolean protected_edge);
 void        JB_NavEstimateMapSize(void);
 int         JB_NavFindSafeIndex(const edict_t *safe_ent, const vec3_t pos, int team);
 qboolean    JB_NavPickBestSafe(const edict_t *bot_ent, const jb_bot_t *b, int team, vec3_t out_pos, edict_t **out_ent);
@@ -657,6 +973,9 @@ qboolean    JB_NavIsSafeBlocked(int safe_idx, qboolean *needs_switch_out);
 qboolean    JB_NavIsInsideSafeVault(const vec3_t pos, int safe_idx);
 int         JB_NavFindSafeOpener(const vec3_t pos, int safe_idx, qboolean inside_only, qboolean allow_shootable);
 qboolean    JB_NavFindBlockingDoor(edict_t *bot_ent, const jb_bot_t *b, const vec3_t steer_dir, const vec3_t wish_dir, edict_t **out_door, vec3_t out_center, int *out_safe_idx);
+int         JB_NavFindBlockingSwitchGate(edict_t *bot_ent, const vec3_t steer_dir, const vec3_t wish_dir);
+qboolean    JB_NavFindBlockingBreakable(edict_t *bot_ent, const vec3_t steer_dir, edict_t **out_ent, vec3_t out_center);
+float       JB_NavSampleAmbientNoise(const vec3_t pos);
 qboolean    JB_NavPointInHazardPush(const vec3_t pos);
 int         JB_NavFindJumpPadForGoal(const vec3_t origin, const vec3_t goal_pos, float max_dist);
 int         JB_NavPickFrontierToward(const edict_t *bot_ent, const jb_bot_t *b, const vec3_t goal_pos);
@@ -665,8 +984,10 @@ float       JB_AngleMod(float a);
 float       JB_AngleDiff(float target, float current);
 
 /* jb_brain.c */
+void        JB_BrainBuildTeamSitrep(edict_t *bot_ent, jb_bot_t *b, jb_team_sitrep_t *out);
 void        JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd);
-void        JB_BrainUpdateBagmanRole(edict_t *bot_ent, jb_bot_t *b);
+const char  *JB_GoalTypeName(int goal_type);
+int         JB_BotDominantStyleIndex(const jb_persona_t *p);
 qboolean    JB_BotHasHMG(const edict_t *ent);
 qboolean    JB_BotHasHMGCooling(const edict_t *ent);
 qboolean    JB_BotHasRealWeapon(const edict_t *ent);
@@ -680,6 +1001,8 @@ float       JB_BotComputeDepositScore(const jb_persona_t *prof, int cur_cash, in
                                       qboolean cash_spot_empty);
 qboolean    JB_BotShouldCarrierDisengage(const edict_t *bot_ent, const jb_bot_t *b,
                                          float enemy_dist, qboolean for_firing);
+qboolean    JB_BotShouldStealthHoldFire(const edict_t *bot_ent, const jb_bot_t *b,
+                                        const edict_t *enemy, float enemy_dist);
 void        JB_CombatUpdateTarget(edict_t *bot_ent, jb_bot_t *b, float dt);
 void        JB_CombatSelectWeapon(edict_t *bot_ent, jb_bot_t *b, float enemy_dist);
 void        JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd);
@@ -691,5 +1014,17 @@ void        JB_SmoothAnglesEx(jb_bot_t *b, float dt, int gaze_mode, float max_tu
 void        JB_PopLoadMapConfig(const char *mapname);
 void        JB_PopThink(void);
 void        JB_PopPrintStatus(void);
+void        JB_GetEffectiveTargets(int *out_dm_total, int *out_t1, int *out_t2);
+qboolean    JB_RemoveBalancedBot(void);
+void        JB_RebalanceTeams(void);
+int         JB_PopGetBotMode(void);
+void        JB_PopCaptureServerDefaults(void);
+void        JB_PopRestoreServerDefaults(void);
+qboolean    JB_VoteStart(edict_t *ent, const char *subcmd, const char *arg);
+void        JB_VoteApplyPassed(void);
+void        JB_VoteAnnounceFailed(qboolean timed_out);
+void        JB_VoteClear(void);
+void        JB_PopSyncBotState(edict_t *ent);
+void        JB_PopSyncBotStateAll(void);
 
 #endif /* JB_BOT_H */

@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: armagon_max (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 1248 -1082 25 1169 -1060 25 1112 -956 49 946 -991 29 137.8 363 256 2 cooling | -
+trick curved_ramp 1125 -959 28 1060 -820 30 1056 -642 50 1198 -549 32 116.7 440 245 2 none | taint

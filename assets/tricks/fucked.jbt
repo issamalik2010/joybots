@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: fucked (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 742 276 3 582 360 3 529 385 36 514 398 44 152.4 237 295 2 none | louie68
+trick double 1364 -1134 44 1246 -1207 24 1104 -1243 80 1080 -1246 88 -160.3 341 340 2 none | mrdamage elfor

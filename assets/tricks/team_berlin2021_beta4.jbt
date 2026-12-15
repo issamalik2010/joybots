@@ -1,0 +1,10 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_berlin2021_beta4 (8 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -953 -1040 -712 -962 -1152 -659 -967 -1295 -562 -960 -1327 -568 -93.0 301 380 17 cashspawn | joyeuse mrdamage louie68 taint elfor
+trick ramp -666 -1711 -675 -654 -1557 -630 -650 -1418 -558 -652 -1392 -564 88.1 369 396 7 cashspawn | louie68 taint titan
+trick curved_ramp -789 -1077 -712 -650 -963 -712 -638 -944 -677 -644 -912 -664 39.3 233 262 1 cooling | taint
+trick ramp -626 -1829 -712 -823 -1814 -709 -1034 -1858 -620 -1034 -1858 -620 -176.3 311 245 1 cooling | louie68
+trick ramp -358 -952 -712 -536 -928 -712 -630 -915 -664 -645 -910 -664 172.4 378 308 1 cooling | taint
+trick ramp -900 -737 -712 -738 -824 -712 -698 -867 -664 -681 -870 -664 -49.6 394 328 1 cooling | titan
+trick double -705 -1707 -665 -650 -1545 -625 -750 -1348 -547 -782 -1284 -539 114.5 356 311 3 cashspawn | elfor
+trick strafe -1056 -1335 -568 -1000 -1427 -568 -937 -1518 -525 -905 -1661 -581 -77.8 303 240 4 bazooka | elfor joyeuse taint

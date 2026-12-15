@@ -1,0 +1,10 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_roadtripnight (8 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -439 -678 -228 -265 -720 -228 -56 -788 -174 -56 -788 -174 -13.7 440 290 1 hmg | killa
+trick ramp 579 423 -232 472 428 -231 386 395 -179 365 389 -168 -166.3 322 370 3 none | taint titan willynelson
+trick curved_ramp -912 157 -232 -744 128 -232 -612 109 -144 -569 130 -128 -15.3 333 411 2 none | killa mrdamage
+trick curved_ramp 20 -758 -206 -39 -669 -206 -92 -616 -124 -143 -572 -114 123.4 268 351 2 none | rossi taint
+trick curved_ramp 408 403 -108 312 339 -86 191 240 6 124 87 -72 -146.2 356 394 2 none | elfor
+trick ramp -44 807 -150 -81 939 -240 -97 1077 -120 -91 1095 -125 100.8 334 423 2 none | elfor titan
+trick ramp 456 437 -168 308 406 -128 157 355 -61 127 346 -66 -163.3 272 404 2 none | taint louie68
+trick strafe 183 -140 -104 182 -26 -104 193 197 -42 197 339 -72 87.2 300 254 3 none | joyeuse

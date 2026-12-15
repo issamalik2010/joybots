@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: smallsteel4b (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -144 410 24 -136 525 24 -141 622 81 -140 623 81 88.2 300 254 3 none | joyeuse kuba18i
+trick ramp 278 162 24 287 42 28 248 34 128 248 11 84 -116.8 344 460 1 armor | elfor

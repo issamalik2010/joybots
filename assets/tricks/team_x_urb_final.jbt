@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_x_urb_final (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 1080 19 269 1050 119 280 1054 188 313 1074 202 328 87.9 306 260 8 safebag | louie68 joyeuse
+trick curved_ramp 814 -375 24 938 -409 26 982 -434 123 1032 -384 64 -19.8 264 240 2 none | louie68

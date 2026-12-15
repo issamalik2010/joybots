@@ -1,0 +1,7 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_tsunami_2026_beta (5 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -976 -477 88 -967 -567 88 -903 -608 141 -839 -579 198 -38.3 328 259 10 cooling | joyeuse n_m mrdamage
+trick curved_ramp -1002 -574 88 -844 -585 184 -819 -537 220 -789 -538 216 58.2 220 260 3 cooling | joyeuse n_m louie68
+trick double 152 -2850 88 3 -2749 88 -43 -2719 136 -116 -2754 184 146.1 302 260 1 cooling | joyeuse
+trick ramp 113 -618 24 41 -830 56 -75 -925 132 -165 -1001 95 -145.5 291 340 2 none | n_m louie68
+trick strafe -651 -669 93 -580 -834 93 -453 -1052 119 -415 -1208 101 -66.8 337 275 2 none | n_m

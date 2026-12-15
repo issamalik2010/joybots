@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: aerowalk (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -689 -831 248 -804 -826 248 -885 -778 287 -886 -711 296 149.5 335 259 2 none | joyeuse elfor

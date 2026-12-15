@@ -1818,6 +1818,13 @@ void Cmd_Say_f (edict_t *ent, qboolean team, qboolean arg0)
 	}
 
 	strcpy( ent->client->flood_lastmsg, text );
+
+	if (!JB_IsBot(ent) && !team)
+	{
+		const char *colon = strstr(text, ": ");
+		if (colon)
+			JB_OnHumanChat(ent, colon + 2);
+	}
 	
 	if (dedicated->value)
 		gi.cprintf(NULL, PRINT_CHAT, "%s", text);
@@ -2026,6 +2033,9 @@ void Cmd_Yes_f (edict_t *ent)
 						Com_sprintf (command, sizeof(command), "gamemap \"%s\"\n", votemap);
 					gi.AddCommandString (command);
 					break;
+				case VOTE_ON_BOTS:
+					JB_VoteApplyPassed();
+					break;
 			}
 			for_each_player (dude,i)
 			{
@@ -2069,6 +2079,9 @@ void Cmd_No_f (edict_t *ent)
 				case VOTE_ON_MAP:
 					gi.bprintf(PRINT_HIGH, "The map change request has been voted down\n");
 					break;
+				case VOTE_ON_BOTS:
+					JB_VoteAnnounceFailed(false);
+					break;
 			}
 			for_each_player (dude,i)
 			{
@@ -2087,8 +2100,8 @@ void Cmd_Vote_f (edict_t *ent, char *vote)
 		Cmd_Yes_f (ent);
 	else if (Q_stricmp (vote, "no") == 0)
 		Cmd_No_f (ent);
-	else
-		cprintf(ent, PRINT_HIGH, "Vote YES or NO\n");
+	else if (!JB_VoteStart (ent, vote, gi.argv(2)))
+		cprintf(ent, PRINT_HIGH, "Vote YES or NO (or: bots, nobots, levelbots, botskill, botchat, morebots, lessbots, botcount)\n");
 }
 
 void Cmd_Elect_f (edict_t *ent)
@@ -3405,6 +3418,8 @@ void ClientCommand (edict_t *ent)
 		Cmd_MOTD_f(ent);
 	else if (Q_stricmp (cmd, "menu") == 0)
 		Cmd_JBMenu_f(ent);
+	else if (JB_ClientCommand(ent, cmd))
+		return;
 
 	//taunt commands
 	else if (Q_stricmp (cmd, "kingpin") == 0) 

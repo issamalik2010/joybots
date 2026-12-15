@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: dm_coretex2 (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 36 79 248 -63 36 248 -112 -6 287 -121 -39 312 -134.9 316 247 2 bazooka | joyeuse

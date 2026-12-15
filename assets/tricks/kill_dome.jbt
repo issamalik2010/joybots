@@ -1,0 +1,10 @@
+# Joybots Demo-Mined Trick-Jump Hints: kill_dome (8 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -93 478 -192 1 424 -192 117 298 -179 194 140 -192 -13.7 322 256 2 hmg | joyeuse louie68
+trick double -1 -324 -172 -109 -201 -189 -171 -104 -146 -161 -54 -128 119.7 334 340 2 cooling | bdub louie68
+trick double 21 -231 -192 -64 -49 -160 -107 35 -134 -193 51 -101 141.4 409 340 2 cooling | louie68 taint
+trick double -557 216 -192 -426 76 -188 -281 -25 -125 -276 -32 -116 -43.9 307 311 2 cooling | louie68
+trick double 186 133 -192 -5 181 -192 -29 143 -176 -112 -46 -128 -147.8 328 340 1 cooling | louie68
+trick double -601 -234 -192 -420 -158 -192 -285 -116 -131 -185 -63 -128 11.1 339 340 1 cooling | louie68
+trick double -173 490 -192 -185 313 -186 -167 139 -160 -160 36 -115 -84.0 309 278 1 cooling | louie68
+trick curved_ramp -239 283 -192 -185 91 -144 -167 75 -105 -121 75 -90 -54.9 300 340 1 cooling | louie68

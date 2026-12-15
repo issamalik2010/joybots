@@ -1,0 +1,18 @@
+# Joybots Demo-Mined Trick-Jump Hints: hw_halloween6_b1 (16 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 191 -975 32 309 -900 39 404 -860 102 436 -831 104 28.4 284 390 5 none | trickle louie68
+trick strafe 561 -560 112 540 -389 112 572 -295 154 588 -153 112 66.8 358 272 2 cooling | louie68
+trick strafe 398 -874 79 532 -793 114 578 -675 149 600 -553 116 67.5 347 263 7 tommy | louie68 trickle
+trick curved_ramp -280 -820 62 -426 -826 112 -470 -594 118 -488 -504 155 124.6 374 266 2 tommy | -
+trick ramp -491 84 112 -386 -30 113 -195 -53 195 -191 -56 195 -7.3 306 268 3 none | elfor taint killa
+trick ramp -95 636 32 -237 696 33 -327 747 106 -396 765 112 128.7 285 375 3 none | killa willynelson
+trick ramp -66 965 32 -232 866 32 -317 793 98 -360 789 105 -140.9 307 371 3 none | trickle willynelson
+trick curved_ramp 600 -44 112 397 -47 114 340 -75 162 295 -73 173 -153.7 327 328 2 none | killa
+trick curved_ramp -127 -568 32 -255 -649 34 -226 -758 74 -113 -854 45 -95.4 334 240 2 none | -
+trick curved_ramp -360 -1127 32 -238 -1006 35 -194 -822 39 -260 -637 32 24.0 365 252 2 none | -
+trick ramp 167 -716 32 260 -766 32 398 -828 97 399 -832 97 -11.9 266 345 2 none | louie68
+trick ramp 197 966 32 298 868 32 375 807 82 381 805 82 -44.4 305 385 2 none | killa elfor
+trick strafe -505 282 112 -489 382 112 -496 487 156 -506 618 112 94.5 361 281 2 tommy | willynelson
+trick strafe 646 318 112 620 397 117 607 502 156 577 628 112 97.3 362 249 2 tommy | louie68
+trick strafe 420 1060 32 309 932 34 270 829 74 193 722 32 -110.9 342 240 2 shotgun | rossi
+trick strafe -534 -682 112 -531 -547 114 -529 -386 134 -525 -277 134 89.2 328 265 2 none | louie68

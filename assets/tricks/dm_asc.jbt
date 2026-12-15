@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: dm_asc (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 161 374 280 86 376 280 -88 382 357 -131 470 328 -178.1 300 265 1 hmg | killa
+trick ramp 64 433 280 -46 396 280 -50 342 328 -58 334 328 -99.4 276 402 1 hmg | taint

@@ -1,0 +1,22 @@
+# Joybots Demo-Mined Trick-Jump Hints: bcourt (20 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -450 -215 32 -374 -300 32 -338 -355 82 -328 -362 94 -54.8 301 256 5 none | centurion112 killa itzslayr joyeuse
+trick double -364 200 32 -262 222 32 -183 306 84 -125 346 100 27.5 238 258 3 none | joyeuse
+trick ramp -100 -217 42 -180 -295 37 -233 -379 96 -265 -384 96 -135.2 315 255 5 none | joyeuse louie68
+trick ramp 232 111 32 261 191 32 243 310 108 244 311 108 85.0 309 256 4 none | joyeuse
+trick ramp -439 145 32 -325 213 33 -253 295 90 -249 314 90 43.9 291 294 4 none | itzslayr killa centurion112 louie68
+trick curved_ramp 204 -305 32 24 -304 32 -185 -359 76 -340 -373 90 179.8 318 260 3 none | joyeuse killa
+trick curved_ramp -300 -368 72 -151 -368 72 -79 -367 115 -56 -427 117 -2.2 302 388 3 none | louie68 socratez
+trick ramp 362 -107 32 317 -256 36 306 -357 87 298 -389 89 -103.5 307 242 3 none | itzslayr killa
+trick double -486 -166 32 -358 -261 32 -308 -388 112 -259 -432 143 -66.5 350 290 2 none | taint killa
+trick double 292 -203 32 191 -261 32 120 -333 66 -80 -397 99 -159.7 321 258 2 none | louie68 joyeuse
+trick double -471 158 32 -342 272 52 -322 295 72 -352 358 113 0.0 220 460 2 none | taint
+trick ramp -176 160 32 -122 228 32 -92 312 102 -86 321 98 61.1 302 257 2 none | joyeuse savagekurtai
+trick double -79 265 62 33 236 32 107 305 82 132 318 92 22.5 312 451 2 none | killa
+trick double 380 -195 32 291 -273 32 247 -336 66 96 -376 92 -115.2 306 251 2 none | joyeuse
+trick ramp 39 240 32 -65 239 32 -186 287 87 -201 303 86 -178.9 300 251 2 none | itzslayr joyeuse
+trick ramp -136 -304 32 58 -368 78 240 -370 96 262 -371 89 1.7 340 240 2 none | louie68
+trick ramp -53 180 59 -175 210 32 -375 353 119 -379 368 116 150.2 343 262 2 none | kuba18i killa
+trick strafe 320 193 32 124 194 32 -28 197 37 -262 228 32 -179.8 345 288 2 none | kuba18i
+trick strafe -382 368 112 -234 354 112 -82 311 117 35 295 101 -11.3 306 268 2 none | kuba18i centurion112
+trick strafe -307 135 32 -185 23 32 -139 -64 77 -5 -225 40 -62.3 330 250 2 none | kuba18i

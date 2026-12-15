@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_fragcity_beta (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -13 -218 266 -25 -385 332 -97 -467 410 -180 -499 406 -119.4 320 364 6 none | rossi killa
+trick strafe -1693 982 200 -1636 895 201 -1528 864 244 -1399 837 203 -16.0 326 254 3 cooling | louie68
+trick curved_ramp -257 -316 200 -146 -222 195 -86 -214 236 -43 -186 232 17.4 312 250 2 none | willynelson killa

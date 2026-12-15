@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: nwth (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick strafe 313 334 664 197 200 664 138 131 707 35 17 664 -130.3 301 240 2 cooling | kuba18i louie68
+trick strafe 29 240 472 -55 271 477 -156 297 516 -281 348 472 167.8 291 240 2 hmg | louie68 kuba18i

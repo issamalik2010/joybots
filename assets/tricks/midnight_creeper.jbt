@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: midnight_creeper (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick strafe -403 -411 -168 -333 -556 -168 -257 -628 -125 -131 -697 -165 -45.2 334 264 2 cooling | corpus_cal
+trick double 89 -54 -168 47 60 -169 -2 132 -132 -12 177 -113 151.9 317 240 2 shotgun | joyeuse
+trick double -732 -130 24 -610 1 24 -579 100 72 -674 -12 96 47.0 322 240 1 armor | elfor

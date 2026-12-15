@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: kpq2-stone_circle (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 176 -380 -610 -7 -321 -609 -124 -277 -542 -152 -266 -548 159.0 313 337 3 none | louie68 thundergoose
+trick ramp -292 -415 -552 -141 -532 -572 -108 -656 -505 -108 -656 -505 -75.1 310 330 1 armor | thundergoose

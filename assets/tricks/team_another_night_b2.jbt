@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_another_night_b2 (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -1470 -73 195 -1650 -73 195 -1810 -71 300 -1862 -72 293 180.0 349 447 4 safebag | elfor rossi kore willynelson
+trick strafe 1749 -181 282 1831 -8 287 1845 89 330 1868 236 282 81.5 316 268 2 cooling | bdub

@@ -42,6 +42,7 @@ cvar_t          cvar_teamplay;
 cvar_t          cvar_dmflags;
 cvar_t          cvar_skill;
 cvar_t          cvar_gravity;
+cvar_t          cvar_chat;
 
 cvar_t          *jb_save_knowledge = &cvar_save;
 cvar_t          *jb_use_nod_hints  = &cvar_nod;
@@ -51,7 +52,11 @@ cvar_t          *teamplay          = &cvar_teamplay;
 cvar_t          *dmflags           = &cvar_dmflags;
 cvar_t          *jb_skill          = &cvar_skill;
 cvar_t          *sv_gravity        = &cvar_gravity;
+cvar_t          *jb_chat           = &cvar_chat;
 gitem_t         itemlist[4];
+jb_bot_t        jb_bots[MAX_CLIENTS];
+static unsigned int mock_behav_mask = JB_BEHAV_ALL;
+static char     mock_last_said[256];
 
 /* Mock geometry modes for deterministic physics/trace tests */
 static qboolean mock_pillar_enabled = false;
@@ -314,6 +319,11 @@ void Com_sprintf(char *dest, int size, char *fmt, ...)
 }
 
 int Q_stricmp(const char *s1, const char *s2) { return _stricmp(s1, s2); }
+int Q_strncasecmp(const char *s1, const char *s2, int n) { return _strnicmp(s1, s2, (size_t)n); }
+void JB_FormatBotName(const char *base, char *out, size_t outsize)
+{
+    Com_sprintf(out, (int)outsize, "+%s", base ? base : "Bot");
+}
 
 void vectoangles(vec3_t value1, vec3_t angles)
 {
@@ -334,9 +344,35 @@ void vectoangles(vec3_t value1, vec3_t angles)
     angles[ROLL] = 0.0f;
 }
 
-gitem_t *FindItem(char *pickup_name) { (void)pickup_name; return NULL; }
+gitem_t *FindItem(char *pickup_name)
+{
+    int i;
+    if (!pickup_name) return NULL;
+    for (i = 1; i < 4; i++)
+        if (itemlist[i].pickup_name && !Q_stricmp(itemlist[i].pickup_name, pickup_name))
+            return &itemlist[i];
+    return NULL;
+}
 int QweryClipIndex(gitem_t *item) { (void)item; return 0; }
 qboolean JB_BotHasHMGCooling(const edict_t *ent) { (void)ent; return false; }
+unsigned int JB_GetBehavMask(void) { return mock_behav_mask; }
+qboolean JB_BehavEnabled(unsigned int flag) { return (mock_behav_mask & flag) != 0; }
+unsigned char JB_GetBotPrefixByte(void) { return '+'; }
+qboolean JB_IsBot(const edict_t *ent) { return (ent && ent->jb_is_bot) ? true : false; }
+jb_bot_t *JB_GetBot(const edict_t *ent)
+{
+    int slot;
+    if (!ent || !g_edicts) return NULL;
+    slot = (int)(ent - g_edicts - 1);
+    if (slot < 0 || slot >= MAX_CLIENTS || !jb_bots[slot].active) return NULL;
+    return &jb_bots[slot];
+}
+void JB_Say(edict_t *bot_ent, const char *msg)
+{
+    (void)bot_ent;
+    strncpy(mock_last_said, msg ? msg : "", sizeof(mock_last_said) - 1);
+    mock_last_said[sizeof(mock_last_said) - 1] = '\0';
+}
 int JB_BotTotalCash(const edict_t *ent)
 {
     if (!ent || !ent->client)
@@ -344,7 +380,8 @@ int JB_BotTotalCash(const edict_t *ent)
     return ent->client->pers.currentcash + ent->client->pers.bagcash;
 }
 
-/* Pull in the real nav & combat implementations directly so static helpers & gaze controller are testable! */
+/* Pull in the real persona, nav & combat implementations directly! */
+#include "../bot/jb_persona.c"
 #include "../bot/jb_nav.c"
 #include "../bot/jb_combat.c"
 
@@ -585,8 +622,10 @@ int main(void)
                land_idx >= 0 ? jb_nav.nodes[land_idx].origin[2] : 0);
         assert(takeoff_idx >= 0 && air_idx >= 0 && land_idx >= 0);
         assert(jb_dist3d(jb_nav.nodes[air_idx].origin, tv(150, -25, 108)) < 1.0f);
-        assert(JB_NavGetEdgeInfo(takeoff_idx, air_idx, &mt, &ly, &ls) && mt == JB_EDGE_JUMP && ls > 250.0f);
-        assert(JB_NavGetEdgeInfo(air_idx, land_idx, &mt, &ly, &ls) && mt == JB_EDGE_JUMP);
+        assert(JB_NavGetEdgeInfo(takeoff_idx, air_idx, &mt, &ly, &ls) &&
+               (mt == JB_EDGE_JUMP || mt == JB_EDGE_TRICK) && ls > 250.0f);
+        assert(JB_NavGetEdgeInfo(air_idx, land_idx, &mt, &ly, &ls) &&
+               (mt == JB_EDGE_JUMP || mt == JB_EDGE_TRICK));
         /* Verify grounded JB_NavFindNearestNode skips JB_NODE_AIR! */
         assert(JB_NavFindNearestNode(jb_nav.nodes[air_idx].origin, 60.0f, false, NULL) != air_idx);
         printf("  Exact lip takeoff + JB_NODE_AIR bend + JB_EDGE_JUMP chain + grounded air-skip: OK!\n");
@@ -633,7 +672,7 @@ int main(void)
             /* In Q2/Kingpin AngleVectors, right for yaw=0 is (0, -1, 0), so +Y left is NEGATIVE sidemove! */
             assert(ucmd.sidemove < -280);
             assert(fabsf(ucmd.forwardmove) < 120); /* Perpendicular air-strafe! */
-            assert(bot.ideal_angles[YAW] > 60.0f && bot.ideal_angles[YAW] < 95.0f);
+            assert(bot.ideal_angles[YAW] > 40.0f && bot.ideal_angles[YAW] < 95.0f);
         }
     }
 
@@ -1925,11 +1964,11 @@ int main(void)
             VectorSet(mock_edicts[k + 1].s.origin, (k % 2) ? 980.0f : -980.0f, (k < 10) ? -612.0f : 612.0f, (k % 3) * 132.0f);
         }
         JB_NavEstimateMapSize();
-        assert(jb_nav.recommended_per_team >= 3 && jb_nav.recommended_per_team <= 4);
+        assert(jb_nav.recommended_per_team >= 2 && jb_nav.recommended_per_team <= 4);
         printf("  24A Compact map (1960x1224, 20sp): dm=%d, %dv%d: OK!\n",
                jb_nav.recommended_dm, jb_nav.recommended_per_team, jb_nav.recommended_per_team);
 
-        /* Case B: Huge team_2estate-like map (2284x4144x576, 60 spawns) -> 7v7..8v8! */
+        /* Case B: Huge team_2estate-like map (2284x4144x576, 60 spawns) -> 4v4..5v5 (minimum-viable cap)! */
         memset(mock_edicts, 0, sizeof(mock_edicts));
         globals.num_edicts = 62;
         for (k = 0; k < 60; k++)
@@ -1942,8 +1981,8 @@ int main(void)
                       (float)(k % 3) * 288.0f);
         }
         JB_NavEstimateMapSize();
-        assert(jb_nav.recommended_per_team >= 6 && jb_nav.recommended_per_team <= 8);
-        assert(jb_nav.recommended_dm >= 14);
+        assert(jb_nav.recommended_per_team >= 4 && jb_nav.recommended_per_team <= 5);
+        assert(jb_nav.recommended_dm >= 7 && jb_nav.recommended_dm <= 8);
         printf("  24B Huge map (team_2estate 2284x4144x576, 60sp): dm=%d, %dv%d: OK!\n",
                jb_nav.recommended_dm, jb_nav.recommended_per_team, jb_nav.recommended_per_team);
         globals.num_edicts = 4;
@@ -2065,8 +2104,551 @@ int main(void)
                s10, s40, s65, s140, s_bag40, s_hp40, s_near, s_caut45, s_grd45);
     }
 
+    /* =====================================================================
+     * TEST 26: Nickname Derivation & Clan-Tag Stripping (All 7 Community Cases)
+     * ===================================================================== */
+    printf("\n=== UNIT TEST 26: Short Nickname Derivation (JB_MakeShortNickname) ===\n");
+    {
+        char out[32];
+        assert(JB_MakeShortNickname(")TPX(myAZZZ420", out, sizeof(out)) && !strcmp(out, "azz"));
+        assert(JB_MakeShortNickname("willdeharp", out, sizeof(out)) && !strcmp(out, "will"));
+        assert(JB_MakeShortNickname(")TPA(TITAN", out, sizeof(out)) && !strcmp(out, "titan"));
+        assert(JB_MakeShortNickname("[OG]KORE", out, sizeof(out)) && !strcmp(out, "kore"));
+        assert(JB_MakeShortNickname("Joyeuse", out, sizeof(out)) && !strcmp(out, "joy"));
+        assert(JB_MakeShortNickname("LOUIE68", out, sizeof(out)) && !strcmp(out, "louie"));
+        assert(JB_MakeShortNickname("+*Rossi*", out, sizeof(out)) && !strcmp(out, "rossi"));
+        assert(JB_MakeShortNickname("12345", out, sizeof(out)) == false); /* <2 alpha -> suppress! */
+        printf("  26 All 8 nickname rules verified (azz, will, titan, kore, joy, louie, rossi, numeric-suppress): OK!\n");
+    }
+
+    /* =====================================================================
+     * TEST 27: Strict Condition-Tag Parsing & Gating (JB_ParseTauntCondTags)
+     * ===================================================================== */
+    printf("\n=== UNIT TEST 27: Condition-Tagged Chat Parsing & Gating ===\n");
+    {
+        char clean[96];
+        unsigned short m1 = JB_ParseTauntCondTags("[ambush_camp] nice spot {name}", clean, sizeof(clean));
+        unsigned short m2 = JB_ParseTauntCondTags("[weap:grenade] nice nade", clean, sizeof(clean));
+        unsigned short m3 = JB_ParseTauntCondTags("[dominated][melted] ya ok {name}", clean, sizeof(clean));
+        unsigned short m4 = JB_ParseTauntCondTags("[heist_deposit] ez", clean, sizeof(clean));
+        unsigned short m5 = JB_ParseTauntCondTags("plain gg", clean, sizeof(clean));
+        assert(m1 == JB_TC_AMBUSH_CAMP);
+        assert(m2 == JB_TC_WEAP_GRENADE);
+        assert(m3 == (JB_TC_DOMINATED | JB_TC_MELTED));
+        assert(m4 == JB_TC_HEIST_DEPOSIT);
+        assert(m5 == JB_TC_ANY && !strcmp(clean, "plain gg"));
+
+        /* Verify strict gating in JB_QueueTauntEx: tagged line NEVER fires when event_conds lacks tag! */
+        memset(&jb_bots[0], 0, sizeof(jb_bots[0]));
+        jb_bots[0].active = true;
+        jb_bots[0].profile.chat_rate = 10.0f;
+        jb_bots[0].profile.taunt_counts[JB_T_DEATH] = 1;
+        jb_bots[0].profile.taunts[JB_T_DEATH][0].cond_mask = JB_TC_WEAP_GRENADE;
+        strcpy(jb_bots[0].profile.taunts[JB_T_DEATH][0].msg, "nice nade");
+        mock_edicts[1].inuse = true;
+        mock_edicts[1].jb_is_bot = true;
+        mock_edicts[1].client = &mock_clients[0];
+        cvar_chat.value = 1.0f;
+        level.time = 100.0f;
+        JB_ResetChatTimers();
+
+        JB_QueueTauntEx(&mock_edicts[1], JB_T_DEATH, JB_TC_ANY, 5.0f);
+        assert(jb_bots[0].pending_chat_msg[0] == '\0'); /* Blocked! Not a grenade death! */
+        JB_QueueTauntEx(&mock_edicts[1], JB_T_DEATH, JB_TC_WEAP_GRENADE, 5.0f);
+        assert(!strcmp(jb_bots[0].pending_chat_msg, "nice nade")); /* Fired when condition matched! */
+        printf("  27 Condition tag parser + strict gating (grenade-only blocked on bullet, fires on grenade): OK!\n");
+    }
+
+    /* =====================================================================
+     * TEST 28: Stealth-Raid Fire Discipline & Firefight Crouch-Taps
+     * ===================================================================== */
+    printf("\n=== UNIT TEST 28: Stealth-Raid Fire Discipline & Crouch-Tap vs Hold ===\n");
+    {
+        edict_t bot_e, enemy_e;
+        gclient_t bot_cl, enemy_cl;
+        jb_bot_t bot;
+        usercmd_t ucmd;
+        int taps = 0, tick;
+
+        memset(&bot_e, 0, sizeof(bot_e)); memset(&enemy_e, 0, sizeof(enemy_e));
+        memset(&bot_cl, 0, sizeof(bot_cl)); memset(&enemy_cl, 0, sizeof(enemy_cl));
+        memset(&bot, 0, sizeof(bot));
+        bot_e.inuse = true; bot_e.client = &bot_cl; bot_e.health = 100; bot_e.groundentity = &mock_edicts[0];
+        VectorSet(bot_e.s.origin, 0, 0, 24);
+        enemy_e.inuse = true; enemy_e.client = &enemy_cl; enemy_e.health = 100;
+        VectorSet(enemy_e.s.origin, 500, 0, 24);
+        VectorSet(enemy_cl.v_angle, 0, 0, 0); /* Enemy facing AWAY (+X) while bot is at origin */
+
+        bot.goal_type = JB_GOAL_BM_RAID_SAFE;
+        VectorSet(bot.goal_pos, 900, 0, 24);
+        bot.profile.bm_raid_stealth = 0.85f; /* SaintRat-style quiet raider */
+        level.time = 100.0f;
+        assert(JB_BotShouldStealthHoldFire(&bot_e, &bot, &enemy_e, 500.0f) == true);
+
+        /* Turn enemy to face bot directly (yaw 180) -> bot breaks stealth & fights back! */
+        VectorSet(enemy_cl.v_angle, 0, 180.0f, 0);
+        assert(JB_BotShouldStealthHoldFire(&bot_e, &bot, &enemy_e, 500.0f) == false);
+
+        /* Low-stealth loud raider never holds fire */
+        VectorSet(enemy_cl.v_angle, 0, 0, 0);
+        bot.profile.bm_raid_stealth = 0.25f;
+        assert(JB_BotShouldStealthHoldFire(&bot_e, &bot, &enemy_e, 500.0f) == false);
+
+        /* High crouch_tap_rate persona (Joyeuse-style) triggers brief firefight crouch taps in an armed duel */
+        itemlist[1].pickup_name = "Heavy machinegun";
+        itemlist[1].ammo = "308cal";
+        itemlist[2].pickup_name = "308cal";
+        bot_cl.pers.weapon = &itemlist[1];
+        bot_cl.pers.inventory[1] = 1;
+        bot_cl.pers.inventory[2] = 60;
+        bot.goal_type = JB_GOAL_HUNT;
+        bot.enemy = &enemy_e;
+        bot.enemy_seen_time = level.time;
+        bot.profile.crouch_tap_rate = 0.55f;
+        bot.profile.crouch_rate = 0.01f;
+        bot.profile.move_pace = 1.0f;
+        bot.profile.engage_dist = 320.0f;
+        for (tick = 0; tick < 80; tick++)
+        {
+            level.time += 0.1f;
+            bot.enemy_seen_time = level.time;
+            memset(&ucmd, 0, sizeof(ucmd));
+            JB_CombatMoveModifier(&bot_e, &bot, 0.1f, &ucmd);
+            if (ucmd.upmove < 0) taps++;
+        }
+        assert(taps > 0 && taps < 60); /* Brief tactical taps, not permanently crouched! */
+        printf("  28 Stealth hold-fire (unnoticed=HOLD, spotted=FIRE) + firefight crouch-taps (%d/80 ticks): OK!\n", taps);
+    }
+
+    /* =====================================================================
+     * TEST 29: Volume-Masked Ambient Emitter Noise Sampling
+     * ===================================================================== */
+    printf("\n=== UNIT TEST 29: Map Ambient Sound Emitter Sampling ===\n");
+    {
+        vec3_t near_p = { 100, 100, 24 }, far_p = { 1500, 1500, 24 };
+        float n_near, n_far, n_off;
+        edict_t spk;
+        memset(&spk, 0, sizeof(spk));
+        spk.inuse = true;
+        spk.s.sound = 7; /* active looping engine/machine sound */
+        jb_nav.num_ambient_emitters = 1;
+        jb_nav.ambient_emitters[0].ent = &spk;
+        VectorSet(jb_nav.ambient_emitters[0].origin, 120, 100, 24);
+        jb_nav.ambient_emitters[0].radius = 450.0f;
+        jb_nav.ambient_emitters[0].loudness = 0.70f;
+        n_near = JB_NavSampleAmbientNoise(near_p);
+        n_far  = JB_NavSampleAmbientNoise(far_p);
+        spk.s.sound = 0; /* turned off */
+        n_off  = JB_NavSampleAmbientNoise(near_p);
+        assert(n_near > 0.55f && n_far < 0.01f && n_off < 0.01f);
+        jb_nav.num_ambient_emitters = 0;
+        printf("  29 Ambient emitter noise: near=%.2f > far=%.2f, muted=%.2f: OK!\n", n_near, n_far, n_off);
+    }
+
+    /* =====================================================================
+     * TEST 30: All 49 Regenerated v2 Personas Load Cleanly via JB_LoadAllPersonas
+     * ===================================================================== */
+    printf("\n=== UNIT TEST 30: Production 49 v2 .jbp Persona Loader Parity ===\n");
+    {
+        char prev_game[64];
+        int p_joy, p_rossi, p_sr, p_md, p_elf;
+        strcpy(prev_game, cvar_game.string);
+        cvar_game.string = "C:\\Games\\kingpin2\\joybots";
+        JB_LoadAllPersonas();
+        assert(jb_num_personas == 48);
+        assert(jb_generic_persona.loaded == true);
+        p_joy   = JB_FindPersonaByName("Joyeuse");
+        p_rossi = JB_FindPersonaByName("Rossi");
+        p_sr    = JB_FindPersonaByName("SaintRat");
+        p_md    = JB_FindPersonaByName("MrDamage");
+        p_elf   = JB_FindPersonaByName("elfor");
+        assert(p_joy >= 0 && p_rossi >= 0 && p_sr >= 0 && p_md >= 0 && p_elf >= 0);
+        assert(jb_personas[p_joy].has_v2_affinities == true);
+        assert(jb_personas[p_joy].crouch_tap_rate > jb_personas[p_rossi].crouch_tap_rate);
+        assert(jb_personas[p_sr].bm_raid_stealth > jb_personas[p_elf].bm_raid_stealth);
+        assert(jb_personas[p_md].bm_cash_drive > jb_personas[p_rossi].bm_cash_drive);
+        assert(jb_personas[p_rossi].bm_slay_drive > jb_personas[p_md].bm_slay_drive);
+        assert(jb_personas[p_joy].num_zones > 24); /* Verified JB_MAX_MAP_ZONES=96 holds >24 3D zones! */
+        cvar_game.string = prev_game;
+        printf("  30 Loaded %d/48 named + generic v2 personas (Joy zones=%d, crouch_tap=%.2f, SR stealth=%.2f, MD cash=%.2f, Rossi slay=%.2f): OK!\n",
+               jb_num_personas, jb_personas[p_joy].num_zones, jb_personas[p_joy].crouch_tap_rate,
+               jb_personas[p_sr].bm_raid_stealth, jb_personas[p_md].bm_cash_drive, jb_personas[p_rossi].bm_slay_drive);
+    }
+
+    /* =====================================================================
+     * TEST 31: JB_EDGE_TRICK Protection (Never Pruned on Whiffs) & .jbk v7 Round-Trip
+     * ===================================================================== */
+    printf("\n=== UNIT TEST 31: JB_EDGE_TRICK Protection & .jbk v7 Persistence ===\n");
+    {
+        jb_trick_meta_t tm;
+        int n_start, n_toff, n_air, n_land, tidx, k;
+        byte mt = 0;
+
+        remove("build-kpx\\nav_unit_tmp\\knowledge\\unit_trick_v7.jbk");
+        JB_NavLevelInit("unit_trick_v7");
+        n_start = jb_nav_add_node(tv(0, 0, 24), JB_NODE_WALK, JB_NF_VERIFIED);
+        n_toff  = jb_nav_add_node(tv(180, 0, 64), JB_NODE_JUMP, JB_NF_VERIFIED);
+        n_air   = jb_nav_add_node(tv(240, 80, 148), JB_NODE_AIR, JB_NF_VERIFIED);
+        n_land  = jb_nav_add_node(tv(160, 150, 140), JB_NODE_WALK, JB_NF_VERIFIED);
+        jb_nav_add_edge(n_start, n_toff, JB_EDGE_WALK, false);
+
+        memset(&tm, 0, sizeof(tm));
+        tm.subtype = JB_TRICK_CURVED_RAMP;
+        tm.from_jbt = 1;
+        VectorSet(tm.runup_pos, 0, 0, 24);
+        VectorSet(tm.takeoff_pos, 180, 0, 64);
+        VectorSet(tm.apex_pos, 240, 80, 148);
+        VectorSet(tm.landing_pos, 160, 150, 140);
+        tm.launch_yaw = 15.0f;
+        tm.launch_speed = 335.0f;
+        tm.launch_vz = 375.0f;
+        tm.performer_hashes[0] = JB_HashSlug("joyeuse");
+        tm.performer_hashes[1] = JB_HashSlug("yakumo");
+        tm.num_performers = 2;
+
+        tidx = JB_NavAddTrickEdge(n_toff, n_air, n_land, &tm, true);
+        assert(tidx == 0 && jb_nav.num_tricks == 1);
+
+        /* Hammer protected trick edge with 12 consecutive failures: MUST survive intact! */
+        for (k = 0; k < 12; k++)
+            JB_NavRecordEdgeResult(n_toff, n_air, false);
+        assert(JB_NavGetEdgeInfo(n_toff, n_air, &mt, NULL, NULL) && mt == JB_EDGE_TRICK);
+        assert(JB_NavGetEdgeInfo(n_air, n_land, &mt, NULL, NULL) && mt == JB_EDGE_TRICK);
+
+        /* Save & reload .jbk v7 */
+        JB_NavSaveKnowledge();
+        JB_NavLevelInit("unit_trick_v7");
+        assert(jb_nav.num_tricks == 1);
+        assert(jb_nav.tricks[0].subtype == JB_TRICK_CURVED_RAMP);
+        assert(JB_NavTrickHasPerformer(&jb_nav.tricks[0], "joyeuse") == true);
+        assert(JB_NavTrickHasPerformer(&jb_nav.tricks[0], "YAKUMO") == true);
+        assert(JB_NavTrickHasPerformer(&jb_nav.tricks[0], "saintrat") == false);
+        assert(JB_NavGetEdgeInfo(n_toff, n_air, &mt, NULL, NULL) && mt == JB_EDGE_TRICK);
+        printf("  31 Protected JB_EDGE_TRICK survived 12 whiffs + .jbk v7 round-trip (tricks=%d, performers=2): OK!\n",
+               jb_nav.num_tricks);
+    }
+
+    /* =====================================================================
+     * TEST 32: Curved Spinning Ramp-Jump JB_NODE_AIR (Even on Unblocked Chord!) & Double-Jump Chain
+     * ===================================================================== */
+    printf("\n=== UNIT TEST 32: Curved Ramp JB_NODE_AIR (Clear Chord) & Double-Jump Recording ===\n");
+    {
+        edict_t *hum = &mock_edicts[1];
+        gclient_t hcl;
+        int i, air_cnt = 0, trick_cnt = 0;
+
+        memset(hum, 0, sizeof(*hum));
+        memset(&hcl, 0, sizeof(hcl));
+        hum->inuse = true;
+        hum->client = &hcl;
+        hum->jb_is_bot = false; /* Human demonstration -> protected JB_EDGE_TRICK! */
+        strcpy(hcl.pers.netname, "Joyeuse");
+        hcl.pers.spectator = PLAYING;
+        hum->groundentity = &mock_edicts[0];
+
+        mock_pillar_enabled = false; mock_num_boxes = 0; /* OPEN SPACE — MASK_SOLID does NOT block straight chord! */
+        remove("build-kpx\\nav_unit_tmp\\knowledge\\unit_trick_rec.jbk");
+        JB_NavLevelInit("unit_trick_rec");
+
+        /* Runup along +X (yaw 0) then ramp-boost and spin 110 deg onto elevated side ledge (+Y, dz=+74) */
+        level.time = 10.0f;
+        for (i = 0; i < 6; i++)
+        {
+            level.time += 0.08f;
+            VectorSet(hum->s.origin, (float)(i * 35), 0.0f, 24.0f + (float)(i * 6));
+            VectorSet(hum->velocity, 330.0f, 0.0f, 110.0f);
+            hum->groundentity = &mock_edicts[0];
+            JB_NavRecordActor(hum);
+        }
+        /* Liftoff along +X with vz=375 */
+        level.time += 0.05f;
+        hum->groundentity = NULL;
+        VectorSet(hum->s.origin, 195.0f, 4.0f, 70.0f);
+        VectorSet(hum->velocity, 330.0f, 20.0f, 375.0f);
+        JB_NavRecordActor(hum);
+        /* Curve wide out to (255, 62, 134) then wrap back to landing (175, 132, 128) */
+        level.time += 0.15f;
+        VectorSet(hum->s.origin, 255.0f, 62.0f, 134.0f);
+        VectorSet(hum->velocity, 120.0f, 280.0f, 140.0f);
+        JB_NavRecordActor(hum);
+        level.time += 0.15f;
+        VectorSet(hum->s.origin, 225.0f, 115.0f, 140.0f);
+        VectorSet(hum->velocity, -140.0f, 240.0f, -40.0f);
+        JB_NavRecordActor(hum);
+        /* Land cleanly on elevated ledge */
+        level.time += 0.15f;
+        hum->groundentity = &mock_edicts[0];
+        VectorSet(hum->s.origin, 175.0f, 132.0f, 128.0f);
+        VectorSet(hum->velocity, -80.0f, 120.0f, 0.0f);
+        JB_NavRecordActor(hum);
+
+        for (i = 0; i < jb_nav.num_nodes; i++)
+            if (jb_nav.nodes[i].type == JB_NODE_AIR) air_cnt++;
+        for (i = 0; i < jb_nav.num_tricks; i++)
+            if (jb_nav.tricks[i].subtype == JB_TRICK_CURVED_RAMP) trick_cnt++;
+        assert(air_cnt >= 1 && trick_cnt >= 1);
+        assert(JB_NavTrickHasPerformer(&jb_nav.tricks[0], "joyeuse") == true);
+
+        /* Now record a quick two-tap double-jump chain (<= 0.65s, total dz=+84) */
+        level.time = 20.0f;
+        hum->groundentity = &mock_edicts[0];
+        VectorSet(hum->s.origin, 600.0f, 0.0f, 24.0f);
+        VectorSet(hum->velocity, 280.0f, 0.0f, 0.0f);
+        JB_NavRecordActor(hum);
+        /* Hop 1 -> intermediate lip at z=64 (+40) */
+        level.time += 0.05f; hum->groundentity = NULL;
+        VectorSet(hum->s.origin, 615.0f, 0.0f, 38.0f); VectorSet(hum->velocity, 280.0f, 0.0f, 270.0f);
+        JB_NavRecordActor(hum);
+        level.time += 0.20f; hum->groundentity = &mock_edicts[0];
+        VectorSet(hum->s.origin, 670.0f, 0.0f, 64.0f); VectorSet(hum->velocity, 280.0f, 0.0f, 0.0f);
+        JB_NavRecordActor(hum);
+        /* Immediate Hop 2 (0.10s later!) -> upper ledge at z=108 (total dz=+84!) */
+        level.time += 0.10f; hum->groundentity = NULL;
+        VectorSet(hum->s.origin, 690.0f, 0.0f, 80.0f); VectorSet(hum->velocity, 280.0f, 0.0f, 270.0f);
+        JB_NavRecordActor(hum);
+        level.time += 0.22f; hum->groundentity = &mock_edicts[0];
+        VectorSet(hum->s.origin, 745.0f, 0.0f, 108.0f); VectorSet(hum->velocity, 250.0f, 0.0f, 0.0f);
+        JB_NavRecordActor(hum);
+
+        {
+            int dbl_cnt = 0;
+            for (i = 0; i < jb_nav.num_tricks; i++)
+                if (jb_nav.tricks[i].subtype == JB_TRICK_DOUBLE) dbl_cnt++;
+            assert(dbl_cnt >= 1);
+            printf("  32 Curved clear-chord JB_NODE_AIR=%d curved_tricks=%d double_tricks=%d (human protected): OK!\n",
+                   air_cnt, trick_cnt, dbl_cnt);
+        }
+    }
+
+    /* =====================================================================
+     * TEST 33: Persona-Gated & Signature-Performer A* Pathfinding
+     * ===================================================================== */
+    printf("\n=== UNIT TEST 33: Persona-Gated & Signature-Performer A* Pathfinding ===\n");
+    {
+        jb_bot_t bot_ground, bot_tech, bot_sig;
+        jb_trick_meta_t tm;
+        int n0, n_st1, n_st2, n_goal, n_air, pbuf[32], plen_g, plen_t, plen_s;
+
+        remove("build-kpx\\nav_unit_tmp\\knowledge\\unit_trick_astar.jbk");
+        JB_NavLevelInit("unit_trick_astar");
+        /* Two routes from n0 (0,0,24) to n_goal (200,0,110):
+         *   - Trick shortcut: n0 -> n_air -> n_goal (~240u)
+         *   - Standard stairs: n0 -> n_st1 (0,240,60) -> n_st2 (200,240,95) -> n_goal (~680u) */
+        n0     = jb_nav_add_node(tv(0, 0, 24), JB_NODE_JUMP, JB_NF_VERIFIED);
+        n_st1  = jb_nav_add_node(tv(0, 240, 60), JB_NODE_WALK, JB_NF_VERIFIED);
+        n_st2  = jb_nav_add_node(tv(200, 240, 95), JB_NODE_WALK, JB_NF_VERIFIED);
+        n_goal = jb_nav_add_node(tv(200, 0, 110), JB_NODE_WALK, JB_NF_VERIFIED);
+        n_air  = jb_nav_add_node(tv(110, -45, 130), JB_NODE_AIR, JB_NF_VERIFIED);
+
+        jb_nav_add_edge(n0, n_st1, JB_EDGE_STEP, false);
+        jb_nav_add_edge(n_st1, n_st2, JB_EDGE_WALK, false);
+        jb_nav_add_edge(n_st2, n_goal, JB_EDGE_STEP, false);
+
+        memset(&tm, 0, sizeof(tm));
+        tm.subtype = JB_TRICK_CURVED_RAMP;
+        VectorSet(tm.runup_pos, -180, 0, 24);
+        VectorSet(tm.takeoff_pos, 0, 0, 24);
+        VectorSet(tm.apex_pos, 110, -45, 130);
+        VectorSet(tm.landing_pos, 200, 0, 110);
+        tm.launch_yaw = -25.0f;
+        tm.launch_speed = 320.0f;
+        tm.launch_vz = 370.0f;
+        tm.performer_hashes[0] = JB_HashSlug("yakumo");
+        tm.num_performers = 1;
+        JB_NavAddTrickEdge(n0, n_air, n_goal, &tm, true);
+
+        memset(&bot_ground, 0, sizeof(bot_ground));
+        bot_ground.profile.movement_tech = 0.08f;
+        strcpy(bot_ground.profile.slug, "saintrat");
+
+        memset(&bot_tech, 0, sizeof(bot_tech));
+        bot_tech.profile.movement_tech = 0.72f;
+        strcpy(bot_tech.profile.slug, "elfor");
+
+        memset(&bot_sig, 0, sizeof(bot_sig));
+        bot_sig.profile.movement_tech = 0.45f; /* Below 0.50 curved threshold, but IS signature performer! */
+        strcpy(bot_sig.profile.slug, "yakumo");
+
+        plen_g = JB_NavFindPath(&bot_ground, n0, n_goal, pbuf, 32);
+        assert(plen_g == 3 && pbuf[0] == n_st1 && pbuf[2] == n_goal); /* Grounded takes stairs! */
+
+        plen_t = JB_NavFindPath(&bot_tech, n0, n_goal, pbuf, 32);
+        assert(plen_t == 2 && pbuf[0] == n_air && pbuf[1] == n_goal); /* High-tech takes trick! */
+
+        plen_s = JB_NavFindPath(&bot_sig, n0, n_goal, pbuf, 32);
+        assert(plen_s == 2 && pbuf[0] == n_air && pbuf[1] == n_goal); /* Signature performer takes trick! */
+
+        /* Test 35 inline: Whiff cap (2 attempts -> 15s taboo) forces immediate fallback to stairs! */
+        level.time = 50.0f;
+        JB_NavRecordTrickResult(&bot_tech, 0, false); /* Whiff 1 (allowed 2nd attempt for high-tech) */
+        assert(JB_NavIsTrickTaboo(&bot_tech, 0) == false);
+        JB_NavRecordTrickResult(&bot_tech, 0, false); /* Whiff 2 -> 15s per-bot taboo! */
+        assert(JB_NavIsTrickTaboo(&bot_tech, 0) == true);
+        plen_t = JB_NavFindPath(&bot_tech, n0, n_goal, pbuf, 32);
+        assert(plen_t == 3 && pbuf[0] == n_st1 && pbuf[2] == n_goal); /* Falls back to stairs! */
+        /* Other bot (bot_sig) is NOT tabooed; protected edge untouched! */
+        assert(JB_NavIsTrickTaboo(&bot_sig, 0) == false);
+        /* After 15s taboo expires, high-tech bot can use trick again */
+        level.time = 66.0f;
+        assert(JB_NavIsTrickTaboo(&bot_tech, 0) == false);
+        printf("  33/35 Grounded->stairs(%d), HighTech->trick(%d), SigPerformer->trick(%d), 2-whiff->15s taboo->stairs: OK!\n",
+               plen_g, plen_t, plen_s);
+    }
+
+    /* =====================================================================
+     * TEST 34: Trick Physics Execution (Lifted >185u/s Runup, Double-Jump Cooldown Bypass, Q2 Air-Strafe)
+     * ===================================================================== */
+    printf("\n=== UNIT TEST 34: Trick Physics (Runup >185u/s, Double-Tap Bypass & Q2 Air-Strafe) ===\n");
+    {
+        edict_t be;
+        jb_bot_t bot;
+        usercmd_t ucmd;
+        vec3_t wish;
+        jb_trick_meta_t tm;
+        int n_toff, n_air, n_land, tidx;
+
+        mock_pillar_enabled = false; mock_num_boxes = 0;
+        remove("build-kpx\\nav_unit_tmp\\knowledge\\unit_trick_phys.jbk");
+        JB_NavLevelInit("unit_trick_phys");
+
+        n_toff = jb_nav_add_node(tv(200, 0, 48), JB_NODE_JUMP, JB_NF_VERIFIED);
+        n_air  = jb_nav_add_node(tv(260, 0, 88), JB_NODE_AIR, JB_NF_VERIFIED);
+        n_land = jb_nav_add_node(tv(320, 0, 128), JB_NODE_WALK, JB_NF_VERIFIED);
+
+        memset(&tm, 0, sizeof(tm));
+        tm.subtype = JB_TRICK_DOUBLE;
+        VectorSet(tm.runup_pos, 20, 0, 48);
+        VectorSet(tm.takeoff_pos, 200, 0, 48);
+        VectorSet(tm.apex_pos, 260, 0, 88);
+        VectorSet(tm.landing_pos, 320, 0, 128);
+        tm.launch_yaw = 0.0f;
+        tm.launch_speed = 330.0f; /* req_spd = 264 u/s (> old 185 u/s clamp!) */
+        tm.launch_vz = 360.0f;
+        tidx = JB_NavAddTrickEdge(n_toff, n_air, n_land, &tm, true);
+        assert(tidx == 0);
+
+        memset(&be, 0, sizeof(be));
+        memset(&bot, 0, sizeof(bot));
+        be.inuse = true;
+        be.groundentity = &mock_edicts[0];
+        bot.trick_idx = -1;
+        bot.path[0] = n_toff;
+        bot.path[1] = n_air;
+        bot.path[2] = n_land;
+        bot.path_len = 3;
+        bot.path_idx = 0;
+
+        /* 34A: Standing slow (60 u/s) right near lip -> MUST route back to runup_pos (upmove=0, wish_x < -0.5)! */
+        level.time = 100.0f;
+        VectorSet(be.s.origin, 175.0f, 0.0f, 48.0f);
+        VectorSet(be.velocity, 60.0f, 0.0f, 0.0f);
+        memset(&ucmd, 0, sizeof(ucmd));
+        JB_NavSteer(&be, &bot, 0.05f, jb_nav.nodes[n_toff].origin, true, &ucmd, wish);
+        assert(bot.trick_phase == JB_TPHASE_RUNUP && ucmd.upmove == 0 && wish[0] < -0.5f);
+
+        /* 34B: Full-speed approach (290 u/s) at takeoff lip -> launches cleanly (upmove=280, JB_TPHASE_DOUBLE_TAP)! */
+        bot.trick_phase = JB_TPHASE_LAUNCH;
+        bot.trick_phase_start = level.time;
+        VectorSet(be.s.origin, 192.0f, 0.0f, 48.0f);
+        VectorSet(be.velocity, 290.0f, 0.0f, 0.0f);
+        memset(&ucmd, 0, sizeof(ucmd));
+        JB_NavSteer(&be, &bot, 0.05f, jb_nav.nodes[n_toff].origin, true, &ucmd, wish);
+        assert(ucmd.upmove == 280 && bot.air_jumping == true && bot.trick_phase == JB_TPHASE_DOUBLE_TAP);
+
+        /* 34C: Tick 1 airborne -> releases upmove=0 (clears PMF_JUMP_HELD); then intermediate step touch at +0.16s
+         * (< 0.35s jump_cooldown!) MUST immediately fire tap #2 (upmove=280)! */
+        level.time += 0.06f;
+        be.groundentity = NULL;
+        VectorSet(be.s.origin, 225.0f, 0.0f, 75.0f);
+        VectorSet(be.velocity, 290.0f, 0.0f, 180.0f);
+        bot.jump_cooldown = level.time + 0.35f; /* Simulate active cooldown */
+        memset(&ucmd, 0, sizeof(ucmd));
+        JB_NavSteer(&be, &bot, 0.05f, jb_nav.nodes[n_air].origin, true, &ucmd, wish);
+        assert(ucmd.upmove == 0 && bot.trick_jump_released == true);
+
+        level.time += 0.14f; /* Total 0.20s (< 0.35s cooldown!) touching intermediate step lip */
+        be.groundentity = &mock_edicts[0];
+        VectorSet(be.s.origin, 258.0f, 0.0f, 88.0f);
+        VectorSet(be.velocity, 280.0f, 0.0f, 0.0f);
+        memset(&ucmd, 0, sizeof(ucmd));
+        JB_NavSteer(&be, &bot, 0.05f, jb_nav.nodes[n_air].origin, true, &ucmd, wish);
+        assert(ucmd.upmove == 280 && bot.trick_double_fired == true && bot.trick_phase == JB_TPHASE_AIR);
+
+        /* 34D: Q2 PM_AirAccelerate curved air-strafe (vel=+X 300u/s, target=+Y 90 deg left):
+         * wishdir MUST be near-perpendicular (~85..96 deg left -> wish_x <= 0.12, wish_y >= 0.96)
+         * AND view yaw smoothly leads (<= 55 deg ahead of vel_yaw, NOT snapping 90 deg straight at landing!) */
+        level.time += 0.08f;
+        be.groundentity = NULL;
+        jb_nav.tricks[0].subtype = JB_TRICK_CURVED_RAMP;
+        VectorSet(be.s.origin, 260.0f, 0.0f, 130.0f);
+        VectorSet(be.velocity, 300.0f, 0.0f, 90.0f);
+        VectorSet(jb_nav.nodes[n_land].origin, 260.0f, 160.0f, 128.0f);
+        bot.path_idx = 2; /* steering toward n_land at +Y */
+        memset(&ucmd, 0, sizeof(ucmd));
+        JB_NavSteer(&be, &bot, 0.05f, jb_nav.nodes[n_land].origin, true, &ucmd, wish);
+        assert(wish[1] >= 0.96f && wish[0] <= 0.15f);
+        assert(bot.ideal_angles[YAW] >= 40.0f && bot.ideal_angles[YAW] <= 60.0f);
+        printf("  34A-D Runup back-out, 290u/s launch, 0.20s double-tap bypass, Q2 air-strafe wish=(%.2f,%.2f) smooth_yaw=%.1f: OK!\n",
+               wish[0], wish[1], bot.ideal_angles[YAW]);
+    }
+
+    /* =====================================================================
+     * TEST 36: Production movement_tech Persona Separation (yakumo/Joyeuse vs SaintRat/MrDamage)
+     * ===================================================================== */
+    printf("\n=== UNIT TEST 36: Production movement_tech Persona Separation ===\n");
+    {
+        char prev_game[64];
+        int p_yak, p_joy, p_sr, p_md;
+        strcpy(prev_game, cvar_game.string);
+        cvar_game.string = "C:\\Games\\kingpin2\\joybots";
+        JB_LoadAllPersonas();
+        p_yak = JB_FindPersonaByName("yakumo");
+        p_joy = JB_FindPersonaByName("Joyeuse");
+        p_sr  = JB_FindPersonaByName("SaintRat");
+        p_md  = JB_FindPersonaByName("MrDamage");
+        assert(p_yak >= 0 && p_joy >= 0 && p_sr >= 0 && p_md >= 0);
+        assert(jb_personas[p_yak].movement_tech >= 0.55f);
+        assert(jb_personas[p_joy].movement_tech >= 0.55f);
+        assert(jb_personas[p_sr].movement_tech <= 0.15f);
+        assert(jb_personas[p_md].movement_tech <= 0.34f);
+        cvar_game.string = prev_game;
+        printf("  36 movement_tech separation: yakumo=%.2f joyeuse=%.2f >> mrdamage=%.2f saintrat=%.2f: OK!\n",
+               jb_personas[p_yak].movement_tech, jb_personas[p_joy].movement_tech,
+               jb_personas[p_md].movement_tech, jb_personas[p_sr].movement_tech);
+
+        /* =====================================================================
+         * TEST 37: Bagman Team-Balance bm_impact vs Gunfight bm_skill Separation
+         * ===================================================================== */
+        printf("\n=== UNIT TEST 37: Bagman Team-Balance bm_impact vs Gunfight bm_skill ===\n");
+        {
+            int p_lou = JB_FindPersonaByName("LOUIE68");
+            int p_wil = JB_FindPersonaByName("willyNelson");
+            int p_ed  = JB_FindPersonaByName("baggEd");
+            jb_persona_t legacy;
+            assert(p_lou >= 0 && p_wil >= 0 && p_ed >= 0);
+            /* Objective cash-runners get higher Bagman balance rating than raw gunfight K/D, while combat aim stays bm_skill */
+            assert(JB_GetPersonaBalanceSkill(&jb_personas[p_lou], true) > JB_GetPersonaModeSkill(&jb_personas[p_lou], true) + 0.05f);
+            assert(JB_GetPersonaBalanceSkill(&jb_personas[p_wil], true) > JB_GetPersonaModeSkill(&jb_personas[p_wil], true) + 0.05f);
+            assert(JB_GetPersonaBalanceSkill(&jb_personas[p_md], true)  > JB_GetPersonaModeSkill(&jb_personas[p_md], true)  + 0.10f);
+            /* Deathmatch balance strictly uses dm_skill, NOT bm_impact */
+            assert(fabsf(JB_GetPersonaBalanceSkill(&jb_personas[p_lou], false) - jb_personas[p_lou].dm_skill) < 0.001f);
+            /* Legacy .jbp without bm_impact cleanly falls back to bm_skill */
+            memset(&legacy, 0, sizeof(legacy));
+            legacy.skill = 1.10f;
+            legacy.bm_skill = 1.18f;
+            legacy.dm_skill = 1.04f;
+            legacy.bm_impact = 0.0f;
+            assert(fabsf(JB_GetPersonaBalanceSkill(&legacy, true) - 1.18f) < 0.001f);
+            printf("  37 bm_impact vs bm_skill: LOUIE68(%.2f vs %.2f), willy(%.2f vs %.2f), MrDamage(%.2f vs %.2f), baggEd(%.2f): OK!\n",
+                   jb_personas[p_lou].bm_impact, jb_personas[p_lou].bm_skill,
+                   jb_personas[p_wil].bm_impact, jb_personas[p_wil].bm_skill,
+                   jb_personas[p_md].bm_impact,  jb_personas[p_md].bm_skill,
+                   jb_personas[p_ed].bm_impact);
+        }
+    }
+
     JB_NavLevelShutdown();
     assert(jb_nav.nodes == NULL && jb_nav.grid_next == NULL);
-    printf("\nALL 25 NAV, GAZE, INTERACTIVE & ANTI-STUCK UNIT TESTS PASSED!\n");
+    printf("\nALL 37 NAV, GAZE, PERSONA, CHAT, STEALTH, ANTI-STUCK, TRICK & BM-IMPACT UNIT TESTS PASSED!\n");
     return 0;
 }

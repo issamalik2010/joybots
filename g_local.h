@@ -56,6 +56,7 @@
 #define NO_VOTES			0
 #define VOTE_ON_MAP			23
 #define	VOTE_ON_ADMIN		24
+#define VOTE_ON_BOTS		25
 
 // vote types
 

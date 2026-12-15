@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: havana (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 2722 -402 -104 2728 -298 -104 2736 -188 -56 2727 -82 -40 67.2 300 254 1 cooling | joyeuse
+trick double 2196 276 24 2087 267 24 1963 240 72 1878 229 111 -167.8 308 240 2 none | joyeuse louie68

@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_gristle (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 339 74 41 361 -102 42 408 -171 118 485 -70 88 -82.5 334 240 4 armor | rossi
+trick curved_ramp -183 3 34 -339 -88 34 -396 -150 96 -452 -173 83 -149.6 338 320 6 tommy | rossi yakumo taint
+trick curved_ramp -889 -800 160 -888 -656 169 -871 -421 250 -891 -269 232 89.6 372 302 6 shotgun | willynelson
+trick curved_ramp 68 139 24 248 130 24 339 146 69 353 203 74 -3.1 330 240 6 none | louie68 joyeuse rossi
+trick double -949 716 160 -939 600 178 -897 435 235 -904 228 232 -88.9 300 329 5 tommy | joyeuse willynelson
+trick ramp 837 734 160 836 620 172 862 476 248 860 402 231 -92.4 300 329 8 none | elfor joyeuse titan yakumo itzslayr
+trick ramp -891 734 160 -939 627 170 -902 500 242 -906 406 229 -97.9 302 330 8 none | willynelson centurion112 joyeuse louie68
+trick ramp 905 -770 160 908 -656 162 877 -506 229 872 -415 225 95.5 300 330 8 none | louie68 joyeuse titan centurion112 mrdamage elfor
+trick double 114 -274 24 198 -195 24 319 -175 66 425 -106 88 20.9 337 264 1 cooling | joyeuse
+trick strafe 918 546 192 910 433 223 907 317 291 915 190 232 -94.3 300 327 11 shotgun | elfor titan joyeuse
+trick ramp -927 -801 160 -896 -652 167 -882 -498 241 -882 -395 232 87.5 309 306 6 none | taint rossi willynelson centurion112
+trick curved_ramp 201 -81 24 348 136 54 445 355 131 456 443 88 82.4 303 345 2 shotgun | elfor rossi
+trick ramp 458 -762 88 555 -780 104 682 -746 177 770 -730 160 15.4 334 338 4 none | joyeuse mrdamage
+trick double 10 -221 24 -180 -177 27 -318 -195 75 -378 -312 110 179.3 306 250 2 shotgun | elfor titan
+trick curved_ramp -233 3 27 -355 159 61 -390 268 135 -437 394 88 110.5 328 315 2 tommy | willynelson rossi
+trick curved_ramp 263 189 27 320 18 27 403 -192 108 492 -97 88 -71.4 393 295 1 armor | titan
+trick curved_ramp 88 -306 24 249 -193 30 324 -172 74 393 -267 88 34.1 320 243 2 none | titan yakumo
+trick ramp -421 -779 91 -620 -742 125 -734 -705 183 -803 -673 160 164.9 327 315 3 none | rossi louie68
+trick ramp -304 -19 25 -382 -138 54 -410 -267 131 -410 -267 131 -116.3 395 355 2 shotgun | taint
+trick strafe 850 704 170 852 520 200 863 388 273 869 269 232 -88.7 345 352 5 shotgun | elfor titan louie68
+trick double 344 768 88 414 790 88 605 782 128 790 753 160 -1.1 311 324 2 none | joyeuse
+trick curved_ramp 492 14 88 487 -94 88 397 -308 158 356 -340 88 -106.2 308 351 2 none | joyeuse elfor
+trick double 306 44 24 382 97 43 361 195 89 391 282 135 80.8 314 340 2 none | louie68
+trick double 850 800 160 852 725 163 854 550 193 889 319 238 -90.0 326 306 2 none | louie68 titan

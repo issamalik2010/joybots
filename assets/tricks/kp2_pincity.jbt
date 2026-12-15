@@ -1,0 +1,17 @@
+# Joybots Demo-Mined Trick-Jump Hints: kp2_pincity (15 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 604 -649 632 646 -450 632 709 -438 666 746 -481 669 19.5 303 251 2 hmg | louie68 joyeuse
+trick curved_ramp 771 -508 686 775 -598 743 849 -644 839 843 -532 800 -76.4 298 388 1 hmg | louie68
+trick curved_ramp 582 -663 639 713 -539 639 729 -518 692 801 -549 712 43.4 220 242 1 hmg | elfor
+trick curved_ramp 153 538 800 209 459 800 249 404 836 323 406 840 -65.6 300 240 5 none | joyeuse
+trick double -60 -961 27 105 -965 17 190 -983 57 246 -1024 72 -6.4 377 315 3 tommy | bl00dkl0t krypto homem_sancto
+trick curved_ramp 631 99 800 603 -57 800 593 -172 859 591 -195 848 -96.7 301 249 4 none | joyeuse louie68
+trick curved_ramp -151 350 52 -139 203 52 -171 117 100 -197 103 104 -95.1 311 258 3 none | joyeuse louie68
+trick curved_ramp -96 -169 32 -146 -66 57 -163 42 129 -235 91 104 89.9 300 348 3 none | killa joyeuse louie68
+trick curved_ramp 301 -303 32 245 -399 40 271 -546 88 221 -745 46 -68.7 352 258 3 none | taint
+trick ramp 508 21 802 424 218 802 243 365 884 243 365 884 137.2 297 242 3 none | elfor krypto
+trick curved_ramp 281 -914 -41 302 -802 22 264 -632 117 208 -553 44 100.3 310 382 2 none | joyeuse homem_sancto
+trick double -34 -980 16 104 -930 16 147 -920 32 220 -850 72 5.3 326 334 2 none | elfor taint
+trick ramp 290 -1017 6 274 -838 6 260 -694 97 276 -664 88 95.2 337 370 2 none | elfor killa
+trick ramp 724 -381 696 773 -550 720 787 -680 803 787 -688 803 -89.0 333 411 2 none | louie68
+trick strafe 501 227 800 435 316 800 261 418 880 127 512 800 147.1 307 240 2 none | joyeuse krypto

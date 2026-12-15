@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: out_of_business (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -0 -211 286 -0 -31 286 -0 -16 302 7 -10 360 90.0 220 282 1 cooling | mrdamage
+trick double -240 -272 24 -240 -393 24 -222 -485 68 -230 -512 106 -90.0 346 254 2 none | joyeuse itzslayr

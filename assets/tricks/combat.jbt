@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: combat (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 827 285 0 713 296 55 700 379 143 828 415 112 139.8 331 372 10 hmg | joyeuse elfor yakumo killa
+trick curved_ramp -288 -1034 0 -270 -918 56 -200 -881 135 -133 -932 112 52.9 349 391 8 hmg | joyeuse willdeharp yakumo elfor
+trick strafe 460 171 119 609 282 127 708 351 176 822 403 112 39.2 291 271 10 hmg | louie68 joyeuse taint titan elfor willynelson
+trick ramp -305 -1103 -1 -268 -955 18 -260 -851 113 -275 -786 112 83.0 322 362 3 hmg | cleopatra titan
+trick ramp -352 -653 130 -249 -801 130 -195 -926 202 -195 -926 202 -55.2 301 371 2 hmg | louie68 joyeuse
+trick ramp 515 252 112 602 276 122 701 316 180 701 316 180 20.8 289 290 2 hmg | elfor bdub
+trick curved_ramp 866 271 11 759 285 12 573 271 156 515 229 112 179.8 301 342 5 tommy | louie68 cleopatra bdub
+trick curved_ramp 873 175 0 816 244 0 703 299 66 684 357 75 155.6 309 240 1 hmg | louie68
+trick ramp -81 58 125 3 -61 70 62 -186 122 63 -196 119 -85.7 320 324 6 none | elfor louie68 taint
+trick double 248 -822 45 415 -842 47 495 -852 99 674 -819 104 -5.2 309 336 3 tommy | elfor louie68
+trick strafe 437 -1005 -4 287 -917 0 160 -904 42 15 -918 7 172.2 298 250 2 hmg | centurion112
+trick strafe 948 -745 0 959 -549 3 959 -449 43 964 -270 -6 90.2 311 240 8 tommy | louie68 bdub elfor
+trick double -15 -945 119 -178 -868 119 -252 -747 126 -283 -647 206 154.9 353 276 1 armor | louie68
+trick curved_ramp -274 -602 0 -181 -464 0 -149 -460 37 -129 -429 50 0.0 220 390 1 armor | louie68
+trick ramp -448 272 0 -457 158 0 -464 46 56 -464 46 56 -93.0 302 248 2 none | joyeuse cleopatra
+trick ramp 798 286 0 891 132 0 980 13 56 985 10 56 -58.7 337 240 2 tommy | joyeuse
+trick ramp 806 -555 43 974 -489 43 987 -398 56 990 -266 60 21.5 315 278 2 tommy | elfor centurion112
+trick curved_ramp 62 262 0 113 108 -6 90 -88 49 107 -122 56 -102.7 355 296 2 none | centurion112
+trick curved_ramp 554 -993 -8 364 -1036 61 300 -1018 90 139 -1042 73 180.0 279 269 2 none | cleopatra louie68
+trick ramp 696 -1087 -8 492 -1100 -8 332 -1082 83 207 -1052 84 176.8 363 263 2 none | elfor
+trick ramp -230 222 133 -190 146 114 -100 55 188 -100 55 188 -51.6 302 352 2 none | willynelson louie68
+trick strafe -460 -132 -8 -460 -306 -6 -457 -397 35 -462 -568 0 -87.9 311 260 3 shotgun | elfor bdub
+trick strafe 858 433 112 770 391 112 678 340 155 546 281 113 -152.3 301 240 2 tommy | joyeuse
+trick strafe 831 343 0 881 172 2 919 88 43 976 -78 -8 -65.7 302 240 2 tommy | elfor

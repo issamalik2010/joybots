@@ -1,0 +1,7 @@
+# Joybots Demo-Mined Trick-Jump Hints: downtown (5 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 407 -810 24 504 -752 27 530 -707 72 545 -679 88 44.0 269 340 3 bazooka | saintrat corpus_cal
+trick curved_ramp -451 280 17 -577 309 17 -626 357 56 -653 467 38 166.9 320 256 2 none | trickle
+trick curved_ramp -467 -115 22 -533 44 22 -559 183 57 -579 304 30 112.5 366 240 2 none | socratez
+trick curved_ramp -581 371 16 -668 527 16 -768 626 57 -911 606 24 119.0 398 256 2 none | socratez
+trick curved_ramp -315 -323 24 -167 -339 24 -16 -323 49 103 -310 24 11.0 312 244 2 none | elfor

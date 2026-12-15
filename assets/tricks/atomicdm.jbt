@@ -1,0 +1,10 @@
+# Joybots Demo-Mined Trick-Jump Hints: atomicdm (8 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 318 -504 184 238 -343 184 152 -178 301 47 -172 248 116.6 296 402 1 cooling | louie68
+trick curved_ramp -459 78 248 -575 77 254 -606 63 328 -608 26 344 -159.5 312 355 2 armor | kuba18i
+trick ramp 122 -523 184 97 -345 184 111 -207 312 113 -152 248 97.7 298 400 1 cooling | louie68
+trick ramp 262 -519 184 222 -343 184 182 -176 300 154 -34 248 103.0 300 415 1 cooling | louie68
+trick curved_ramp 533 289 224 584 99 259 608 83 333 608 -33 344 -28.6 339 365 1 armor | kuba18i
+trick curved_ramp 420 -66 73 324 -240 149 278 -295 215 166 -308 216 -124.3 302 352 2 none | louie68
+trick ramp -460 -31 258 -598 -103 267 -608 -154 364 -608 -173 344 -125.9 336 322 1 armor | kuba18i
+trick ramp 297 383 184 470 343 184 525 234 248 525 225 248 -51.7 311 425 2 none | titan ward

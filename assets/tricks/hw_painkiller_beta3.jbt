@@ -1,0 +1,7 @@
+# Joybots Demo-Mined Trick-Jump Hints: hw_painkiller_beta3 (5 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 132 -256 24 259 -428 24 321 -461 78 337 -528 80 -16.9 257 381 1 hmg | kuba18i
+trick ramp 635 -376 24 450 -460 38 239 -492 108 210 -501 105 -172.1 329 240 1 hmg | louie68
+trick ramp 269 -170 24 175 -362 24 182 -433 80 179 -457 80 -83.9 375 240 1 hmg | louie68
+trick strafe 427 -459 24 332 -323 29 289 -228 68 213 -110 24 112.5 294 240 2 safebag | louie68
+trick strafe 240 -382 24 422 -388 26 505 -478 68 595 -603 24 -43.9 351 240 2 none | g_t

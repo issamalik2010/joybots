@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_chillb3 (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 224 294 -48 224 114 -49 224 10 65 223 -45 30 -90.0 233 428 167 none | willynelson taint louie68 mrdamage titan killa elfor casper
+trick ramp -100 1244 -44 -104 1422 -46 -103 1527 65 -102 1576 36 90.0 230 420 162 none | taint louie68 elfor willynelson mrdamage killa titan saintrat
+trick curved_ramp 412 318 113 363 496 143 264 672 216 79 767 163 106.8 440 355 15 cashspawn | killa elfor yakumo
+trick strafe 235 -59 24 169 -148 27 117 -235 80 55 -369 25 -135.4 308 310 19 safebag | joyeuse louie68 kore blackic bagged elfor willynelson homem_sancto
+trick curved_ramp 88 231 77 78 409 109 102 623 198 47 760 157 86.6 440 399 9 cashspawn | killa elfor yakumo
+trick curved_ramp -265 307 126 -235 484 130 -155 685 231 35 764 161 80.2 440 413 8 cashspawn | killa elfor
+trick curved_ramp 396 1183 121 362 1025 152 298 882 219 111 785 158 -105.6 438 356 8 cashspawn | elfor killa yakumo
+trick curved_ramp -180 1441 32 -43 1492 30 -9 1577 67 62 1782 24 24.5 320 334 4 safebag | casper taint louie68 elfor
+trick ramp -248 340 125 -224 504 147 -182 677 228 -159 690 224 80.7 427 383 9 shotgun | killa elfor rossi centurion112 bagged
+trick strafe -103 1649 24 -45 1701 24 21 1796 65 158 1898 24 47.4 313 240 12 safebag | joyeuse willynelson blackic louie68 rossi elfor taint kore
+trick curved_ramp -19 -291 43 54 -154 43 67 -67 119 46 -50 113 75.2 271 303 9 none | louie68 elfor
+trick curved_ramp -272 -141 30 -161 -239 24 -33 -335 63 34 -418 25 -42.1 322 244 4 safebag | louie68 trickle
+trick curved_ramp -282 1247 110 -280 1064 140 -258 899 196 -15 801 158 -90.0 440 334 8 cashspawn | killa louie68 rossi
+trick strafe 394 1576 24 321 1681 25 237 1756 67 116 1893 25 137.3 327 240 13 safebag | kore rossi louie68 elfor willynelson socratez trickle
+trick curved_ramp 399 1188 126 353 1051 131 311 936 218 270 898 220 -106.9 440 380 9 none | elfor killa rossi louie68 kore
+trick strafe -184 1575 24 -80 1684 24 -39 1792 65 21 1893 25 41.7 317 240 11 safebag | louie68 rossi casper elfor joyeuse kore
+trick ramp 127 342 81 149 155 24 182 -12 104 177 -33 96 -100.5 400 332 9 none | louie68 titan elfor mrdamage joyeuse
+trick curved_ramp -140 1553 43 -50 1543 29 16 1532 87 20 1517 109 -11.2 307 354 6 none | taint rossi elfor centurion112 yakumo
+trick ramp 75 169 32 50 324 76 24 468 152 42 497 153 103.9 426 336 7 none | louie68 bl00dkl0t
+trick curved_ramp 149 308 69 105 163 24 171 -21 122 230 -180 24 -66.4 423 344 6 none | taint titan elfor kore joyeuse louie68
+trick strafe 1 154 24 -100 -8 24 1 -89 104 33 -231 24 -58.3 346 260 8 safebag | taint louie68 centurion112 joyeuse bagged yakumo bdub
+trick curved_ramp 62 1257 109 76 1058 137 73 801 199 37 759 156 -84.6 440 328 4 cashspawn | elfor killa
+trick double 28 1306 113 34 1128 126 39 971 178 23 899 223 -89.0 388 362 4 cashspawn | elfor louie68
+trick curved_ramp -185 151 31 -42 47 28 36 -29 116 30 -30 109 -46.4 342 321 4 none | louie68 rossi

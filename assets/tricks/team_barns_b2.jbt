@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_barns_b2 (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 447 1918 -108 474 1849 -108 490 1838 -75 515 1825 -49 -57.1 231 255 3 cooling | joyeuse louie68
+trick double 216 2651 -104 360 2794 -104 419 2864 -56 472 2910 -8 49.7 302 265 1 armor | titan
+trick ramp 160 517 -273 178 706 -254 184 818 -158 184 839 -158 86.7 316 371 2 none | mrdamage louie68

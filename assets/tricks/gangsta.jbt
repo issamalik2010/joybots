@@ -1,0 +1,10 @@
+# Joybots Demo-Mined Trick-Jump Hints: gangsta (8 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 1414 1020 160 1228 1096 160 1108 1103 206 836 1118 256 176.4 302 310 1 cooling | joyeuse
+trick ramp 1291 613 92 1269 790 113 1223 928 208 1158 1032 178 103.4 303 394 4 armor | louie68 elfor
+trick ramp 1268 786 110 1120 1036 200 975 1104 291 874 1156 265 154.8 318 372 1 cooling | louie68
+trick ramp 2371 964 272 2444 900 272 2439 839 320 2447 828 320 -99.8 368 380 1 hmg | louie68
+trick double 560 1765 24 442 1774 24 406 1786 64 310 1824 108 162.1 316 254 1 armor | joyeuse
+trick double 1404 1336 24 1207 1276 60 1199 1254 104 1193 1219 160 180.0 220 460 1 armor | louie68
+trick double 459 1375 24 506 1273 24 593 1185 73 618 1157 108 -56.8 321 253 2 none | joyeuse corpus_cal
+trick curved_ramp 566 750 24 740 656 24 811 589 64 830 573 56 -48.5 295 260 2 none | louie68 taint

@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: pd_temple_b1 (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -176 -943 24 -189 -1050 30 -187 -1189 92 -177 -1349 114 -88.8 300 352 4 none | joyeuse trickle
+trick ramp -170 -1343 114 -97 -1386 129 39 -1400 211 97 -1404 201 -5.8 306 353 2 none | joyeuse
+trick ramp 1226 -411 79 1090 -390 150 943 -423 228 935 -421 228 -155.8 323 370 2 none | socratez trickle
+trick strafe 1317 -1381 -140 1494 -1357 -140 1640 -1361 -80 1760 -1356 -98 7.9 397 323 3 none | socratez

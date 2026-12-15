@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: dmgdm5 (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -424 1064 88 -529 1037 88 -629 1032 142 -629 1032 142 -177.0 302 246 2 armor | joyeuse
+trick double -1036 377 88 -921 238 88 -870 192 136 -790 192 184 -50.3 280 254 1 armor | joyeuse
+trick ramp -930 257 88 -784 192 184 -695 192 248 -695 192 248 0.0 298 253 1 armor | joyeuse
+trick double -2364 -162 -80 -2250 -149 -80 -2135 -156 -32 -2044 -158 12 -0.8 300 253 2 none | joyeuse krypto

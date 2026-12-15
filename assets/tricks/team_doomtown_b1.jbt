@@ -1,0 +1,25 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_doomtown_b1 (23 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 584 536 -156 663 373 -117 779 255 -28 895 192 -69 -45.6 302 307 6 none | joyeuse
+trick curved_ramp 1154 -2050 287 1059 -2104 287 882 -2196 345 696 -2231 320 -152.5 302 255 6 none | joyeuse kore
+trick curved_ramp 857 213 65 1032 169 65 1153 155 187 1383 240 168 -14.0 325 396 1 hmg | itzslayr
+trick curved_ramp 638 -2947 -168 458 -3049 -168 388 -3018 -88 344 -2928 -97 157.2 323 268 1 cooling | bagged
+trick curved_ramp 1074 275 168 1253 253 168 1378 233 207 1473 126 220 -7.2 440 248 1 hmg | elfor
+trick curved_ramp 1498 427 -168 1367 457 -168 1292 491 -121 1287 536 -131 156.1 271 257 5 none | joyeuse bagged centurion112
+trick curved_ramp -28 736 -168 -120 604 -160 -166 533 -104 -176 512 -97 -124.2 310 248 4 none | louie68 willynelson elfor
+trick ramp 278 978 -168 174 878 -168 151 685 -90 137 566 -101 -93.4 283 311 3 shotgun | joyeuse titan
+trick curved_ramp 553 765 -162 576 617 -168 530 474 -122 419 397 -168 -102.9 315 259 3 none | joyeuse kore
+trick strafe 71 982 -168 226 952 -165 346 936 -118 471 900 -159 -10.6 320 259 4 safebag | louie68 bdub itzslayr
+trick double 191 839 -148 120 690 -127 123 561 -73 104 561 -48 -91.6 220 241 2 shotgun | louie68 titan
+trick strafe 560 874 -156 541 667 -168 587 535 -123 623 415 -138 -80.2 301 240 8 none | bagged louie68 joyeuse taint bdub kore
+trick ramp -195 203 -168 -157 379 -168 -140 490 -102 -133 499 -114 77.6 300 262 3 none | joyeuse elfor itzslayr
+trick strafe 883 712 -168 698 794 -168 576 845 -118 470 896 -156 147.3 309 242 3 safebag | joyeuse centurion112 titan
+trick curved_ramp 1548 749 -168 1366 644 -168 1300 527 -120 1279 522 -128 -125.5 303 240 2 none | joyeuse bdub
+trick curved_ramp 1264 -2163 287 1109 -2122 287 1024 -2115 334 940 -2174 322 165.8 258 240 2 none | joyeuse rossi
+trick curved_ramp 57 978 -42 106 1192 -42 143 1245 -8 224 1245 -2 59.9 348 243 2 none | titan louie68
+trick curved_ramp -598 916 -164 -504 1024 -164 -412 1071 -112 -127 1057 -122 27.1 289 240 2 none | titan louie68
+trick curved_ramp -80 767 -168 -116 646 -168 -147 517 -113 -148 351 -168 -110.1 336 256 2 none | louie68 itzslayr
+trick strafe 490 442 -168 553 518 -159 590 655 -76 603 830 -164 76.5 308 335 2 safebag | joyeuse yakumo
+trick ramp 896 -2467 -28 879 -2288 -28 864 -2125 75 863 -2108 74 95.2 291 349 2 none | elfor
+trick ramp 884 210 90 1055 157 90 1177 136 188 1271 135 168 -17.3 291 321 2 none | taint hudson
+trick strafe 829 345 -163 707 437 -162 614 505 -116 515 638 -160 149.2 306 246 3 none | itzslayr louie68

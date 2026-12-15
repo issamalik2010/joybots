@@ -1,0 +1,23 @@
+# Joybots Demo-Mined Trick-Jump Hints: dm_stayoutv3 (21 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 1455 -257 88 1532 -171 88 1595 -55 144 1621 7 171 64.5 302 251 14 shotgun | mrdamage louie68 turnip joyeuse elfor yakumo
+trick curved_ramp 1522 -302 88 1559 -195 88 1592 -45 155 1554 181 88 78.9 300 250 3 hmg | joyeuse yakumo turnip
+trick curved_ramp 1287 421 92 1296 265 93 1323 164 131 1454 78 88 -83.7 317 249 3 hmg | turnip louie68
+trick double 1608 -634 89 1656 -700 88 1650 -796 144 1641 -827 154 -88.5 304 260 16 none | joyeuse turnip elfor willynelson louie68 taint titan
+trick ramp 1442 141 88 1294 201 92 1221 235 152 1187 279 155 146.3 327 326 7 none | willynelson mrdamage elfor yakumo titan
+trick curved_ramp 744 103 88 724 255 89 779 345 173 918 385 154 66.4 304 251 5 none | mrdamage
+trick ramp 640 241 88 704 325 88 757 353 148 766 357 149 10.7 311 260 6 none | louie68 joyeuse yakumo mrdamage taint
+trick double 760 277 115 727 110 88 718 79 158 630 62 180 -95.3 284 323 3 shotgun | elfor louie68
+trick double 955 -323 24 948 -222 24 1037 -178 57 1048 -179 90 31.1 315 251 4 none | mrdamage joyeuse elfor
+trick curved_ramp 752 -501 76 854 -453 76 937 -437 129 1186 -328 88 10.2 306 346 4 none | turnip joyeuse yakumo
+trick curved_ramp 1167 -44 89 1200 110 89 1198 301 173 1125 370 153 78.7 338 251 3 none | louie68 elfor
+trick double 776 -1047 24 922 -937 26 999 -882 72 1038 -916 88 45.0 344 340 3 none | yakumo mrdamage
+trick ramp 1046 -723 45 1062 -828 34 1054 -914 91 1047 -927 93 -89.8 275 349 4 none | yakumo louie68 turnip
+trick curved_ramp 1482 -103 93 1588 -73 121 1617 -52 167 1567 -14 164 27.1 255 318 2 shotgun | willynelson elfor
+trick ramp 860 -872 41 874 -688 25 893 -543 101 896 -533 93 92.3 290 301 3 none | louie68
+trick strafe 634 -870 76 649 -752 77 623 -644 120 583 -501 76 102.6 323 256 5 tommy | louie68 socratez elfor turnip
+trick curved_ramp 1664 -790 120 1607 -876 160 1496 -891 207 1467 -864 199 -165.1 326 260 2 none | joyeuse elfor
+trick double 1673 -724 102 1579 -857 160 1445 -861 202 1355 -840 239 -164.4 284 261 2 none | louie68 elfor
+trick strafe 732 -460 76 845 -437 76 1001 -441 162 1175 -455 88 -4.3 305 260 5 none | joyeuse mrdamage louie68
+trick ramp 907 104 88 1054 235 91 1260 195 173 1263 197 173 -9.7 296 246 2 none | socratez yakumo
+trick ramp 723 12 88 849 159 93 903 246 148 910 257 148 55.1 320 253 2 none | louie68

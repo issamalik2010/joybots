@@ -1,0 +1,15 @@
+# Joybots Demo-Mined Trick-Jump Hints: curse_x_urb (13 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 1390 842 24 1300 871 24 1218 873 64 1193 870 120 175.4 294 262 14 cooling | joyeuse
+trick double 1454 -984 24 1316 -1000 24 1225 -1007 64 1199 -1005 120 -173.7 298 252 11 cooling | joyeuse
+trick double 1179 -849 24 1189 -922 24 1187 -954 64 1170 -974 120 -76.2 220 251 5 cooling | joyeuse rossi
+trick curved_ramp 1091 1 266 1050 138 280 1053 194 314 1079 210 328 93.8 294 240 9 safebag | joyeuse willynelson centurion112 titan
+trick curved_ramp -1064 94 272 -1043 174 280 -1039 214 308 -1064 226 327 86.9 298 246 8 safebag | joyeuse centurion112 elfor yakumo
+trick double 1084 602 24 1152 769 24 1155 796 64 1158 832 120 67.8 220 256 3 cooling | joyeuse
+trick curved_ramp 730 14 24 722 -102 24 731 -296 33 817 -469 24 -91.8 320 254 2 hmg | joyeuse
+trick double -1277 -848 24 -1177 -878 24 -1152 -924 64 -1154 -960 120 -60.7 325 255 1 cooling | joyeuse
+trick curved_ramp 1218 -211 264 1130 -54 264 1051 71 286 1101 172 267 119.5 440 253 2 safebag | joyeuse titan
+trick ramp -1040 -375 204 -1040 -195 204 -1078 -49 275 -1083 -20 272 90.0 290 325 2 safebag | centurion112 elfor
+trick double 755 -453 24 948 -420 24 1057 -388 63 1112 -334 79 8.6 338 240 2 none | joyeuse
+trick double -810 -575 24 -968 -456 26 -1056 -343 86 -1106 -268 123 129.9 336 314 2 none | titan centurion112
+trick ramp 1095 -350 140 1079 -189 176 1073 -49 264 1073 -40 264 95.8 293 279 2 none | willynelson elfor

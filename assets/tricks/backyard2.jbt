@@ -1,0 +1,7 @@
+# Joybots Demo-Mined Trick-Jump Hints: backyard2 (5 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 1151 -142 32 1058 -199 32 1008 -233 81 1031 -289 90 -154.7 310 274 3 cooling | taint killa louie68
+trick curved_ramp 929 -535 32 990 -365 32 1002 -307 81 1048 -296 96 70.3 372 398 1 cooling | taint
+trick double 790 -17 32 731 79 32 712 103 73 683 86 96 89.4 220 255 2 armor | joyeuse mrdamage
+trick ramp 761 -140 32 946 -195 32 1022 -243 86 1022 -243 86 -36.5 286 240 1 cooling | elfor
+trick double -5 82 32 125 77 36 220 66 81 218 43 92 -16.9 296 286 4 none | willynelson killa

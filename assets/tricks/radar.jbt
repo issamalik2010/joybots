@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: radar (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 2039 1442 680 2074 1550 680 2130 1681 784 2121 1695 731 74.9 301 260 3 none | joyeuse louie68 turnip
+trick double 2202 2032 878 2025 2061 878 2005 2069 885 1956 2056 936 170.6 322 240 2 none | louie68
+trick ramp 1650 3118 488 1546 3114 516 1354 3102 537 1316 3097 552 -176.3 440 268 2 none | louie68 titan

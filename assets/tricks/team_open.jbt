@@ -1,0 +1,7 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_open (5 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -109 -1058 96 2 -1114 119 87 -1138 154 172 -1188 182 -8.0 341 372 9 none | kore taint centurion112 elfor
+trick double -220 -777 42 -142 -923 43 -117 -1016 84 -135 -1052 99 -71.0 318 340 5 none | willynelson taint centurion112
+trick double 202 -890 38 28 -939 40 -66 -1014 80 -43 -1072 108 -147.8 352 357 4 none | elfor kore
+trick strafe -638 -1164 192 -668 -966 192 -619 -862 236 -539 -764 192 71.5 325 262 2 hmg | kore
+trick ramp -166 -1037 88 -328 -1111 137 -423 -1171 191 -443 -1220 192 -156.8 336 344 4 none | taint kore

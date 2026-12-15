@@ -1,0 +1,12 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_emw_2026 (10 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -326 -494 184 -427 -501 184 -606 -593 186 -729 -492 184 -159.3 309 260 7 hmg | joyeuse yakumo
+trick ramp 477 228 24 417 183 24 349 187 80 346 191 80 -178.8 308 250 5 armor | joyeuse taint socratez yakumo
+trick ramp 389 485 32 402 335 24 347 260 80 342 256 80 -136.1 338 241 3 armor | socratez joyeuse
+trick ramp 562 883 30 681 748 30 721 709 94 723 698 88 -48.7 316 278 4 none | elfor
+trick curved_ramp 489 10 24 407 237 24 391 324 65 338 351 80 98.7 313 240 1 armor | louie68
+trick ramp 138 -93 32 230 15 27 291 98 80 301 108 80 58.7 338 264 2 armor | louie68 yakumo
+trick double -358 -804 43 -467 -833 70 -575 -832 120 -616 -822 141 -167.6 317 364 3 none | socratez louie68
+trick ramp 179 451 38 272 297 38 331 162 124 331 162 124 -59.0 292 240 1 armor | elfor
+trick ramp 599 507 24 421 483 24 345 459 80 334 448 80 -172.2 278 260 1 armor | n_m
+trick strafe 730 814 24 723 712 68 727 691 88 707 426 88 -47.0 290 418 2 none | elfor

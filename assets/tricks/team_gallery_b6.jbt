@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_gallery_b6 (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -347 -712 24 -274 -816 27 -153 -921 66 11 -986 29 -45.3 295 246 5 safebag | centurion112 taint killa
+trick curved_ramp -336 761 25 -290 870 33 -203 934 60 -131 1085 24 35.1 306 328 4 safebag | centurion112 titan mrdamage
+trick curved_ramp 123 994 36 -60 993 31 -200 938 64 -292 790 24 -160.7 318 242 6 bazooka | killa itzslayr mrdamage bdub louie68
+trick strafe 283 709 24 120 609 24 10 593 71 -129 564 25 -162.8 304 246 4 hmg | joyeuse titan mrdamage louie68
+trick curved_ramp 353 683 24 306 807 30 264 937 71 98 1020 24 112.3 375 281 3 safebag | louie68 centurion112
+trick curved_ramp 467 917 24 384 916 28 307 905 72 266 926 63 -158.4 334 254 5 bazooka | joyeuse killa titan louie68 willynelson
+trick double 253 613 24 54 635 32 -25 682 28 9 761 96 159.6 272 268 1 hmg | killa
+trick curved_ramp 133 326 24 36 251 24 -4 118 53 14 24 38 -107.3 313 254 4 cashspawn | joyeuse louie68 titan
+trick curved_ramp -537 1159 24 -344 1200 26 -230 1205 64 -225 1230 58 0.8 278 242 2 armor | titan
+trick ramp -294 19 24 -178 3 24 -56 3 73 -39 -1 78 1.9 304 255 4 cashspawn | louie68 joyeuse elfor
+trick curved_ramp 161 1016 28 238 975 28 274 951 71 313 942 56 -23.1 249 246 3 bazooka | joyeuse itzslayr
+trick curved_ramp -432 841 24 -321 864 24 -215 904 68 -192 930 56 -0.1 306 253 3 bazooka | joyeuse itzslayr centurion112
+trick curved_ramp 567 853 24 460 880 24 324 951 63 220 1096 24 154.2 307 240 3 bazooka | joyeuse titan itzslayr
+trick double 43 -391 24 -18 -238 26 -26 -155 62 -20 -91 89 115.7 298 264 3 cashspawn | elfor
+trick strafe 4 -370 24 35 -262 24 6 -127 65 -3 11 31 88.6 303 260 9 cashspawn | elfor willynelson joyeuse taint titan
+trick strafe -310 678 24 -255 832 29 -175 912 71 -9 1018 33 44.4 315 240 5 safebag | taint killa itzslayr kore
+trick strafe 31 -179 44 5 -345 24 -31 -463 61 -106 -553 32 -112.5 314 240 2 hmg | louie68 bdub
+trick ramp -131 310 24 -137 191 24 -59 68 65 27 -12 53 -62.0 347 322 3 cashspawn | titan louie68 itzslayr
+trick curved_ramp 98 1105 28 181 1056 24 290 967 59 312 743 24 -18.7 316 254 3 none | joyeuse louie68
+trick curved_ramp -134 152 24 -36 157 24 16 166 64 86 117 54 0.5 262 245 2 cashspawn | joyeuse killa
+trick curved_ramp 586 1049 24 406 1052 24 347 1024 67 275 956 56 178.9 220 254 2 bazooka | joyeuse titan
+trick curved_ramp 30 855 28 210 862 28 235 873 62 307 914 48 2.1 229 250 2 bazooka | joyeuse louie68
+trick curved_ramp -445 912 28 -279 982 28 -255 978 74 -196 952 56 22.9 220 242 2 bazooka | joyeuse louie68
+trick double 371 570 24 316 793 24 296 953 59 278 1003 78 92.7 327 271 2 bazooka | elfor mrdamage

@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_we_2018 (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 656 -1753 -872 809 -1900 -872 856 -1950 -822 867 -1991 -808 -54.9 301 255 142 none | taint willynelson louie68 elfor titan n_m yakumo rossi
+trick ramp 1440 -1208 -740 1509 -1166 -736 1499 -1147 -697 1491 -1145 -681 60.2 220 268 54 safebag | yakumo joyeuse louie68 elfor kore
+trick double 82 -1874 -744 167 -1932 -744 227 -1979 -700 242 -2006 -681 -25.4 307 248 49 armor | willynelson kore cleopatra louie68 mrdamage yakumo joyeuse elfor
+trick double -162 -627 -743 -46 -752 -740 -21 -797 -696 -15 -826 -674 -50.4 285 336 73 bazooka | rossi willynelson taint elfor louie68 titan cleopatra kore
+trick double 1102 -1782 -744 1069 -1883 -744 1055 -1968 -705 1035 -1993 -684 -118.6 331 260 35 armor | louie68 mrdamage joyeuse titan taint kore yakumo killa
+trick double 1245 -351 -744 1127 -351 -744 1055 -322 -703 1036 -297 -679 172.4 311 260 33 armor | mrdamage unknown willynelson louie68 joyeuse titan bdub g_t
+trick ramp -332 -992 -738 -217 -1130 -738 -199 -1151 -681 -178 -1158 -671 -50.0 312 421 31 safebag | yakumo kore louie68 taint al0 willynelson rossi killa
+trick double 1310 -1861 -744 1150 -1944 -742 1054 -1983 -697 1031 -1998 -678 -163.8 322 280 24 armor | louie68 mrdamage unknown killa kuba18i elfor g_t centurion112
+trick double 1431 -675 -743 1335 -742 -740 1299 -788 -703 1290 -822 -673 -147.8 328 331 37 shotgun | louie68 al0 titan willynelson elfor centurion112 taint rossi
+trick double -23 -462 -744 62 -394 -744 225 -324 -697 237 -302 -681 37.0 300 260 20 armor | mrdamage taint kore bdub willynelson louie68 joyeuse yakumo
+trick ramp 38 -1471 -883 143 -1618 -824 206 -1719 -756 208 -1725 -757 -43.6 343 356 24 armor | rossi willynelson yakumo kore louie68
+trick double -163 -1601 -740 -66 -1499 -740 -40 -1459 -694 -17 -1457 -680 38.4 239 368 34 shotgun | willynelson rossi yakumo louie68 kore elfor taint bagged
+trick double 609 -338 -865 533 -319 -865 434 -339 -819 421 -317 -808 170.3 296 260 47 none | louie68 elfor unknown mrdamage joyeuse taint g_t kuba18i
+trick double 1264 -1733 -744 1260 -1631 -744 1271 -1579 -689 1255 -1568 -678 68.2 220 254 31 bazooka | willynelson taint titan louie68 rossi kore hudson joyeuse
+trick double 78 -508 -745 180 -343 -741 225 -303 -700 242 -295 -680 31.4 315 414 14 armor | louie68 titan kore willynelson taint yakumo g_t bdub
+trick double 620 -2018 -860 730 -2021 -860 853 -1958 -823 878 -1980 -811 -0.2 300 255 42 none | taint rossi elfor titan mrdamage joyeuse louie68 willynelson
+trick ramp 27 -1807 -744 139 -1830 -744 212 -1880 -688 226 -1894 -692 -8.2 305 260 21 armor | willynelson mrdamage unknown n_m kore cleopatra joyeuse rossi
+trick ramp 1212 -1463 -900 1164 -1626 -823 1124 -1731 -744 1114 -1770 -752 -112.4 318 386 24 armor | louie68 taint willynelson bl00dkl0t elfor rossi yakumo titan
+trick double -56 -640 -744 -64 -826 -742 -93 -977 -698 -117 -1073 -672 -81.4 322 351 15 safebag | taint willynelson rossi g_t
+trick ramp 63 -791 -857 140 -641 -803 204 -556 -735 210 -551 -734 48.7 277 349 14 armor | rossi yakumo elfor taint louie68 willynelson bagged kore
+trick double 1498 -1332 -742 1452 -1230 -729 1411 -1217 -696 1402 -1218 -662 141.6 301 292 9 safebag | taint al0 louie68
+trick ramp 1206 -841 -879 1172 -670 -820 1120 -519 -731 1120 -514 -731 105.4 343 342 17 armor | louie68 uni centurion112 rossi willynelson kore kuba18i yakumo
+trick double 613 -2006 -863 534 -2004 -863 438 -1973 -813 407 -2001 -808 179.2 301 274 31 none | joyeuse elfor unknown louie68 mrdamage rossi titan bdub
+trick double 606 -285 -860 730 -289 -860 831 -302 -808 878 -310 -806 -0.7 301 258 29 none | joyeuse mrdamage elfor louie68 g_t rossi

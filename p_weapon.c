@@ -2,6 +2,7 @@
 
 #include "g_local.h"
 #include "m_player.h"
+#include "bot/jb_bot.h"
 
 
 static qboolean	is_quad;
@@ -843,6 +844,20 @@ void Weapon_Generic (edict_t *ent, int FRAME_ACTIVATE_LAST, int FRAME_FIRE_LAST,
 
 	if (ent->client->weaponstate ==	WEAPON_RELOADING_SPISTOL)
 	{
+		if (sv_reload_cancel && sv_reload_cancel->value > 0 && ent->client->newweapon)
+		{
+			if (ent->client->ps.gunframe < FRAME_OFFSET_FOR_SPISTOL - 2 &&
+				ent->client->clip_index > 0 && ent->client->ammo_index > 0 &&
+				ent->client->pers.weapon_clip[ent->client->clip_index] > 0)
+			{
+				ent->client->pers.inventory[ent->client->ammo_index] += ent->client->pers.weapon_clip[ent->client->clip_index];
+				ent->client->pers.weapon_clip[ent->client->clip_index] = 0;
+			}
+			ent->client->reload_weapon = false;
+			ent->client->weaponstate = WEAPON_DROPPING;
+			ent->client->ps.gunframe = FRAME_DEACTIVATE_FIRST;
+			return;
+		}
 		if (ent->client->ps.gunframe == FRAME_OFFSET_FOR_SPISTOL)
 		{
 			ent->client->weaponstate = WEAPON_READY;
@@ -856,6 +871,22 @@ void Weapon_Generic (edict_t *ent, int FRAME_ACTIVATE_LAST, int FRAME_FIRE_LAST,
 
 	if (ent->client->weaponstate ==	WEAPON_RELOADING)
 	{
+		if (sv_reload_cancel && sv_reload_cancel->value > 0 && ent->client->newweapon)
+		{
+			/* Refund upfront-credited clip for non-shotgun clip weapons so reload cancel never grants a free reload */
+			if (ent->client->clip_index != CLIP_SHOTGUN &&
+				ent->client->ps.gunframe < FRAME_FIRE_LAST - 2 &&
+				ent->client->clip_index > 0 && ent->client->ammo_index > 0 &&
+				ent->client->pers.weapon_clip[ent->client->clip_index] > 0)
+			{
+				ent->client->pers.inventory[ent->client->ammo_index] += ent->client->pers.weapon_clip[ent->client->clip_index];
+				ent->client->pers.weapon_clip[ent->client->clip_index] = 0;
+			}
+			ent->client->reload_weapon = false;
+			ent->client->weaponstate = WEAPON_DROPPING;
+			ent->client->ps.gunframe = FRAME_DEACTIVATE_FIRST;
+			return;
+		}
 		if (ent->client->ps.gunframe == FRAME_FIRE_LAST)
 		{
 			ent->client->weaponstate = WEAPON_READY;
@@ -869,14 +900,13 @@ void Weapon_Generic (edict_t *ent, int FRAME_ACTIVATE_LAST, int FRAME_FIRE_LAST,
 
 	if (ent->client->weaponstate == WEAPON_RELOAD_CYCLE)
 	{
-		/*
-		if ( ((ent->client->latched_buttons|ent->client->buttons) & BUTTON_ATTACK) )
+		if (sv_reload_cancel && sv_reload_cancel->value > 0 && ent->client->newweapon)
 		{
-			ent->client->weaponstate = WEAPON_READY;
-			ent->client->ps.gunframe = FRAME_IDLE_FIRST;		
+			ent->client->reload_weapon = false;
+			ent->client->weaponstate = WEAPON_DROPPING;
+			ent->client->ps.gunframe = FRAME_DEACTIVATE_FIRST;
+			return;
 		}
-		else
-		*/
 		{
 			ent->client->ps.gunframe++;
 			return;

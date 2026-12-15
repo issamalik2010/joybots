@@ -1,0 +1,8 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_neighborsv2 (6 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 1703 1608 64 1790 1675 64 1907 1692 120 1907 1692 120 7.8 306 254 2 hmg | joyeuse
+trick curved_ramp 1443 1342 66 1440 1433 69 1424 1466 116 1419 1508 116 101.4 259 315 2 armor | -
+trick curved_ramp 2529 585 24 2478 674 24 2407 651 58 2398 587 64 173.1 329 254 2 shotgun | joyeuse bdub
+trick ramp -64 1290 104 -142 1411 64 -157 1471 116 -166 1481 116 103.1 308 460 1 armor | louie68
+trick strafe 702 848 16 879 774 29 1066 825 139 1227 819 24 13.1 310 248 3 none | rossi bdub louie68
+trick strafe 1792 930 24 1739 1025 24 1708 1183 77 1711 1354 64 106.3 303 255 2 none | joyeuse

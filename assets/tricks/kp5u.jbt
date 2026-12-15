@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: kp5u (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -744 887 -40 -789 1018 -40 -868 1245 -40 -698 1396 -40 116.7 365 257 2 none | joyeuse
+trick strafe 434 -1460 216 364 -1370 216 233 -1259 286 105 -1131 223 138.0 301 260 3 none | joyeuse savagekurtai

@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_arabian_nights_b1 (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 509 658 71 433 674 95 401 685 177 381 690 153 169.1 243 357 132 none | joyeuse rossi titan elfor louie68 killa mr_goodfinge bl00dkl0t
+trick curved_ramp 662 288 168 708 398 168 620 536 207 397 633 152 108.1 315 247 40 none | joyeuse elfor kore hudson killa rossi
+trick double 340 62 21 269 145 27 242 236 76 322 444 152 107.3 310 408 3 cooling | joyeuse
+trick strafe 401 742 134 320 633 152 303 530 188 302 416 174 -109.1 312 260 23 cooling | joyeuse rossi yakumo titan elfor socratez louie68 itzslayr
+trick ramp -540 -433 164 -442 -307 160 -370 -247 217 -352 -241 212 43.0 305 248 8 cooling | joyeuse louie68 rossi
+trick ramp 503 403 152 324 418 152 265 423 203 257 424 209 175.4 220 256 6 cooling | elfor joyeuse rossi louie68 titan
+trick ramp 1373 453 78 1250 375 101 1136 316 175 1131 311 174 -152.8 325 363 27 none | taint rossi kore louie68 socratez n_m elfor titan
+trick ramp -1381 -456 97 -1228 -386 100 -1119 -339 172 -1117 -339 172 24.8 310 343 25 none | louie68 taint yakumo titan elfor bagged killa centurion112
+trick ramp -596 -128 94 -422 -158 98 -327 -171 163 -300 -166 167 -9.1 272 284 20 none | louie68 j0rpi elfor yakumo killa
+trick curved_ramp -1472 -405 18 -1305 -362 30 -1053 -332 155 -937 -244 17 8.3 329 333 19 none | homem_sancto bdub louie68 titan elfor taint kore
+trick double 408 862 103 408 682 103 402 678 152 286 431 152 -89.9 300 260 2 cooling | joyeuse titan
+trick curved_ramp -750 -156 157 -755 -333 153 -582 -449 170 -397 -323 165 -72.2 376 260 3 cooling | socratez
+trick ramp -239 -127 160 -274 -229 160 -346 -208 190 -337 -215 194 -172.9 305 260 3 cooling | joyeuse bagged titan
+trick ramp -919 359 12 -1025 335 48 -1112 324 142 -1116 321 143 -172.0 303 397 14 none | titan willynelson joyeuse n_m rossi louie68 socratez elfor
+trick curved_ramp -1321 -123 109 -1224 -271 109 -1134 -386 158 -1130 -358 176 -56.7 310 328 7 none | titan louie68 taint elfor yakumo
+trick curved_ramp 251 63 59 234 260 100 272 415 213 307 436 152 76.8 353 441 2 cooling | louie68
+trick ramp 395 106 36 307 178 30 197 331 130 183 377 98 145.0 307 260 2 cooling | joyeuse louie68
+trick curved_ramp -1434 -428 -26 -1275 -377 54 -1162 -321 146 -1180 -285 117 18.0 303 358 4 armor | joyeuse willynelson louie68 socratez
+trick curved_ramp 93 61 16 10 256 8 -56 484 131 -213 522 13 103.7 300 240 4 none | joyeuse rossi elfor taint
+trick ramp 803 406 170 676 449 174 486 445 319 351 440 260 179.4 318 441 2 cooling | yakumo
+trick curved_ramp -1442 -470 2 -1299 -397 35 -1035 -384 152 -942 -372 21 0.8 354 359 8 none | louie68 mrdamage homem_sancto elfor bdub
+trick curved_ramp 915 57 24 933 -77 12 1065 -161 86 1058 -140 56 -35.6 314 312 2 armor | louie68 casper
+trick double -541 -48 104 -393 -150 104 -315 -201 168 -237 -396 160 -34.7 364 308 1 cooling | louie68
+trick ramp -1388 3 -5 -1300 -152 -4 -1259 -305 104 -1258 -318 100 -55.7 440 454 3 armor | louie68

@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_jpnctf1_final (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 140 -398 -11 131 -508 -11 121 -613 33 109 -674 63 -95.0 300 254 2 cooling | joyeuse

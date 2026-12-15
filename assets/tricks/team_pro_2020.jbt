@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_pro_2020 (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 151 -647 -32 169 -536 24 197 -398 114 227 -302 76 77.9 302 371 15 cooling | joyeuse killa louie68
+trick curved_ramp -172 635 -25 -167 529 28 -194 388 118 -265 320 81 -93.7 321 372 5 cooling | joyeuse killa hudson
+trick ramp 99 -3147 -28 145 -3240 13 254 -3286 74 269 -3288 72 -24.4 343 303 3 none | joyeuse
+trick double -148 665 -40 -167 468 24 -200 338 76 -264 75 75 -103.9 301 278 1 armor | titan

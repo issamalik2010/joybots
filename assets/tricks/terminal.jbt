@@ -1,0 +1,11 @@
+# Joybots Demo-Mined Trick-Jump Hints: terminal (9 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -607 -1842 -30 -509 -1761 -38 -423 -1693 1 -405 -1481 -35 35.3 340 240 5 bazooka | louie68 bdub
+trick strafe -380 -167 -168 -438 -370 -168 -460 -467 -120 -533 -626 -168 -100.7 296 240 3 hmg | willynelson
+trick curved_ramp -542 -757 -168 -496 -601 -164 -480 -397 -83 -633 -267 -168 77.6 316 240 4 none | louie68 elfor
+trick ramp -914 -51 -104 -996 -207 -84 -963 -341 -8 -954 -347 -9 -72.9 309 317 3 none | elfor
+trick double 1008 -1669 -164 1169 -1782 -164 1312 -1817 -128 1544 -1659 -45 -14.7 352 287 2 none | louie68
+trick curved_ramp -538 -719 -168 -488 -593 -168 -479 -403 -106 -522 -318 -168 73.6 311 240 2 none | -
+trick ramp -375 -1138 -70 -399 -1034 -153 -429 -880 -77 -431 -868 -78 104.2 290 271 2 none | elfor
+trick ramp 1496 -1751 -72 1534 -1591 -10 1480 -1422 86 1447 -1296 40 106.4 329 337 2 none | elfor
+trick strafe 970 12 -168 897 -58 -164 805 -119 -125 660 -167 -168 -142.6 332 240 2 bazooka | -

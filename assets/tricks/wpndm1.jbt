@@ -1,0 +1,8 @@
+# Joybots Demo-Mined Trick-Jump Hints: wpndm1 (6 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -451 -412 24 -506 -307 55 -485 -204 134 -447 -191 137 99.1 329 314 4 hmg | joyeuse yakumo ward thundergoose
+trick curved_ramp -403 -452 88 -403 -272 88 -424 -238 125 -396 -186 136 90.0 341 292 3 hmg | kuba18i n_m
+trick double -644 23 173 -496 -80 173 -414 -145 220 -398 -294 267 -35.0 330 245 2 cooling | elfor louie68
+trick double -49 -189 24 -211 -167 29 -284 -157 67 -294 -157 83 -175.5 220 412 2 hmg | kuba18i elfor
+trick ramp -188 -124 65 -316 -85 92 -462 -41 160 -471 -53 157 164.0 440 376 4 bazooka | thundergoose ward elfor
+trick ramp -470 -394 47 -536 -305 56 -558 -136 156 -558 -136 156 106.7 370 374 2 bazooka | thundergoose n_m

@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_dead_things (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 421 148 158 309 168 214 207 233 285 129 307 248 151.8 309 368 36 hmg | rossi joyeuse kore louie68 elfor yakumo socratez taint
+trick curved_ramp -68 344 132 -68 230 190 -23 183 261 59 263 248 -69.0 320 369 37 hmg | joyeuse louie68 elfor n_m yakumo killa thundergoose socratez
+trick curved_ramp 414 140 166 250 183 244 241 275 320 362 296 323 140.0 283 380 11 cooling | yakumo
+trick curved_ramp 480 -991 129 490 -874 187 443 -847 248 388 -906 244 123.2 307 352 26 bazooka | joyeuse rossi louie68 elfor killa
+trick curved_ramp 67 -779 183 200 -823 245 203 -920 316 106 -942 323 -49.7 331 322 6 cooling | yakumo
+trick ramp -798 -330 144 -611 -326 180 -455 -313 263 -430 -313 260 3.1 309 353 44 none | louie68 taint elfor bagged titan socratez centurion112 casper
+trick ramp 37 -641 206 123 -799 206 189 -845 265 257 -890 252 -61.6 220 318 23 bazooka | louie68 mdk joyeuse elfor n_m thundergoose bagged centurion112
+trick ramp 30 -757 177 116 -806 203 219 -885 285 289 -997 248 -36.0 320 358 14 bazooka | louie68 centurion112
+trick ramp -407 -335 276 -235 -293 331 -103 -225 416 -102 -224 416 26.4 330 369 19 none | louie68 elfor yakumo casper trickle rossi bagged bdub
+trick ramp -37 371 119 -47 255 177 -23 150 254 23 120 251 -89.0 302 370 18 none | louie68 elfor taint joyeuse rossi
+trick ramp -449 -297 269 -291 -345 303 -200 -397 364 -188 -394 367 -29.6 353 400 16 none | n_m louie68 al0 socratez elfor bagged yakumo centurion112
+trick ramp 453 -1072 99 461 -890 181 441 -749 270 439 -737 255 100.8 314 370 16 none | rossi louie68 al0 socratez centurion112 elfor bagged
+trick ramp 823 -321 291 647 -344 335 525 -377 414 523 -377 414 -165.7 318 368 16 none | elfor socratez taint rossi yakumo willynelson saintrat louie68
+trick curved_ramp -916 -321 96 -723 -306 119 -604 -303 206 -592 -304 184 2.3 298 365 10 tommy | louie68 bagged n_m centurion112 kore socratez taint
+trick curved_ramp 514 172 111 400 170 168 322 145 239 295 64 248 175.7 312 374 10 none | joyeuse louie68 elfor rossi kore bagged
+trick curved_ramp 1077 -91 88 1106 -222 93 1109 -290 143 1075 -313 150 -82.1 319 362 7 shotgun | willynelson elfor taint rossi
+trick ramp 1212 -291 120 1016 -313 184 902 -339 251 878 -340 250 174.9 265 443 13 none | elfor n_m socratez louie68 taint bagged rossi
+trick curved_ramp -627 -564 88 -677 -473 88 -714 -341 123 -671 -95 88 101.1 304 284 8 tommy | joyeuse titan socratez
+trick curved_ramp -588 -579 88 -647 -484 88 -751 -324 120 -814 -311 88 120.7 314 240 3 safebag | kore yakumo louie68
+trick ramp 1105 -617 88 1108 -502 88 1089 -374 144 1087 -372 144 98.5 302 251 8 tommy | willynelson joyeuse socratez killa
+trick ramp -636 -312 167 -462 -318 245 -324 -325 323 -268 -341 329 -3.3 306 342 14 none | elfor titan louie68 bagged centurion112 yakumo
+trick ramp 1036 -314 177 921 -319 228 651 -317 338 630 -316 335 179.7 310 382 13 none | titan centurion112 elfor louie68 kore taint itzslayr socratez
+trick ramp 746 -948 88 640 -980 88 531 -965 137 521 -968 140 171.3 306 260 4 shotgun | rossi joyeuse willynelson
+trick curved_ramp 1011 -465 88 1121 -436 88 1199 -397 147 1236 -198 88 17.8 348 260 3 shotgun | joyeuse willynelson titan

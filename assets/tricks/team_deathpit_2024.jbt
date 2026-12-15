@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_deathpit_2024 (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 523 29 161 670 13 158 665 1 238 666 -5 216 -5.8 220 362 12 safebag | taint willynelson killa titan elfor
+trick ramp -869 30 158 -746 34 157 -740 24 245 -722 7 220 1.9 220 342 14 safebag | saintrat kore louie68 mrdamage bdub willynelson killa taint
+trick curved_ramp 457 188 216 507 133 217 655 15 238 880 3 216 -46.0 295 256 4 armor | rossi willynelson taint
+trick strafe 522 -380 220 634 -231 216 655 -113 260 674 6 216 80.0 300 241 6 safebag | joyeuse rossi hudson kore taint
+trick curved_ramp -794 -307 216 -774 -221 216 -747 -31 248 -705 8 230 80.4 412 240 3 safebag | socratez louie68 centurion112
+trick strafe -846 -496 216 -893 -359 216 -951 -254 259 -1021 -157 216 127.7 299 240 2 hmg | titan turnip
+trick curved_ramp -221 -521 251 -53 -455 251 -36 -406 293 -34 -373 296 21.5 220 274 4 none | titan louie68 elfor bdub
+trick curved_ramp 571 -237 217 483 -366 217 427 -451 258 382 -447 249 -124.4 315 268 6 none | yakumo rossi elfor kore willynelson
+trick curved_ramp 854 239 216 839 128 216 653 -36 248 507 -10 216 -136.6 325 251 2 safebag | joyeuse titan
+trick strafe 682 -239 216 677 -6 216 683 115 260 692 239 216 88.0 301 258 5 shotgun | joyeuse willynelson elfor taint
+trick curved_ramp -798 -362 216 -789 -242 216 -752 -34 222 -571 9 216 83.7 301 242 2 safebag | killa titan
+trick curved_ramp -537 -324 216 -528 -397 216 -514 -462 258 -449 -500 250 -78.0 306 256 5 none | louie68 joyeuse yakumo
+trick strafe -724 390 216 -749 244 216 -735 137 259 -725 -0 217 -84.4 316 240 3 safebag | louie68 hudson
+trick strafe 1018 73 216 848 14 216 692 -11 253 558 -30 230 -160.9 273 260 4 safebag | taint rossi joyeuse elfor
+trick strafe -655 149 220 -757 -6 216 -886 -73 255 -970 -141 216 -154.5 351 259 6 armor | louie68 centurion112 willynelson
+trick strafe 718 -437 216 751 -243 216 719 -126 260 685 -9 216 105.1 300 256 2 safebag | joyeuse rossi
+trick curved_ramp -404 -105 216 -579 -63 216 -719 -13 232 -924 142 216 166.8 313 260 2 armor | louie68 joyeuse
+trick curved_ramp -706 -225 216 -586 -364 221 -452 -458 248 -244 -500 263 -40.1 349 262 5 none | louie68 centurion112 kuba18i
+trick curved_ramp -59 644 249 -47 465 249 -47 420 291 -35 398 296 -86.4 285 349 5 none | louie68 elfor
+trick curved_ramp -647 259 216 -516 378 220 -419 445 274 -339 460 260 39.2 332 312 4 none | elfor yakumo titan mrdamage
+trick strafe 557 78 216 675 -26 214 749 -103 249 863 -177 216 -44.0 312 264 5 armor | louie68 turnip elfor saintrat
+trick curved_ramp -1127 -269 216 -1016 -172 219 -850 -186 264 -791 -283 217 -1.7 397 264 2 shotgun | taint louie68
+trick ramp 115 -66 260 295 -66 260 390 -66 354 394 -66 351 0.0 220 377 4 none | willynelson itzslayr titan louie68
+trick strafe -557 -129 216 -744 21 216 -846 67 260 -958 121 216 155.9 374 252 4 armor | willynelson elfor bl00dkl0t

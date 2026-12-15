@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_westwood_beta2 (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 2544 272 -129 2501 153 -129 2532 76 -69 2540 62 -69 -68.0 340 240 1 cooling | mrdamage
+trick double 2663 -142 -129 2506 -237 -127 2450 -285 -84 2397 -315 -69 -148.5 347 256 2 tommy | centurion112
+trick strafe 1892 -374 -128 1713 -368 -128 1503 -361 -120 1295 -352 -109 178.2 310 260 2 none | centurion112

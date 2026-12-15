@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_woods_2016 (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 215 -3535 83 81 -3595 81 -27 -3616 148 -65 -3618 136 -166.7 305 255 5 cooling | joyeuse
+trick double 318 -3531 104 408 -3504 104 427 -3511 136 464 -3525 152 45.2 220 246 2 cooling | joyeuse
+trick double 262 -3506 88 372 -3519 88 427 -3522 152 509 -3536 216 -3.5 300 379 1 cooling | joyeuse
+trick curved_ramp 204 3331 82 13 3373 92 -104 3425 179 -104 3402 152 166.9 287 438 1 cooling | mrdamage

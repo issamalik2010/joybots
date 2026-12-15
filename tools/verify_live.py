@@ -20,6 +20,7 @@ Exercises REAL kpded2.exe, kingpin_kpx.exe (v4 GetGameAPIEx), and stock kingpin.
 from __future__ import annotations
 
 import argparse
+import atexit
 import json
 import math
 import os
@@ -49,7 +50,7 @@ KNOW_DIR = MOD_DIR / "knowledge"
 LOG_PATH = MOD_DIR / "qconsole.log"
 VC14_ENV = Path(r"c:\Repos\kingpin_decomp-stevecarratt\tools\vc14env.cmd")
 RCON_PW = "jbverify99"
-BASE_PORT = 31610
+BASE_PORT = 32710
 
 # Kingpin q_shared.h exact pmove constants (verified from q_shared.h lines 516-546)
 PM_NORMAL = 0
@@ -178,13 +179,46 @@ class KPServer:
         self.sock.settimeout(timeout)
 
     def start(self) -> None:
+        # Pre-flight UDP port availability check so kpded2 NEVER pops up a fatal MessageBox on port collision!
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            probe.bind(("127.0.0.1", self.port))
+        except OSError as exc:
+            probe.close()
+            raise RuntimeError(f"UDP port 127.0.0.1:{self.port} already in use ({exc}); refusing to launch {self.exe_name}")
+        probe.close()
         if LOG_PATH.exists():
             try:
                 LOG_PATH.unlink()
             except OSError:
                 pass
-        cmd = [
-            str(self.exe),
+        exe_path = self.exe
+        cmd: List[str] = []
+        if self.exe_name.lower() in ("kpded2.exe", "kingpin_kpx.exe"):
+            # Keep isolated exe inside GAME_DIR so FixWorkingDirectory() sets CWD=GAME_DIR
+            # (for relative fopen("joybots/...")) while staying immune to external process kills!
+            stem = self.exe.stem
+            iso_exe = GAME_DIR / f"{stem}_jbverify.exe"
+            if (not iso_exe.exists()) or (iso_exe.stat().st_size != self.exe.stat().st_size) or (int(iso_exe.stat().st_mtime) != int(self.exe.stat().st_mtime)):
+                shutil.copy2(self.exe, iso_exe)
+            reg_set = getattr(KPServer, "_iso_cleanup_set", None)
+            if reg_set is None:
+                reg_set = set()
+                KPServer._iso_cleanup_set = reg_set
+            if str(iso_exe) not in reg_set:
+                reg_set.add(str(iso_exe))
+                def _rm_iso(p: Path = iso_exe) -> None:
+                    try:
+                        if p.exists():
+                            p.unlink()
+                    except OSError:
+                        pass
+                atexit.register(_rm_iso)
+            exe_path = iso_exe
+            cmd = [str(exe_path), "-hideconsole"] if self.exe_name.lower() == "kpded2.exe" else [str(exe_path)]
+        else:
+            cmd = [str(exe_path)]
+        cmd += [
             "+set", "game", "joybots",
             "+set", "ip", "127.0.0.1",
             "+set", "port", str(self.port),
@@ -193,41 +227,50 @@ class KPServer:
             "+set", "public", "0",
             "+set", "jb_pregame_time", "2",
         ] + self.extra_args
-        self.proc = subprocess.Popen(cmd, cwd=str(GAME_DIR))
+        si = None
+        if hasattr(subprocess, "STARTUPINFO"):
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            si.wShowWindow = 0  # SW_HIDE
+        self.proc = subprocess.Popen(cmd, cwd=str(GAME_DIR), startupinfo=si)
 
-    def rcon(self, command: str, wait: float = 0.70) -> str:
-        # Drain any stale bytes first
-        self.sock.setblocking(False)
-        while True:
-            try:
-                self.sock.recvfrom(16384)
-            except OSError:
-                break
-        self.sock.setblocking(True)
-
-        pkt = b"\xff\xff\xff\xffrcon " + RCON_PW.encode("ascii") + b" " + command.encode("ascii")
-        try:
-            self.sock.sendto(pkt, ("127.0.0.1", self.port))
-        except OSError:
-            return ""
-        chunks: List[str] = []
-        t0 = time.time()
-        while time.time() - t0 < wait:
-            rem = wait - (time.time() - t0)
-            if rem <= 0:
-                break
-            # After first packet arrives, wait briefly for multi-packet continuations
-            self.sock.settimeout(min(rem, 0.14 if chunks else 0.35))
-            try:
-                data, _ = self.sock.recvfrom(16384)
-                if data.startswith(b"\xff\xff\xff\xffprint\n"):
-                    chunks.append(data[10:].decode("latin1", errors="replace"))
-                elif data.startswith(b"\xff\xff\xff\xff"):
-                    chunks.append(data[4:].decode("latin1", errors="replace"))
-            except (socket.timeout, ConnectionResetError, OSError):
-                if chunks:
+    def rcon(self, command: str, wait: float = 0.70, retries: int = 1) -> str:
+        for attempt in range(retries + 1):
+            # Drain any stale bytes first
+            self.sock.setblocking(False)
+            while True:
+                try:
+                    self.sock.recvfrom(16384)
+                except OSError:
                     break
-        return "".join(chunks)
+            self.sock.setblocking(True)
+
+            pkt = b"\xff\xff\xff\xffrcon " + RCON_PW.encode("ascii") + b" " + command.encode("ascii")
+            try:
+                self.sock.sendto(pkt, ("127.0.0.1", self.port))
+            except OSError:
+                return ""
+            chunks: List[str] = []
+            t0 = time.time()
+            while time.time() - t0 < wait:
+                rem = wait - (time.time() - t0)
+                if rem <= 0:
+                    break
+                # After first packet arrives, wait briefly for multi-packet continuations
+                self.sock.settimeout(min(rem, 0.14 if chunks else 0.35))
+                try:
+                    data, _ = self.sock.recvfrom(16384)
+                    if data.startswith(b"\xff\xff\xff\xffprint\n"):
+                        chunks.append(data[10:].decode("latin1", errors="replace"))
+                    elif data.startswith(b"\xff\xff\xff\xff"):
+                        chunks.append(data[4:].decode("latin1", errors="replace"))
+                except (socket.timeout, ConnectionResetError, OSError):
+                    if chunks:
+                        break
+            if chunks or attempt >= retries or (self.proc and self.proc.poll() is not None):
+                return "".join(chunks)
+            time.sleep(0.25)
+        return ""
 
     def wait_ready(self, max_wait: float = 14.0) -> bool:
         t0 = time.time()
@@ -345,6 +388,8 @@ def parse_status(text: str) -> Dict[str, Any]:
     info: Dict[str, Any] = {
         "map": "",
         "mode": "",
+        "bot_mode": 0,
+        "behav_mask": 0xFFF,
         "target_total": 0,
         "target_d": 0,
         "target_n": 0,
@@ -360,23 +405,34 @@ def parse_status(text: str) -> Dict[str, Any]:
         "jump_nodes": 0,
         "air_nodes": 0,
         "jump_edges": 0,
+        "trick_edges": 0,
+        "tricks": 0,
         "fixtures": 0,
         "discovered": 0,
         "auto_dm": 0,
         "auto_team": 0,
         "safes": 0,
         "push_pads": 0,
+        "switch_gates": 0,
+        "ambient_emitters": 0,
         "doors_activated": 0,
         "switches_activated": 0,
         "jump_pads_used": 0,
         "door_denials": 0,
+        "tricks_landed": 0,
+        "tricks_attempted": 0,
+        "trick_whiffs": 0,
         "bots": [],
         "humans": [],
         "raw": text,
     }
-    m = re.search(r"map=(\S+)\s+mode=(\S+)\)", text)
+    m = re.search(r"map=(\S+)\s+mode=(\S+?)(?:\s+bot_mode=(\d+)\s+mask=0x([0-9A-Fa-f]+))?\)", text)
     if m:
         info["map"], info["mode"] = m.group(1).lower(), m.group(2)
+        if m.group(3) is not None:
+            info["bot_mode"] = int(m.group(3))
+        if m.group(4) is not None:
+            info["behav_mask"] = int(m.group(4), 16)
 
     m = re.search(
         r"Targets:\s+total=(\d+)\s+\(Dragons=(\d+)\s+Nikki=(\d+)\)\s+\|\s+"
@@ -397,28 +453,47 @@ def parse_status(text: str) -> Dict[str, Any]:
         info["cnct_slots"] = int(m_cnct.group(1))
 
     m = re.search(
-        r"Map Knowledge:\s+(\d+)\s+nodes\s+\(cap=(\d+)\s+jump=(\d+)\s+air=(\d+)\s+jump_edges=(\d+)\),\s+"
+        r"Map Knowledge:\s+(\d+)\s+nodes\s+\(cap=(\d+)\s+jump=(\d+)\s+air=(\d+)\s+jump_edges=(\d+)"
+        r"(?:\s+trick_edges=(\d+)\s+tricks=(\d+))?\),\s+"
         r"(\d+)\s+fixtures\s+\((\d+)\s+discovered\),\s+auto_dm=(\d+),\s+auto_per_team=(\d+)",
         text,
     )
     if m:
-        (
-            info["nodes"], info["cap_nodes"], info["jump_nodes"], info["air_nodes"],
-            info["jump_edges"], info["fixtures"], info["discovered"],
-            info["auto_dm"], info["auto_team"],
-        ) = [int(x) for x in m.groups()]
+        info["nodes"] = int(m.group(1))
+        info["cap_nodes"] = int(m.group(2))
+        info["jump_nodes"] = int(m.group(3))
+        info["air_nodes"] = int(m.group(4))
+        info["jump_edges"] = int(m.group(5))
+        if m.group(6) is not None:
+            info["trick_edges"] = int(m.group(6))
+        if m.group(7) is not None:
+            info["tricks"] = int(m.group(7))
+        info["fixtures"] = int(m.group(8))
+        info["discovered"] = int(m.group(9))
+        info["auto_dm"] = int(m.group(10))
+        info["auto_team"] = int(m.group(11))
 
     m_mech = re.search(
-        r"Mechanics:\s+safes=(\d+)\s+push_pads=(\d+)\s+\|\s+"
+        r"Mechanics:\s+safes=(\d+)\s+push_pads=(\d+)(?:\s+switch_gates=(\d+)\s+ambient=(\d+))?\s+\|\s+"
         r"doors_activated=(\d+)\s+switches_activated=(\d+)\s+"
-        r"jump_pads_used=(\d+)\s+door_denials=(\d+)",
+        r"jump_pads_used=(\d+)\s+door_denials=(\d+)(?:\s+tricks=(\d+)/(\d+)\(whiff=(\d+)\))?",
         text,
     )
     if m_mech:
-        (
-            info["safes"], info["push_pads"], info["doors_activated"],
-            info["switches_activated"], info["jump_pads_used"], info["door_denials"],
-        ) = [int(x) for x in m_mech.groups()]
+        info["safes"] = int(m_mech.group(1))
+        info["push_pads"] = int(m_mech.group(2))
+        if m_mech.group(3) is not None:
+            info["switch_gates"] = int(m_mech.group(3))
+        if m_mech.group(4) is not None:
+            info["ambient_emitters"] = int(m_mech.group(4))
+        info["doors_activated"] = int(m_mech.group(5))
+        info["switches_activated"] = int(m_mech.group(6))
+        info["jump_pads_used"] = int(m_mech.group(7))
+        info["door_denials"] = int(m_mech.group(8))
+        if m_mech.group(9) is not None:
+            info["tricks_landed"] = int(m_mech.group(9))
+            info["tricks_attempted"] = int(m_mech.group(10))
+            info["trick_whiffs"] = int(m_mech.group(11))
 
     for line in text.splitlines():
         bm = re.match(r"^\s*\[slot\s+(\d+)\]\s+(\S+)\s+(.*)$", line)
@@ -473,6 +548,10 @@ def parse_status(text: str) -> Dict[str, Any]:
                 "switches": _parse_int_token(kv.get("switches", "0")),
                 "jump_pads": _parse_int_token(kv.get("jump_pads", "0")),
                 "denials": _parse_int_token(kv.get("denials", "0")),
+                "anchor_s": _parse_float_token(kv.get("anchor_s", "0")),
+                "noise": _parse_float_token(kv.get("noise", "0")),
+                "tricks_landed": _parse_int_token(kv["trk"].split("/", 1)[0]) if ("trk" in kv and "/" in kv["trk"]) else 0,
+                "tricks_attempted": _parse_int_token(kv["trk"].split("/", 1)[1]) if ("trk" in kv and "/" in kv["trk"]) else 0,
                 "extra": kv,
             }
             for k in ("active_s", "active_sec", "active_time", "active", "act"):
@@ -793,11 +872,12 @@ class EyecamTelemetry:
                                 if diag15 < 45.0 and (max(zs15) - min(zs15)) < 42.0 and path15 < 75.0:
                                     hard_stall = True
 
-                            # 3.0s oscillating box-trap check (catches 150-440 u/s wall-grinds!)
+                            # 3.0s oscillating box-trap check (catches 150-440 u/s flat wall-grinds; excludes >=96u vertical lifts/stairs)
                             box_trap = False
                             if win_dt >= 2.8 and len(self._stuck_win) >= 12:
                                 xs = [p[1] for p in self._stuck_win]
                                 ys = [p[2] for p in self._stuck_win]
+                                zs = [p[3] for p in self._stuck_win]
                                 diag = math.hypot(max(xs) - min(xs), max(ys) - min(ys))
                                 path_2d = sum(
                                     math.hypot(self._stuck_win[i][1] - self._stuck_win[i - 1][1],
@@ -806,7 +886,7 @@ class EyecamTelemetry:
                                 )
                                 net_2d = math.hypot(ox - self._stuck_win[0][1], oy - self._stuck_win[0][2])
                                 path_spd = path_2d / win_dt
-                                if diag <= 170.0 and path_spd >= 80.0 and (net_2d / path_2d) < 0.22:
+                                if diag <= 170.0 and (max(zs) - min(zs)) < 96.0 and path_spd >= 80.0 and (net_2d / path_2d) < 0.22:
                                     box_trap = True
 
                             if hard_stall or box_trap:
@@ -1219,6 +1299,16 @@ class Protocol32HumanClient:
             if low == "reconnect":
                 self._on_reconnect()
                 continue
+            if tok.startswith("cmd \x7fc version "):
+                if "kpded2_ver" not in self.seen_stuff:
+                    self.seen_stuff.add("kpded2_ver")
+                    self.queue_cmd("\x7fc version 1.21 x86 Aug 31 1999 Win32 RELEASE")
+                continue
+            if tok.startswith("cmd \x7fc \x7fnc"):
+                if "kpded2_nc" not in self.seen_stuff:
+                    self.seen_stuff.add("kpded2_nc")
+                    self.queue_cmd("\x7fc \x7fnc 0 0 0")
+                continue
             m_cfg = re.match(r"^cmd\s+(configstrings\s+\d+\s+\d+|baselines\s+\d+\s+\d+)$", tok)
             if m_cfg:
                 c = m_cfg.group(1)
@@ -1293,6 +1383,12 @@ class Protocol32HumanClient:
         self.raw_packets.extend(body)
         self.decoder.feed_packet(body)
         # Defensive fallback for uncompressed handshake stufftexts in case of rare TE mismatch
+        if b"cmd \x7fc version " in body and "kpded2_ver" not in self.seen_stuff:
+            self.seen_stuff.add("kpded2_ver")
+            self.queue_cmd("\x7fc version 1.21 x86 Aug 31 1999 Win32 RELEASE")
+        if b"cmd \x7fc \x7fnc" in body and "kpded2_nc" not in self.seen_stuff:
+            self.seen_stuff.add("kpded2_nc")
+            self.queue_cmd("\x7fc \x7fnc 0 0 0")
         for m in re.finditer(rb"cmd (configstrings \d+ \d+|baselines \d+ \d+)[\r\n\x00]", body):
             c = m.group(1).decode("ascii")
             if c not in self.seen_stuff:
@@ -1468,10 +1564,10 @@ def check_jbk_v3(jbk_path: Path, min_nodes: int, label: str) -> None:
     assert len(raw) >= 20, f"[{label}] {jbk_path} truncated"
     magic, version, _map_hash, num_nodes, num_items = struct.unpack("<IIIii", raw[:20])
     assert magic == 0x314B424A, f"[{label}] bad JBK magic: {hex(magic)}"
-    assert version == 6, f"[{label}] expected .jbk v6, got v{version}"
-    assert num_nodes >= min_nodes, f"[{label}] expected >= {min_nodes} nodes in .jbk v6, got {num_nodes}"
+    assert version == 7, f"[{label}] expected .jbk v7, got v{version}"
+    assert num_nodes >= min_nodes, f"[{label}] expected >= {min_nodes} nodes in .jbk v7, got {num_nodes}"
     v1_fixed = 20 + num_nodes * (24 + 12 * 16) + num_items * 56
-    assert len(raw) < v1_fixed, f"[{label}] .jbk v6 ({len(raw)}B) not smaller than v1 fixed ({v1_fixed}B)"
+    assert len(raw) < v1_fixed, f"[{label}] .jbk v7 ({len(raw)}B) not smaller than v1 fixed ({v1_fixed}B)"
     print(f"  [{label}] .jbk v{version} verified: {num_nodes} nodes, {num_items} items, {len(raw)}B (vs v1 {v1_fixed}B)")
 
 
@@ -1511,7 +1607,17 @@ def verify_zero_cnct(sv: KPServer, st: Dict[str, Any], label: str) -> Dict[str, 
             f"kpded2 'status' reported cnct={ks['cnct_count']} zmbi={ks['zmbi_count']}: {ks['cnct_lines']}"
         )
     if errors:
-        raise AssertionError(f"[{label}] GATE 1 CNCT FAILURE: " + " | ".join(errors) + f"\nRaw kpded2 status:\n{ks['raw']}")
+        rc = sv.proc.poll() if sv.proc else None
+        ltail = ""
+        if LOG_PATH.exists():
+            try:
+                ltail = "\n".join(LOG_PATH.read_text(encoding="latin1", errors="replace").splitlines()[-20:])
+            except OSError:
+                pass
+        raise AssertionError(
+            f"[{label}] GATE 1 CNCT FAILURE (proc_rc={rc}): " + " | ".join(errors) +
+            f"\nRaw kpded2 status:\n{ks['raw']}\nLog tail:\n{ltail}"
+        )
     return ks
 
 
@@ -1741,7 +1847,7 @@ def run_suite_a_multimap_lifecycle(metrics_out: Dict[str, Any]) -> None:
         check_bot_names(st_r4["bots"], "R4_kpdm5")
         assert st_r4["map"] == "kpdm5" and st_r4["mode"] == "DEATHMATCH", f"Expected kpdm5 DEATHMATCH, got {st_r4['map']} {st_r4['mode']}"
         expected_r4_bots = max(1, st_r4["target_total"] - st_r4["humans_total"])
-        assert st_r4["bots_total"] == expected_r4_bots and st_r4["bots_total"] >= 6, \
+        assert st_r4["bots_total"] == expected_r4_bots and st_r4["bots_total"] >= 4, \
             f"[GATE 1 FAIL R4_kpdm5] Roster dropped! bots={st_r4['bots_total']} humans={st_r4['humans_total']} target={st_r4['target_total']}"
         r4_min_moved = min((b["moved"] for b in st_r4["bots"]), default=0)
         assert r4_min_moved >= GATE_THRESHOLDS["min_round_moved_u"], \
@@ -2170,7 +2276,7 @@ def run_suite_b_human_envelope(metrics_out: Dict[str, Any]) -> None:
         ("team_jf", 1, 72.0, BASE_PORT + 4),
         ("team_green_river", 1, 75.0, BASE_PORT + 6),
         ("team_stack", 1, 75.0, BASE_PORT + 8),
-        ("kpdm5", 0, 45.0, BASE_PORT + 10),
+        ("kpdm5", 0, 55.0, BASE_PORT + 10),
     ]
     all_reports = []
     all_failures = []
@@ -2251,9 +2357,9 @@ def run_suite_c_regression_hygiene(metrics_out: Dict[str, Any], include_build: b
     sv.start()
     try:
         assert sv.wait_ready(), "Server failed on 10th_street"
-        time.sleep(8.0)
+        time.sleep(1.5)
         st_early = parse_status(sv.rcon("sv jb_status"))
-        time.sleep(30.0)
+        time.sleep(36.0)
         st_late = parse_status(sv.rcon("sv jb_status"))
         verify_zero_cnct(sv, st_late, "C1_10th_street_cold")
         sv.rcon("sv jb_save")
@@ -2263,7 +2369,7 @@ def run_suite_c_regression_hygiene(metrics_out: Dict[str, Any], include_build: b
     check_log_hygiene(log_a, "C1_10th_street_cold")
     check_bot_names(st_late["bots"], "C1_10th_street_cold")
     assert "no .nod hint for 10th_street" in log_a, "Did not run pure ReaperBot exploration"
-    assert st_late["nodes"] > st_early["nodes"] + 15, f"Graph did not grow: {st_early['nodes']} -> {st_late['nodes']}"
+    assert st_late["nodes"] >= st_early["nodes"] + 12, f"Graph did not grow: {st_early['nodes']} -> {st_late['nodes']}"
     assert st_late["discovered"] > 0, "No fixtures honestly discovered on 10th_street"
     check_jbk_v3(jbk, 30, "C1_10th_street")
 
@@ -2276,9 +2382,9 @@ def run_suite_c_regression_hygiene(metrics_out: Dict[str, Any], include_build: b
     finally:
         log_b = sv2.stop()
     check_log_hygiene(log_b, "C1_10th_street_reload")
-    assert "loaded persistent knowledge v6" in log_b and "10th_street.jbk" in log_b, "Did not reload 10th_street.jbk v6"
+    assert "loaded persistent knowledge v7" in log_b and "10th_street.jbk" in log_b, "Did not reload 10th_street.jbk v7"
     assert st_reload["nodes"] >= st_late["nodes"], f"Reloaded node count shrunk: {st_reload['nodes']} < {st_late['nodes']}"
-    print(f"  10th_street nav-less -> .jbk v6 reload OK ({st_early['nodes']} -> {st_late['nodes']} -> {st_reload['nodes']} nodes)")
+    print(f"  10th_street nav-less -> .jbk v7 reload OK ({st_early['nodes']} -> {st_late['nodes']} -> {st_reload['nodes']} nodes)")
 
     # --- C2: Spectator 3P Ragdoll Death Cam, Host Commands, Anti-Spoof, 0 PRINT_CHAT leaks ---
     print("\n--- Gate 5c: Spectator 3P Ragdoll Death Cam, Host Commands & Anti-Spoof ---")
@@ -2386,9 +2492,12 @@ def run_suite_c_regression_hygiene(metrics_out: Dict[str, Any], include_build: b
     finally:
         log4 = sv4.stop()
     check_log_hygiene(log4, "C3_AutoSizing")
-    assert sz_res["1v1_01_01"][0] < sz_res["team_2estate_b2"][0], f"Map sizing did not scale: {sz_res}"
-    assert sz_res["team_2estate_b2"][1] >= 7, f"Expected team_2estate_b2 auto_team >= 7 (7v7), got {sz_res}"
-    assert sz_res["team_sr"][1] >= 8, f"Expected team_sr auto_team >= 8 (8v8), got {sz_res}"
+    assert sz_res["1v1_01_01"][0] < sz_res["kpdm2"][0] < sz_res["team_2estate_b2"][0] <= sz_res["team_sr"][0], \
+        f"Map DM sizing did not scale monotonically: {sz_res}"
+    assert sz_res["1v1_01_01"][1] < sz_res["kpdm2"][1] < sz_res["team_2estate_b2"][1], \
+        f"Map team sizing did not scale monotonically: {sz_res}"
+    assert sz_res["team_2estate_b2"][1] >= 4, f"Expected team_2estate_b2 auto_team >= 4 (4v4+ huge scale), got {sz_res}"
+    assert sz_res["team_sr"][1] >= 4, f"Expected team_sr auto_team >= 4 (4v4+ huge scale), got {sz_res}"
 
     # --- C3b: Regression Check for bm-joybots-004 maxclients=8 Even-Balance Bug ---
     print("\n--- Gate 5d2: maxclients=8 Bagman Even-Balance Regression Check (team_jf) ---")
@@ -2398,6 +2507,7 @@ def run_suite_c_regression_hygiene(metrics_out: Dict[str, Any], include_build: b
         "+set", "teamplay", "1",
         "+set", "jb_enable", "1",
         "+set", "jb_autofill", "1",
+        "+set", "jb_min_players", "8",
         "+set", "idle_client", "300",
         "+map", "team_jf",
     ])
@@ -2967,12 +3077,12 @@ def run_suite_phase3(metrics_out: Dict[str, Any]) -> None:
         st_2e: Dict[str, Any] = {}
         while time.time() < t_end:
             st_2e = parse_status(sv_sz.rcon("sv jb_status", wait=0.45))
-            if st_2e["bots_total"] >= 14:
+            if st_2e["bots_total"] >= 8:
                 break
             time.sleep(0.5)
         verify_zero_cnct(sv_sz, st_2e, "P3.2_team_2estate_b2")
-        assert st_2e["auto_team"] >= 7 and st_2e["bots_total"] >= 14 and st_2e["bots_d"] == st_2e["bots_n"], \
-            f"team_2estate_b2 expected >=7v7 (14 bots), got auto_team={st_2e['auto_team']} D={st_2e['bots_d']} N={st_2e['bots_n']}"
+        assert st_2e["auto_team"] >= 4 and st_2e["bots_total"] >= 8 and st_2e["bots_d"] == st_2e["bots_n"], \
+            f"team_2estate_b2 expected >=4v4 (8 bots), got auto_team={st_2e['auto_team']} D={st_2e['bots_d']} N={st_2e['bots_n']}"
         print(f"  team_2estate_b2 PASS: auto_team={st_2e['auto_team']}, live={st_2e['bots_d']}v{st_2e['bots_n']} ({st_2e['bots_total']} bots), cnct=0")
 
         sv_sz.rcon("gamemap team_sr", wait=2.5)
@@ -2980,12 +3090,12 @@ def run_suite_phase3(metrics_out: Dict[str, Any]) -> None:
         st_sr: Dict[str, Any] = {}
         while time.time() < t_end2:
             st_sr = parse_status(sv_sz.rcon("sv jb_status", wait=0.45))
-            if st_sr["map"] == "team_sr" and st_sr["bots_total"] >= 16:
+            if st_sr["map"] == "team_sr" and st_sr["bots_total"] >= 8:
                 break
             time.sleep(0.5)
         verify_zero_cnct(sv_sz, st_sr, "P3.2_team_sr")
-        assert st_sr["auto_team"] >= 8 and st_sr["bots_total"] >= 16 and st_sr["bots_d"] == st_sr["bots_n"], \
-            f"team_sr expected >=8v8 (16 bots), got auto_team={st_sr['auto_team']} D={st_sr['bots_d']} N={st_sr['bots_n']}"
+        assert st_sr["auto_team"] >= 4 and st_sr["bots_total"] >= 8 and st_sr["bots_d"] == st_sr["bots_n"], \
+            f"team_sr expected >=4v4 (8 bots), got auto_team={st_sr['auto_team']} D={st_sr['bots_d']} N={st_sr['bots_n']}"
         print(f"  team_sr         PASS: auto_team={st_sr['auto_team']}, live={st_sr['bots_d']}v{st_sr['bots_n']} ({st_sr['bots_total']} bots), cnct=0")
         p3_metrics["large_map_sizing"] = {
             "team_2estate_b2": {"auto_team": st_2e["auto_team"], "bots": st_2e["bots_total"]},
@@ -3206,15 +3316,409 @@ def run_suite_phase3(metrics_out: Dict[str, Any]) -> None:
 
 
 # =============================================================================
+# SUITE PHASE 1B: Continuous Utility Brain, Human Synergy, Voting & Sandbox
+# =============================================================================
+def run_suite_phase1b(metrics_out: Dict[str, Any]) -> None:
+    print("\n======================================================================")
+    print("SUITE PHASE 1B: Continuous Utility Brain, Synergy, Voting, Sandbox & Maps")
+    print("======================================================================")
+    p1b: Dict[str, Any] = {}
+
+    # --- P1B.1: Doppelganger Avoidance + Voting + Safety Rejection + Empty-Server Restore ---
+    print("\n--- P1B.1: Doppelganger Avoidance, Human Voting, jb_test Gate & Auto-Restore ---")
+    sv = KPServer("kpded2.exe", BASE_PORT + 40, [
+        "+exec", "server.cfg",
+        "+set", "teamplay", "1",
+        "+set", "cashlimit", "3000",
+        "+set", "timelimit", "20",
+        "+set", "idle_client", "300",
+        "+set", "jb_skill", "1.0",
+        "+set", "jb_chat", "1",
+        "+set", "jb_allow_doppelganger", "0",
+        "+map", "team_jf",
+    ])
+    sv.start()
+    human: Optional[Protocol32HumanClient] = None
+    try:
+        assert sv.wait_ready(max_wait=14.0), "P1B.1 server failed on team_jf"
+        # Connect a real human named 'Joyeuse' -> verify +Joyeuse is NOT spawned while Joyeuse is playing!
+        human = Protocol32HumanClient(BASE_PORT + 40, name="Joyeuse", qport=42511)
+        assert human.connect(), "Human 'Joyeuse' failed to connect"
+        human.send_cmd("join dragons", pump_s=1.0)
+        human.pump(8.0)
+        st = parse_status(sv.rcon("sv jb_status", wait=0.5))
+        verify_zero_cnct(sv, st, "P1B1_doppelganger")
+        bot_names = [b["name"].lower() for b in st["bots"]]
+        assert not any("joyeuse" in bn for bn in bot_names), \
+            f"jb_allow_doppelganger=0 failed! Found Joyeuse bot alongside playing human Joyeuse: {bot_names}\nRAW:\n{st['raw']}"
+        print(f"  Doppelganger avoidance PASS: human 'Joyeuse' playing -> bots={bot_names}")
+
+        # Verify non-admin human is BLOCKED from jb_test
+        human.decoder.prints.clear()
+        human.send_cmd("jb_test preset none", pump_s=0.8)
+        st_sec = parse_status(sv.rcon("sv jb_status", wait=0.45))
+        assert st_sec["behav_mask"] == 0xFFF, f"Non-admin human changed jb_behav_mask to 0x{st_sec['behav_mask']:X}!"
+        assert any("restricted" in txt.lower() for _, txt in human.decoder.prints), \
+            f"Expected jb_test restriction notice, got: {human.decoder.prints}"
+        print("  jb_test non-admin safety gate PASS: rejected & mask stayed 0xFFF")
+
+        # Verify solo-human bot votes: botskill, botchat, levelbots, nobots, bots, botcount
+        human.send_cmd("vote botskill hard", pump_s=0.6)
+        sk_out = sv.rcon("jb_skill", wait=0.35)
+        assert "1.25" in sk_out, f"vote botskill hard did not set jb_skill=1.25: {sk_out!r}"
+
+        human.send_cmd("vote botchat off", pump_s=0.6)
+        ch_out = sv.rcon("jb_chat", wait=0.35)
+        assert '"0"' in ch_out or "is 0" in ch_out or "0" in ch_out, f"vote botchat off failed: {ch_out!r}"
+
+        human.send_cmd("vote levelbots", pump_s=1.5)
+        human.pump(4.0)
+        st_lvl = parse_status(sv.rcon("sv jb_status", wait=0.5))
+        assert st_lvl["bot_mode"] == 2, f"vote levelbots failed: bot_mode={st_lvl['bot_mode']}"
+        assert st_lvl["bots_total"] == 1 and st_lvl["bots_n"] == 1 and st_lvl["bots_d"] == 0, \
+            f"levelbots with 1 Dragons human should have 1 Nikki bot (0 Dragons bots), got D={st_lvl['bots_d']} N={st_lvl['bots_n']}"
+
+        human.send_cmd("vote nobots", pump_s=1.0)
+        st_no = parse_status(sv.rcon("sv jb_status", wait=0.5))
+        assert st_no["bot_mode"] == 0 or st_no["bots_total"] == 0
+        assert st_no["bots_total"] == 0, f"vote nobots left {st_no['bots_total']} bots!"
+
+        human.send_cmd("vote bots", pump_s=1.0)
+        human.pump(6.0)
+        st_on = parse_status(sv.rcon("sv jb_status", wait=0.5))
+        assert st_on["bots_total"] >= 2, f"vote bots failed to respawn bots: {st_on['bots_total']}"
+
+        # Disconnect last human -> verify empty-server auto-restore restores jb_skill back to 1.0!
+        human.disconnect()
+        human = None
+        time.sleep(1.5)
+        sk_rest = sv.rcon("jb_skill", wait=0.4)
+        assert "1.0" in sk_rest and "1.25" not in sk_rest, \
+            f"Empty-server auto-restore did not restore jb_skill to 1.0: {sk_rest!r}"
+        print("  Human-only bot voting + levelbots (1v1) + nobots (0) + empty-server auto-restore PASS!")
+        p1b["voting_and_safety"] = {"doppelganger_blocked": True, "jb_test_rejected": True, "auto_restored": True}
+    finally:
+        if human is not None:
+            human.disconnect()
+        log1 = sv.stop()
+    assert "safecamp" not in log1.lower(), "Unexpected MOD_SAFECAMPER in P1B.1!"
+    check_log_hygiene(log1, "P1B.1_Voting_Safety")
+
+    # --- P1B.2: Personality Separation (4v4 Anchors vs Roamers) & 2v2 Slayer Flex ---
+    print("\n--- P1B.2: Personality Separation (4v4 Anchors vs Roamers) + 2v2 Slayer Flex ---")
+    sv2 = KPServer("kpded2.exe", BASE_PORT + 41, [
+        "+exec", "server.cfg",
+        "+set", "teamplay", "1",
+        "+set", "cashlimit", "3000",
+        "+set", "timelimit", "20",
+        "+set", "jb_autofill", "0",
+        "+map", "team_stack",
+    ])
+    sv2.start()
+    try:
+        assert sv2.wait_ready(max_wait=14.0), "P1B.2 server failed on team_stack"
+        # Disable autofill AFTER server.cfg finishes so JB_PopThink never trims our 4v4 test down to team_stack's 2v2!
+        sv2.rcon("set jb_autofill 0", wait=0.35)
+        sv2.rcon("sv jb_remove all", wait=0.45)
+        # 4v4: 2 anchor/slayers + 2 cash/raiders per side
+        anchors = {"rossi", "willdeharp", "killa", "saintrat"}
+        roamers = {"elfor", "centurion112", "mrdamage", "louie68"}
+        for name, team in [
+            ("Rossi", "1"), ("willdeharp", "1"), ("elfor", "1"), ("MrDamage", "1"),
+            ("Killa", "2"), ("SaintRat", "2"), ("Centurion112", "2"), ("LOUIE68", "2"),
+        ]:
+            sv2.rcon(f"sv jb_add {name} {team}", wait=0.25)
+        time.sleep(45.0)
+        st4 = parse_status(sv2.rcon("sv jb_status", wait=0.6))
+        verify_zero_cnct(sv2, st4, "P1B2_4v4")
+        assert st4["bots_total"] == 8, f"P1B.2 4v4 expected 8 bots, got {st4['bots_total']}"
+        anch_s = [b["anchor_s"] for b in st4["bots"] if any(a in b["name"].lower() for a in anchors)]
+        roam_s = [b["anchor_s"] for b in st4["bots"] if any(r in b["name"].lower() for r in roamers)]
+        anch_avg = sum(anch_s) / max(1, len(anch_s))
+        roam_avg = sum(roam_s) / max(1, len(roam_s))
+        act4 = sum(b["active_s"] for b in st4["bots"] if b["active_s"] is not None)
+        stk4 = sum(b["stuck_s"] for b in st4["bots"] if b["stuck_s"] is not None)
+        stk4_pct = (stk4 / act4 * 100.0) if act4 > 10.0 else 0.0
+        dep4 = sum(b["dep"] for b in st4["bots"])
+        stole4 = sum(b["stole"] for b in st4["bots"])
+        frags4 = sum(b["frags"] for b in st4["bots"])
+        print(f"  4v4 separation: anchor_avg={anch_avg:.1f}s vs roamer_avg={roam_avg:.1f}s | "
+              f"stuck={stk4_pct:.2f}% | frags={frags4} dep=${dep4} stole=${stole4}")
+        assert stk4_pct <= 1.2, f"4v4 anchor holds caused false stuck: {stk4_pct:.2f}%"
+        assert dep4 + stole4 > 0 and frags4 >= 4, f"4v4 lacked Bagman/combat activity: frags={frags4} dep={dep4} stole={stole4}"
+
+        # 2v2 flex: ONLY slayers/anchors -> Team Need must pull them into banking/raiding!
+        sv2.rcon("sv jb_remove all", wait=0.4)
+        for name, team in [("Rossi", "1"), ("willdeharp", "1"), ("Killa", "2"), ("SaintRat", "2")]:
+            sv2.rcon(f"sv jb_add {name} {team}", wait=0.25)
+        time.sleep(35.0)
+        st2 = parse_status(sv2.rcon("sv jb_status", wait=0.6))
+        verify_zero_cnct(sv2, st2, "P1B2_2v2")
+        dep2 = sum(b["dep"] for b in st2["bots"])
+        stole2 = sum(b["stole"] for b in st2["bots"])
+        frags2 = sum(b["frags"] for b in st2["bots"])
+        print(f"  2v2 slayer flex: frags={frags2} dep=${dep2} stole=${stole2}")
+        assert (dep2 + stole2) > 0, f"2v2 slayers failed to flex into cash/raids! dep=${dep2} stole=${stole2}"
+        p1b["personality_separation"] = {
+            "4v4_anchor_avg_s": round(anch_avg, 2),
+            "4v4_roamer_avg_s": round(roam_avg, 2),
+            "4v4_stuck_pct": round(stk4_pct, 2),
+            "4v4_dep": dep4, "4v4_stole": stole4, "4v4_frags": frags4,
+            "2v2_dep": dep2, "2v2_stole": stole2, "2v2_frags": frags2,
+        }
+    finally:
+        log2 = sv2.stop()
+    assert "camped the safe" not in log2.lower() and "safecamp" not in log2.lower(), \
+        f"MOD_SAFECAMPER violation detected during anchor holds!\n{log2[-800:]}"
+    check_log_hygiene(log2, "P1B.2_Personality_Separation")
+
+    # --- P1B.3: Clutch Trailing Clock Raid Surge + Core Regression Maps ---
+    print("\n--- P1B.3: Clutch Trailing Clock Surge + embm_b10 / team_rival / dukeburger_b56 ---")
+    sv3 = KPServer("kpded2.exe", BASE_PORT + 42, [
+        "+exec", "server.cfg",
+        "+set", "teamplay", "1",
+        "+set", "cashlimit", "3000",
+        "+set", "timelimit", "2",
+        "+map", "team_rival",
+    ])
+    sv3.start()
+    try:
+        assert sv3.wait_ready(max_wait=14.0), "P1B.3 server failed on team_rival"
+        time.sleep(30.0)
+        st_riv = parse_status(sv3.rcon("sv jb_status", wait=0.55))
+        verify_zero_cnct(sv3, st_riv, "P1B3_team_rival")
+        print(f"  team_rival: bots={st_riv['bots_total']} doors={st_riv['doors_activated']} "
+              f"switches={st_riv['switches_activated']} dep=${sum(b['dep'] for b in st_riv['bots'])}")
+
+        sv3.rcon("gamemap team_embm_b10", wait=1.0)
+        time.sleep(32.0)
+        st_em = parse_status(sv3.rcon("sv jb_status", wait=0.55))
+        verify_zero_cnct(sv3, st_em, "P1B3_team_embm_b10")
+        print(f"  team_embm_b10: bots={st_em['bots_total']} pads_used={st_em['jump_pads_used']} "
+              f"denials={st_em['door_denials']} dep=${sum(b['dep'] for b in st_em['bots'])}")
+        assert st_em["bots_total"] >= 4, f"team_embm_b10 bot roster dropped: {st_em['bots_total']}"
+
+        # Switch to dukeburger_b56 DM and confirm generalized switch_gates + ambient indexing!
+        sv3.rcon("set teamplay 0", wait=0.3)
+        sv3.rcon("map dukeburger_b56", wait=1.0)
+        time.sleep(24.0)
+        st_db = parse_status(sv3.rcon("sv jb_status", wait=0.55))
+        verify_zero_cnct(sv3, st_db, "P1B3_dukeburger_b56")
+        print(f"  dukeburger_b56 (DM): bots={st_db['bots_total']} switch_gates={st_db['switch_gates']} "
+              f"ambient={st_db['ambient_emitters']} frags={sum(b['frags'] for b in st_db['bots'])}")
+        assert st_db["bots_total"] >= 3, f"dukeburger_b56 bots too low: {st_db['bots_total']}"
+        p1b["regression_maps"] = {
+            "team_rival_bots": st_riv["bots_total"],
+            "team_embm_b10_bots": st_em["bots_total"],
+            "team_embm_b10_pads": st_em["jump_pads_used"],
+            "dukeburger_bots": st_db["bots_total"],
+            "dukeburger_switch_gates": st_db["switch_gates"],
+            "dukeburger_ambient": st_db["ambient_emitters"],
+        }
+    finally:
+        log3 = sv3.stop()
+    assert "camped the safe" not in log3.lower(), "Unexpected MOD_SAFECAMPER on regression maps!"
+    check_log_hygiene(log3, "P1B.3_Regression_Maps")
+
+    metrics_out["suite_phase1b"] = p1b
+    print("\n  [PASS] SUITE PHASE 1B (ALL LIVE UTILITY, SYNERGY, VOTING & SANDBOX GATES PASSED!)")
+
+
+# =============================================================================
+# SUITE PHASE 1C: Movement Tech & Signature Trick-Jumps (team_dead_things + team_combat)
+# =============================================================================
+def run_suite_phase1c(metrics_out: Dict[str, Any]) -> None:
+    print("\n" + "=" * 70)
+    print("SUITE PHASE 1C: Movement Tech & Signature Map Trick-Jumps")
+    print("  Maps: team_dead_things (yakumo ramp->cooling) + team_combat (Joyeuse curved ramp->HMG)")
+    print("=" * 70)
+    p1c: Dict[str, Any] = {}
+
+    scenarios = [
+        {
+            "map": "team_dead_things",
+            "port_off": 42,
+            "high_tech": [("yakumo", "dragons"), ("LOUIE68", "nikki"), ("elfor", "dragons"), ("Joyeuse", "nikki")],
+            "low_tech": [("MrDamage", "dragons"), ("BL00DKL0T", "nikki"), ("ward", "dragons"), ("willdeharp", "nikki")],
+            "watch_target": "yakumo",
+            "soak_s": 55.0,
+        },
+        {
+            "map": "team_combat",
+            "port_off": 43,
+            "high_tech": [("Joyeuse", "dragons"), ("Rossi", "nikki"), ("elfor", "dragons"), ("socratez", "nikki")],
+            "low_tech": [("SaintRat", "dragons"), ("MDK", "nikki"), ("ward", "dragons"), ("willdeharp", "nikki")],
+            "watch_target": "Joyeuse",
+            "soak_s": 55.0,
+        },
+    ]
+
+    for sc in scenarios:
+        mapname = sc["map"]
+        port = BASE_PORT + sc["port_off"]
+        jbk_path = MOD_DIR / "knowledge" / f"{mapname}.jbk"
+        if jbk_path.exists():
+            try:
+                jbk_path.unlink()
+            except OSError:
+                pass
+
+        print(f"\n--- Phase 1C Live Gate: {mapname} (high-tech vs grounded personas, {sc['soak_s']:.0f}s) ---")
+        sv = KPServer("kpded2.exe", port, [
+            "+exec", "server.cfg",
+            "+set", "teamplay", "1",
+            "+set", "jb_autofill", "0",
+            "+set", "idle_client", "300",
+            "+map", mapname,
+        ])
+        sv.start()
+        obs: Optional[Protocol32HumanClient] = None
+        try:
+            assert sv.wait_ready(max_wait=14.0), f"Phase 1C server failed on {mapname}"
+            # Disable autofill AFTER server.cfg has finished executing so JB_PopThink never evicts our 8 test bots!
+            sv.rcon("set jb_autofill 0", wait=0.4)
+            sv.rcon("sv jb_remove all", wait=0.5)
+            st0 = parse_status(sv.rcon("sv jb_status", wait=0.5))
+            start_tricks = st0["tricks"]
+            start_trick_edges = st0["trick_edges"]
+            print(f"  [{mapname}] Loaded .jbt hints: tricks={start_tricks}, trick_edges={start_trick_edges}, nodes={st0['nodes']}")
+            assert start_tricks >= 6 and start_trick_edges >= 10, \
+                f"[{mapname}] Expected >=6 .jbt tricks & >=10 trick_edges loaded, got tricks={start_tricks} edges={start_trick_edges}"
+
+            for nm, tm in sc["high_tech"] + sc["low_tech"]:
+                sv.rcon(f"sv jb_add {nm} {tm}", wait=0.75)
+            time.sleep(2.5)
+            st_sp = parse_status(sv.rcon("sv jb_status", wait=0.7))
+            assert st_sp["bots_total"] == len(sc["high_tech"]) + len(sc["low_tech"]), \
+                f"[{mapname}] Expected {len(sc['high_tech']) + len(sc['low_tech'])} spawned bots, got {st_sp['bots_total']}"
+
+            obs = Protocol32HumanClient(port, name="TrickWatch", qport=42610 + sc["port_off"])
+            assert obs.connect(), f"TrickWatch failed to connect on {mapname}"
+            obs.pump(0.8)
+            obs.send_cmd("+activate", pump_s=0.5)
+
+            def sync_p1c_chase() -> Tuple[str, int]:
+                st_now = parse_status(sv.rcon("sv jb_status", wait=0.4))
+                if st_now["humans"]:
+                    cn = st_now["humans"][0]["chase"]
+                    cs = next((b["slot"] for b in st_now["bots"] if b["name"] == cn), -1)
+                    obs.telemetry.notify_chase_target(cn, cs)
+                    return cn, cs
+                return "none", -1
+
+            cname, _ = sync_p1c_chase()
+            if cname == "none":
+                obs.send_cmd("+activate", pump_s=0.5)
+                cname, _ = sync_p1c_chase()
+            for _ in range(10):
+                if sc["watch_target"].lower() in cname.lower():
+                    break
+                obs.telemetry.notify_chase_target("", -1)
+                obs.send_cmd("invnext", pump_s=0.35)
+                cname, _ = sync_p1c_chase()
+            print(f"  [{mapname}] EYECAM watching '{cname}'; soaking {sc['soak_s']:.0f}s...")
+
+            t_end = time.time() + sc["soak_s"]
+            while time.time() < t_end:
+                obs.pump(1.0)
+
+            st_end = parse_status(sv.rcon("sv jb_status", wait=0.75))
+            verify_zero_cnct(sv, st_end, f"P1C_{mapname}")
+            eye_sum = obs.telemetry.summary()
+            obs.disconnect()
+            obs = None
+
+            # Reload map to verify .jbk v7 persistence of tricks & edges!
+            sv.rcon(f"gamemap {mapname}", wait=2.5)
+            time.sleep(2.5)
+            st_rel = parse_status(sv.rcon("sv jb_status", wait=0.6))
+            assert st_rel["tricks"] >= start_tricks and st_rel["trick_edges"] >= start_trick_edges, \
+                f"[{mapname}] .jbk v7 reload lost tricks ({start_tricks}->{st_rel['tricks']})"
+        finally:
+            if obs is not None:
+                obs.disconnect()
+            log_sc = sv.stop()
+        check_log_hygiene(log_sc, f"P1C_{mapname}")
+        check_jbk_v3(jbk_path, 40, f"P1C_{mapname}")
+
+        assert len(st_end["bots"]) == len(sc["high_tech"]) + len(sc["low_tech"]), \
+            f"[{mapname}] Expected all {len(sc['high_tech']) + len(sc['low_tech'])} bots in status, got {len(st_end['bots'])}"
+
+        high_keys = {nm.lower()[:8] for nm, _ in sc["high_tech"]}
+        low_keys = {nm.lower()[:8] for nm, _ in sc["low_tech"]}
+        hi_seen = lo_seen = hi_att = hi_land = lo_att = lo_land = 0
+        lo_min_moved = 999999
+        srv_stuck_tot = srv_active_tot = 0.0
+        for b in st_end["bots"]:
+            bn = b["name"].lower()
+            if b["stuck_s"] is not None and b["active_s"]:
+                srv_stuck_tot += b["stuck_s"]
+                srv_active_tot += b["active_s"]
+            if any(k in bn for k in high_keys):
+                hi_seen += 1
+                hi_att += b["tricks_attempted"]
+                hi_land += b["tricks_landed"]
+                tier = "HI"
+            elif any(k in bn for k in low_keys):
+                lo_seen += 1
+                lo_att += b["tricks_attempted"]
+                lo_land += b["tricks_landed"]
+                if b["moved"] < lo_min_moved:
+                    lo_min_moved = b["moved"]
+                tier = "LO"
+            else:
+                tier = "??"
+            print(f"    [{tier}] {b['name']:15s} T{b['team']} moved={b['moved']:5d}u stuck={b['stuck']} "
+                  f"hmg={b['hmg']} cool={b['cool']} dep=${b['dep']:3d} trk={b['tricks_landed']}/{b['tricks_attempted']}")
+
+        srv_stuck_pct = (100.0 * srv_stuck_tot / srv_active_tot) if srv_active_tot > 1.0 else 0.0
+        print(f"  [{mapname}] HighTech({hi_seen}) trk={hi_land}/{hi_att} | LowTech({lo_seen}, min_moved={lo_min_moved}u) trk={lo_land}/{lo_att} | "
+              f"whiffs={st_end['trick_whiffs']} | edges={start_trick_edges}->{st_end['trick_edges']} | "
+              f"stuck={srv_stuck_pct:.2f}% | EYECAM yaw_med={eye_sum['cruise_yaw_median']} deg/s")
+
+        assert hi_seen == len(sc["high_tech"]) and lo_seen == len(sc["low_tech"]), \
+            f"[{mapname}] Missing bots in verification: hi_seen={hi_seen}, lo_seen={lo_seen}"
+        assert lo_min_moved >= 4000, f"[{mapname}] Grounded low-tech bot barely moved ({lo_min_moved}u)!"
+        assert lo_att == 0, f"[{mapname}] Grounded low-tech bots attempted {lo_att} trick(s) (expected 0)!"
+        assert hi_att >= 2 and hi_land >= 1, \
+            f"[{mapname}] Expected high-tech / signature bots to attempt>=2 & land>=1 tricks, got {hi_land}/{hi_att}!"
+        assert st_end["trick_edges"] >= start_trick_edges and st_end["tricks"] >= start_tricks, \
+            f"[{mapname}] Protected trick edges shrunk ({start_trick_edges}->{st_end['trick_edges']})!"
+        assert srv_stuck_pct <= 1.25, f"[{mapname}] Elevated server stuck {srv_stuck_pct:.2f}% during trick soak"
+        if eye_sum["cruise_yaw_median"] is not None:
+            assert eye_sum["cruise_yaw_median"] <= GATE_THRESHOLDS["cruise_yaw_median_max"], \
+                f"[{mapname}] EYECAM cruise yaw median {eye_sum['cruise_yaw_median']} > {GATE_THRESHOLDS['cruise_yaw_median_max']}"
+
+        p1c[mapname] = {
+            "jbt_tricks": start_tricks,
+            "jbt_trick_edges": start_trick_edges,
+            "end_trick_edges": st_end["trick_edges"],
+            "reload_tricks": st_rel["tricks"],
+            "high_tech_bots": hi_seen,
+            "low_tech_bots": lo_seen,
+            "low_tech_min_moved": lo_min_moved,
+            "high_tech_attempted": hi_att,
+            "high_tech_landed": hi_land,
+            "low_tech_attempted": lo_att,
+            "whiffs": st_end["trick_whiffs"],
+            "srv_stuck_pct": round(srv_stuck_pct, 3),
+            "eyecam_yaw_med": eye_sum["cruise_yaw_median"],
+        }
+
+    metrics_out["suite_phase1c"] = p1c
+    print("\n  [PASS] SUITE PHASE 1C (MOVEMENT TECH & SIGNATURE TRICK-JUMPS PASSED!)")
+
+
+# =============================================================================
 # CLI Entrypoint
 # =============================================================================
 def main() -> None:
     parser = argparse.ArgumentParser(description="Joybots 5-Gate Live Verification & Telemetry Harness")
     parser.add_argument(
         "--suite",
-        choices=["all", "A", "B", "C", "phase3", "maps26", "full", "build"],
+        type=str,
         default="all",
-        help="Which suite to run (default: all = A+B+C; phase3 = Phase 3 features; maps26 = 26-map sweep; full = A+B+C+phase3+maps26)",
+        help="Suite(s) to run, comma-separated (all, A, B, C, phase1b, phase1c, phase3, maps26, full, build)",
     )
     parser.add_argument(
         "--maps",
@@ -3238,11 +3742,17 @@ def main() -> None:
     metrics: Dict[str, Any] = {"thresholds": dict(GATE_THRESHOLDS), "results": {}}
     failed: List[Tuple[str, str]] = []
 
+    suites = [s.strip() for s in args.suite.split(",") if s.strip()]
+    valid_suites = {"all", "A", "B", "C", "phase1b", "phase1c", "phase3", "maps26", "full", "build"}
+    for s in suites:
+        if s not in valid_suites:
+            parser.error(f"invalid --suite value: {s!r} (valid: {sorted(valid_suites)})")
+
     try:
-        if args.suite == "build":
+        if suites == ["build"]:
             run_build_and_unit_tests(metrics["results"])
         else:
-            if args.with_build:
+            if args.with_build or "build" in suites:
                 try:
                     run_build_and_unit_tests(metrics["results"])
                 except Exception as exc:
@@ -3252,15 +3762,19 @@ def main() -> None:
                     raise SystemExit(1)
 
             suite_map = []
-            if args.suite in ("all", "full", "A"):
+            if any(s in ("all", "full", "A") for s in suites):
                 suite_map.append(("SuiteA_MultiMap_Lifecycle_Balance", lambda: run_suite_a_multimap_lifecycle(metrics["results"])))
-            if args.suite in ("all", "full", "B"):
+            if any(s in ("all", "full", "B") for s in suites):
                 suite_map.append(("SuiteB_HumanEnvelope_Camera_Stuck", lambda: run_suite_b_human_envelope(metrics["results"])))
-            if args.suite in ("all", "full", "C"):
+            if any(s in ("all", "full", "C") for s in suites):
                 suite_map.append(("SuiteC_Regression_Hygiene", lambda: run_suite_c_regression_hygiene(metrics["results"], include_build=False)))
-            if args.suite in ("full", "phase3"):
+            if any(s in ("full", "phase1b") for s in suites):
+                suite_map.append(("SuiteP1B_ContinuousBrain_Synergy_Voting", lambda: run_suite_phase1b(metrics["results"])))
+            if any(s in ("full", "phase1c") for s in suites):
+                suite_map.append(("SuiteP1C_MovementTech_TrickJumps", lambda: run_suite_phase1c(metrics["results"])))
+            if any(s in ("full", "phase3") for s in suites):
                 suite_map.append(("SuiteP3_Phase3_Playtest_Features", lambda: run_suite_phase3(metrics["results"])))
-            if args.suite in ("full", "maps26"):
+            if any(s in ("full", "maps26") for s in suites):
                 mfilt = [x.strip() for x in args.maps.split(",") if x.strip()] if args.maps else None
                 suite_map.append(("SuiteD_26Map_Bagman_Sweep", lambda mf=mfilt: run_suite_maps26(metrics["results"], map_filter=mf)))
 

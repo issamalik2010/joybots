@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_overpass (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 737 -792 315 740 -906 384 803 -988 439 852 -1104 392 -87.1 300 384 12 hmg | kore yakumo joyeuse rossi
+trick ramp 1034 -2135 32 921 -2045 32 931 -1992 79 939 -1979 80 79.3 291 363 6 cooling | titan louie68
+trick curved_ramp 1081 -245 32 917 -312 35 893 -355 69 906 -387 80 -132.7 365 295 3 cooling | rossi
+trick ramp 710 -666 333 727 -844 348 733 -994 438 750 -1021 427 -88.7 293 376 4 hmg | louie68 bdub kore yakumo
+trick double 375 -774 288 590 -760 294 700 -819 331 853 -1053 392 -20.4 333 385 1 hmg | kore
+trick curved_ramp 886 -1652 288 828 -1732 288 764 -1807 331 712 -1827 320 -118.2 300 251 2 shotgun | joyeuse kore
+trick strafe 649 -677 32 557 -533 32 508 -434 76 456 -297 32 118.2 336 240 4 safebag | kore elfor willynelson
+trick strafe 561 -1694 32 705 -1845 32 802 -1921 75 885 -2006 35 -38.1 304 240 2 cooling | titan louie68
+trick strafe 555 -610 32 665 -454 32 745 -394 73 870 -310 35 37.9 304 258 2 cooling | louie68 rossi
+trick strafe 246 -984 400 468 -1079 403 561 -1086 437 712 -1099 392 -4.1 326 241 2 hmg | kore
+trick strafe 400 -2125 38 597 -2120 36 697 -2120 76 838 -2123 32 0.3 310 240 4 armor | louie68 mrdamage titan
+trick strafe -9 -1778 37 109 -1913 37 175 -1994 76 255 -2114 35 -50.1 326 240 3 safebag | louie68 kore
+trick curved_ramp 418 -1299 32 341 -1462 32 281 -1590 75 283 -1721 32 -115.2 352 240 2 none | louie68
+trick curved_ramp 435 -1487 32 389 -1294 41 318 -1101 90 306 -1046 32 111.0 296 240 2 none | taint louie68
+trick strafe 378 -226 37 573 -268 32 678 -262 75 809 -238 32 -2.0 318 244 3 armor | kore taint turnip
+trick strafe 269 -729 32 267 -547 32 270 -423 76 271 -299 32 87.9 322 240 3 safebag | willynelson kore
+trick strafe 169 -2094 34 -48 -2102 34 -151 -2117 76 -293 -2108 32 -171.2 322 240 4 bazooka | titan louie68 mrdamage
+trick strafe 815 -305 32 690 -265 33 584 -257 76 437 -238 32 176.7 298 240 4 safebag | rossi bl00dkl0t turnip
+trick curved_ramp 271 -884 32 315 -1078 32 327 -1152 87 315 -1167 90 -78.4 307 240 2 none | louie68 killa
+trick strafe 543 -1664 32 477 -1890 32 429 -1967 75 343 -2104 37 -122.4 292 246 2 safebag | kore louie68
+trick strafe 544 -632 32 420 -469 32 385 -345 75 357 -219 37 118.8 333 240 2 safebag | kore
+trick strafe -52 -664 37 56 -462 38 116 -393 76 211 -270 32 48.0 319 250 2 safebag | louie68
+trick curved_ramp 347 -690 288 526 -701 288 662 -738 326 731 -756 318 -11.7 326 240 2 shotgun | kore yakumo
+trick strafe -269 -2054 32 -92 -2021 32 20 -2020 75 140 -2025 32 -1.6 304 240 2 safebag | titan louie68

@@ -1,0 +1,18 @@
+# Joybots Demo-Mined Trick-Jump Hints: dm_bl (16 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 473 -554 24 353 -545 24 308 -566 56 305 -589 68 -156.2 386 307 2 hmg | louie68 krypto
+trick double 158 -810 24 156 -928 24 160 -1027 64 188 -1046 88 -91.2 310 251 4 none | louie68 joyeuse kuba18i
+trick double 1473 -457 24 1359 -465 24 1227 -456 74 1167 -431 104 174.3 307 260 3 none | joyeuse louie68
+trick curved_ramp 1552 -1303 81 1731 -1315 81 1776 -1324 91 1814 -1353 125 -3.9 223 290 2 none | kuba18i
+trick curved_ramp 1811 31 24 1769 -78 24 1734 -277 135 1741 -424 54 -99.8 320 435 2 none | casper
+trick ramp 273 -841 24 226 -734 24 188 -661 82 188 -661 82 117.7 302 250 2 none | joyeuse bdub
+trick ramp 41 -914 24 45 -734 24 49 -658 82 49 -657 82 88.7 301 250 2 none | joyeuse kuba18i
+trick curved_ramp 1612 -572 25 1552 -402 25 1505 -339 86 1447 -343 88 109.4 293 264 2 none | louie68 kore
+trick curved_ramp 1920 -1317 24 1921 -1237 24 1889 -1183 59 1814 -1196 72 102.2 331 348 2 none | kuba18i kore
+trick ramp 895 -1419 24 787 -1399 24 674 -1349 115 653 -1315 88 161.9 300 254 2 none | casper joyeuse
+trick strafe 1869 -1256 24 1844 -1091 24 1802 -920 55 1779 -729 45 101.9 310 260 4 none | joyeuse casper
+trick double 1714 -200 47 1596 -222 39 1483 -259 75 1473 -323 98 -166.2 333 250 2 none | kuba18i kore
+trick strafe 1670 -1177 24 1676 -1063 24 1723 -927 48 1759 -725 47 77.3 303 260 2 none | joyeuse louie68
+trick strafe 1913 -1225 24 1920 -1044 24 1954 -853 133 1946 -702 48 81.5 322 448 2 none | casper
+trick strafe 1990 -51 24 1942 -104 45 1852 -219 129 1759 -366 47 -128.2 319 372 3 none | kuba18i mrdamage corpus_cal
+trick strafe 1899 -145 48 1899 -255 44 1877 -453 48 1854 -657 48 -95.0 300 252 2 none | joyeuse kore

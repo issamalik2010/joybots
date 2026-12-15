@@ -1,0 +1,14 @@
+# Joybots Demo-Mined Trick-Jump Hints: stigmadm4 (12 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 904 -74 200 1079 -32 200 1154 -9 249 1167 11 288 13.6 313 259 9 shotgun | joyeuse ward thundergoose corpus_cal killa
+trick double -32 526 264 79 500 264 239 451 298 417 429 315 -21.3 303 254 5 none | joyeuse
+trick double 1166 69 288 1161 183 288 1141 239 350 1073 265 368 109.5 330 254 2 shotgun | joyeuse
+trick curved_ramp 534 132 360 674 19 360 740 -16 408 801 26 427 -38.6 317 305 1 armor | elfor
+trick curved_ramp 142 -61 123 19 -192 123 -94 -320 161 -136 -487 132 -133.2 440 252 3 none | saintrat
+trick double 194 744 136 347 839 136 408 883 199 404 945 246 31.9 309 260 2 none | joyeuse corpus_cal
+trick double 900 288 360 1080 288 360 1061 288 384 1047 288 427 0.0 220 244 2 none | joyeuse louie68
+trick double 722 -347 288 698 -234 288 687 -86 320 629 61 349 88.7 300 255 1 armor | joyeuse
+trick double 470 -56 162 649 -38 162 815 -73 187 886 -73 200 5.9 292 240 2 none | thundergoose
+trick double 655 -578 264 732 -552 268 739 -576 292 763 -544 314 0.0 220 240 2 none | louie68
+trick curved_ramp -200 -606 124 -111 -455 124 1 -305 154 3 -224 135 59.7 365 240 2 none | saintrat
+trick ramp 590 251 343 638 59 350 701 -56 403 701 -56 403 -62.3 344 318 1 armor | louie68

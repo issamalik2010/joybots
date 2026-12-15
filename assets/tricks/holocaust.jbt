@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: holocaust (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -836 570 -24 -926 635 -24 -1091 739 59 -1123 758 72 147.9 304 254 2 armor | joyeuse elfor
+trick ramp -792 707 -24 -970 740 -24 -1098 753 72 -1111 754 72 169.7 280 308 1 armor | kore

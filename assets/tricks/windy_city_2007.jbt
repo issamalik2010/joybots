@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: windy_city_2007 (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 560 1714 24 467 1768 24 408 1846 83 397 1878 94 134.7 319 254 3 none | joyeuse
+trick curved_ramp 279 1870 24 364 1798 24 383 1819 69 407 1852 81 15.8 306 254 2 none | joyeuse

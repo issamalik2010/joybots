@@ -1,0 +1,7 @@
+# Joybots Demo-Mined Trick-Jump Hints: no_mercy (5 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -678 261 -203 -849 204 -203 -827 182 -187 -842 40 -120 -161.6 237 240 2 cooling | bl00dkl0t
+trick double 1474 1273 -680 1435 1212 -680 1416 1145 -630 1423 1071 -586 -107.5 312 257 8 none | joyeuse louie68
+trick double 1433 1217 -674 1426 1031 -584 1441 949 -535 1470 939 -493 -79.9 303 257 6 none | joyeuse
+trick curved_ramp 350 -563 -254 507 -650 -254 741 -749 -105 773 -722 -136 -29.1 303 382 1 hmg | kore
+trick curved_ramp -737 762 -488 -637 712 -488 -519 665 -449 -511 639 -431 -19.4 307 254 4 shotgun | joyeuse

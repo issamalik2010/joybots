@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_desertbattle_b1 (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -1200 656 29 -1266 495 40 -1318 427 86 -1254 313 104 -135.0 339 278 1 armor | elfor
+trick curved_ramp 539 663 92 542 483 92 571 333 195 604 293 168 -89.1 308 402 2 none | louie68

@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_jf (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 1298 315 114 1183 331 126 1070 335 187 1018 335 212 177.6 300 254 93 none | joyeuse mrdamage louie68 kuba18i elfor taint killa yakumo
+trick curved_ramp 527 1840 216 596 2000 216 623 2191 236 581 2208 256 69.9 310 256 6 hmg | joyeuse yakumo louie68
+trick curved_ramp 553 1864 24 628 1740 24 745 1677 63 775 1681 57 -34.8 298 240 20 safebag | joyeuse taint mrdamage rossi elfor louie68 willynelson
+trick curved_ramp 836 1838 24 820 1742 24 790 1691 66 764 1672 58 -119.9 265 240 15 safebag | joyeuse bdub taint willynelson killa
+trick double 801 1346 93 793 1203 113 794 1120 175 784 1089 189 -85.2 305 414 40 none | rossi kuba18i hudson willynelson louie68 taint kore bagged
+trick curved_ramp 663 -301 24 549 -297 24 530 -229 63 524 -162 58 114.9 319 257 15 safebag | joyeuse taint titan kore louie68
+trick double 1201 60 28 1065 141 33 942 182 97 897 179 125 155.4 326 358 41 none | titan al0 louie68 centurion112 n_m taint yakumo mr_thug
+trick curved_ramp 252 -186 24 431 -174 24 539 -184 68 561 -180 60 4.1 300 260 12 safebag | kuba18i kore joyeuse n_m elfor taint mrdamage homem_sancto
+trick ramp 475 -340 30 588 -356 24 705 -389 78 726 -387 85 -10.5 301 259 7 hmg | joyeuse socratez louie68 kore
+trick curved_ramp 220 1209 126 375 1117 126 391 1046 203 378 1013 191 -30.6 313 249 25 none | rossi n_m elfor kore yakumo taint joyeuse killa
+trick double 1066 177 93 915 186 117 821 180 177 783 201 201 178.4 316 347 22 none | louie68 n_m al0 j0rpi hudson willynelson yakumo elfor
+trick curved_ramp 1516 203 25 1440 277 24 1339 312 95 1288 319 113 158.5 310 289 28 none | joyeuse elfor mrdamage killa louie68 taint
+trick double 964 1411 36 825 1337 30 783 1252 91 782 1206 115 -122.7 310 347 26 none | taint mrdamage louie68 saintrat mr_thug rossi willynelson elfor
+trick ramp 46 1109 29 172 1119 29 318 1119 111 355 1103 133 4.0 311 339 23 none | rossi yakumo joyeuse kore taint elfor louie68 titan
+trick curved_ramp 796 -335 24 667 -210 24 618 -183 60 580 -183 58 135.9 321 253 8 safebag | joyeuse louie68
+trick ramp 1128 84 24 1127 -42 34 1143 -185 127 1133 -263 105 -81.1 304 273 20 tommy | yakumo louie68 joyeuse kore rossi
+trick double 502 -480 24 681 -478 24 762 -478 74 900 -476 150 0.7 382 340 2 hmg | hudson socratez
+trick curved_ramp 1068 -228 216 1117 -116 216 1212 100 220 1085 269 216 65.1 345 256 15 none | joyeuse yakumo killa elfor kore itzslayr titan
+trick double 74 1203 30 177 1149 26 347 1122 123 483 1074 155 -12.3 301 397 13 none | rossi kuba18i joyeuse louie68 titan taint mrdamage yakumo
+trick curved_ramp 668 -321 216 676 -431 216 705 -475 249 737 -463 256 -68.6 324 240 3 hmg | joyeuse louie68
+trick curved_ramp 598 1958 216 598 2138 216 593 2207 262 567 2208 256 90.2 248 240 2 hmg | willynelson louie68
+trick double 965 1600 34 865 1445 37 796 1246 96 806 1216 111 -111.0 360 322 12 none | taint kuba18i turnip louie68 bdub bullittspung mrdamage kore
+trick double 43 335 24 -24 421 29 -100 524 106 -140 636 139 133.2 316 277 10 none | joyeuse yakumo
+trick double 1500 274 24 1432 303 24 1291 305 116 1140 310 133 168.1 308 375 13 none | kuba18i joyeuse louie68 yakumo centurion112 kore

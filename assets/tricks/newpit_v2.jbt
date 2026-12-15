@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: newpit_v2 (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick strafe 1258 -548 -24 1246 -692 -19 1240 -783 20 1230 -934 -24 -93.8 316 259 2 hmg | corpus_cal kore
+trick ramp -159 -1051 -114 -248 -1156 -104 -310 -1299 -13 -358 -1376 -24 -112.5 291 240 1 armor | kore
+trick ramp 556 -27 -184 709 -169 -126 805 -286 -51 805 -286 -51 -50.7 320 288 1 armor | bdub
+trick ramp -571 -983 -104 -509 -1168 -95 -426 -1329 -24 -413 -1355 -24 -69.7 288 240 1 armor | corpus_cal

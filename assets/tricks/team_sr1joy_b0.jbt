@@ -1,0 +1,16 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_sr1joy_b0 (14 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -1374 2100 919 -1368 2211 924 -1355 2282 1004 -1333 2322 1021 83.2 301 342 10 none | joyeuse titan
+trick double 1659 1150 954 1770 1173 954 1896 1219 994 1963 1105 1018 17.2 308 254 6 bazooka | joyeuse
+trick double -1957 2966 906 -2055 2922 922 -2093 2865 955 -2083 2823 986 -146.2 294 257 6 tommy | joyeuse
+trick double 1880 1546 943 1911 1414 954 1937 1274 998 1951 1112 1018 -80.8 305 257 5 bazooka | joyeuse louie68 elfor
+trick double -2096 2901 943 -2085 2800 986 -2079 2775 1038 -2053 2755 1046 -67.7 220 258 4 tommy | joyeuse willynelson
+trick double 1744 1371 954 1860 1326 954 1925 1267 994 1935 1105 1018 -29.3 316 257 3 bazooka | joyeuse
+trick curved_ramp 662 1110 954 842 1104 954 854 1112 1001 837 1149 986 -2.1 235 260 2 tommy | joyeuse
+trick double -882 1350 922 -972 1424 922 -1035 1509 965 -1036 1574 1016 118.7 313 260 2 bazooka | taint joyeuse
+trick double -1941 2166 922 -1917 2278 926 -1942 2352 986 -1946 2429 1018 103.8 300 260 1 armor | joyeuse
+trick curved_ramp 1675 1112 956 1823 1182 956 1874 1206 994 1875 1238 1009 25.2 301 289 2 bazooka | elfor willynelson
+trick ramp -268 1376 922 -364 1439 922 -466 1473 977 -469 1478 977 157.9 302 251 3 none | elfor joyeuse
+trick curved_ramp 66 1452 922 60 1595 922 103 1757 922 286 1780 922 105.4 309 253 2 none | joyeuse
+trick ramp -1849 2490 922 -1854 2576 922 -1807 2639 974 -1807 2639 974 60.8 312 260 1 armor | joyeuse
+trick strafe 967 2033 922 880 1876 922 842 1684 935 776 1540 945 -118.8 301 254 2 none | joyeuse yakumo

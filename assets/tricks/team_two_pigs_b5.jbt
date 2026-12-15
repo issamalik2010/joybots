@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_two_pigs_b5 (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -542 -530 -217 -362 -530 -217 -321 -527 -204 -316 -501 -198 0.0 230 282 2 none | centurion112 elfor

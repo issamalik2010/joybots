@@ -1,0 +1,7 @@
+# Joybots Demo-Mined Trick-Jump Hints: bc_snow_junior (5 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -2916 -1570 48 -2927 -1480 48 -2936 -1378 102 -2959 -1364 100 91.7 340 301 1 armor | louie68
+trick strafe -2913 -221 48 -2892 -326 50 -2865 -445 90 -2784 -608 48 -77.5 386 240 3 none | louie68
+trick strafe -110 -438 48 -64 -648 48 -55 -810 92 -56 -891 82 -90.4 440 240 2 none | joyeuse louie68
+trick strafe -1572 -201 48 -1727 -208 50 -1864 -212 90 -2004 -206 68 -171.9 440 256 2 none | louie68
+trick strafe -2867 -2403 48 -2669 -2384 48 -2505 -2400 89 -2321 -2397 48 -7.5 440 240 2 none | louie68

@@ -1,0 +1,11 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_bodies (9 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 228 1768 -72 326 1832 -40 337 1894 -8 318 1950 24 75.0 300 340 1 hmg | kore
+trick strafe -447 -1609 -171 -263 -1570 -181 -120 -1441 -175 -64 -1410 -171 42.7 329 323 5 armor | louie68
+trick curved_ramp 121 -1576 -168 42 -1414 -168 7 -1220 -158 91 -1047 -168 116.0 301 253 3 none | joyeuse
+trick strafe -124 -1425 -184 -167 -1600 -184 -207 -1779 -184 -254 -1944 -164 -103.9 301 254 4 safebag | titan joyeuse
+trick curved_ramp -252 -1434 -184 -428 -1390 -184 -471 -1371 -168 -590 -1103 -168 164.8 371 340 2 shotgun | louie68 yakumo
+trick double 102 -941 -168 -8 -971 -168 -114 -982 -120 -214 -992 -72 -174.8 301 256 2 none | joyeuse
+trick strafe -179 -1480 -180 -62 -1421 -178 -31 -1365 -152 45 -1141 -168 43.2 333 307 7 none | louie68 homem_sancto titan
+trick strafe 83 -1808 -168 -4 -1794 -168 -92 -1733 -124 -202 -1649 -184 145.9 290 240 2 bazooka | louie68
+trick strafe -592 -1565 -168 -506 -1578 -168 -398 -1593 -124 -264 -1579 -184 -9.3 335 240 2 bazooka | louie68

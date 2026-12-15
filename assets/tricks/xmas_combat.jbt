@@ -1,0 +1,20 @@
+# Joybots Demo-Mined Trick-Jump Hints: xmas_combat (18 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 842 314 0 742 293 42 692 383 137 805 427 128 136.8 345 349 12 hmg | joyeuse
+trick curved_ramp -351 -1075 -8 -305 -955 24 -212 -860 132 -114 -911 120 57.1 351 364 4 hmg | joyeuse
+trick strafe 374 342 128 567 317 128 692 343 181 806 402 128 14.6 309 240 5 hmg | joyeuse centurion112 titan
+trick ramp 943 -687 20 958 -520 11 981 -409 61 983 -340 49 77.9 317 274 6 tommy | titan elfor
+trick ramp -252 504 -8 -98 381 0 52 332 60 57 324 60 -17.6 307 260 2 armor | joyeuse centurion112
+trick curved_ramp 963 -237 13 930 -138 9 896 -19 47 880 59 50 110.6 296 240 3 none | elfor titan
+trick curved_ramp 659 -832 0 500 -916 0 259 -1053 139 260 -976 86 -152.2 311 240 1 armor | yakumo
+trick ramp 754 375 128 586 311 128 489 276 206 480 272 206 -159.2 224 260 2 shotgun | joyeuse elfor
+trick ramp -79 -619 0 61 -390 27 36 -244 93 33 -225 93 89.8 304 280 2 cashspawn | centurion112
+trick ramp -7 204 15 88 51 15 115 -104 72 108 -161 56 -58.0 330 345 2 cashspawn | centurion112 titan
+trick ramp 358 474 0 240 360 0 164 302 60 164 302 60 -140.1 326 260 1 armor | joyeuse
+trick curved_ramp -479 -232 -8 -309 -346 -24 -187 -384 21 -173 -427 24 -7.7 312 240 2 none | joyeuse centurion112
+trick ramp -288 -1053 -8 -82 -1059 -8 96 -1049 60 123 -1050 60 16.5 313 240 1 armor | titan
+trick ramp 851 263 0 943 96 0 984 15 56 991 -2 56 -59.2 263 319 2 none | -
+trick strafe 956 -282 -8 937 -72 -4 899 57 43 852 226 0 100.3 295 251 2 armor | titan
+trick strafe 16 -973 120 -134 -872 120 -259 -816 167 -377 -772 129 146.2 311 260 2 shotgun | joyeuse elfor
+trick strafe -480 -440 -4 -480 -260 -4 -480 -145 36 -477 -18 3 90.0 297 242 2 tommy | elfor
+trick strafe 352 564 -8 172 546 -8 82 538 35 -77 503 -8 -174.5 313 244 2 shotgun | centurion112

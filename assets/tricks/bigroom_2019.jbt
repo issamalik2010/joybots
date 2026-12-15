@@ -1,0 +1,12 @@
+# Joybots Demo-Mined Trick-Jump Hints: bigroom_2019 (10 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick strafe -847 40 264 -866 -139 264 -873 -255 306 -887 -388 264 -96.1 309 240 9 armor | joyeuse louie68 cleopatra willynelson elfor mrdamage
+trick ramp -463 -129 191 -465 -309 191 -460 -528 357 -456 -682 306 -90.4 326 308 1 cooling | louie68
+trick curved_ramp -960 -689 264 -831 -815 264 -762 -911 299 -656 -945 264 -44.2 325 251 3 none | joyeuse louie68 cleopatra
+trick strafe -877 -411 264 -870 -496 264 -877 -603 306 -871 -728 264 -88.6 307 240 6 shotgun | joyeuse louie68 mrdamage
+trick strafe -836 -915 264 -861 -706 264 -876 -596 307 -882 -466 264 96.0 305 240 3 armor | louie68
+trick curved_ramp -593 -1018 124 -522 -853 124 -551 -818 159 -604 -777 178 66.7 220 240 2 none | taint louie68
+trick curved_ramp -446 -477 273 -480 -642 274 -528 -840 406 -649 -897 264 -100.2 288 306 2 none | willynelson
+trick ramp -460 -99 166 -470 -278 166 -487 -445 286 -492 -535 272 -93.4 296 384 1 armor | louie68
+trick strafe -253 -158 91 -313 -353 90 -307 -448 132 -279 -588 88 -87.6 311 258 3 bazooka | louie68
+trick strafe -173 -48 264 -387 -62 264 -504 -81 308 -627 -85 264 -179.1 300 260 2 tommy | joyeuse willynelson

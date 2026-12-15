@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_wpndm1_final (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -506 91 168 -503 -89 168 -461 -133 214 -413 -158 220 -88.9 220 251 16 cooling | louie68 titan joyeuse yakumo
+trick curved_ramp 750 -1319 166 673 -1262 167 637 -1224 211 617 -1188 218 131.7 276 244 14 cooling | rossi killa kore elfor titan
+trick double -141 -419 33 -273 -296 33 -310 -248 77 -339 -208 115 136.9 220 354 13 hmg | louie68 willynelson titan elfor taint
+trick ramp 404 -1091 66 492 -1088 68 510 -1086 106 559 -1117 109 11.1 220 377 7 hmg | rossi willynelson saintrat mrdamage
+trick curved_ramp -295 -456 52 -400 -325 54 -415 -288 89 -388 -269 99 126.3 282 240 4 hmg | louie68 kore titan elfor
+trick double 501 -1067 56 596 -1026 56 551 -1087 97 581 -1145 132 -41.2 285 288 4 hmg | rossi joyeuse killa willynelson
+trick curved_ramp 563 -1072 88 494 -1187 88 508 -1247 96 504 -1310 103 -67.8 271 240 2 hmg | willynelson
+trick ramp 286 -1305 57 465 -1283 57 520 -1190 120 510 -1168 120 6.9 318 338 2 hmg | rossi
+trick double 544 -832 24 602 -920 24 576 -1040 56 586 -1072 88 -109.1 314 241 1 hmg | rossi
+trick double -130 -254 24 -254 -329 35 -434 -304 68 -551 -251 99 170.2 331 269 1 hmg | louie68
+trick curved_ramp 92 -638 24 169 -725 30 302 -838 62 400 -832 24 -49.4 345 249 3 tommy | kore rossi elfor
+trick double -295 -741 -78 -161 -874 -88 -131 -891 -72 -154 -757 -29 -34.1 311 340 1 hmg | killa
+trick double 436 -560 -8 344 -481 -88 302 -473 -72 270 -351 -28 -176.9 328 340 1 hmg | killa
+trick ramp 305 -1223 106 492 -1287 90 643 -1251 160 646 -1251 160 -12.9 358 240 4 bazooka | saintrat elfor killa mrdamage
+trick ramp 168 -264 -88 264 -416 -88 330 -516 -34 330 -516 -34 -57.8 319 398 1 hmg | louie68
+trick ramp 20 -820 -88 -78 -776 -85 -142 -812 -16 -142 -812 -16 -155.6 302 295 1 hmg | taint
+trick ramp -254 -672 -88 -146 -816 -88 -70 -913 -28 -70 -913 -28 -53.1 288 340 1 hmg | elfor
+trick curved_ramp -557 -365 128 -507 -191 128 -474 -110 213 -517 -115 165 74.1 328 354 2 bazooka | louie68 bl00dkl0t
+trick ramp -146 -218 24 -274 -78 58 -455 -24 163 -483 -30 163 163.9 338 364 2 bazooka | titan
+trick strafe 69 -704 24 13 -539 28 -27 -430 68 -79 -292 24 109.0 331 240 3 shotgun | louie68 elfor
+trick strafe -33 -795 -88 127 -933 -83 131 -1062 -50 170 -1183 -88 -87.4 336 241 2 tommy | kore
+trick strafe -209 -333 32 -71 -473 26 -1 -553 62 107 -644 31 -57.5 305 246 2 cashspawn | rossi killa
+trick strafe -307 -485 24 -221 -559 24 -130 -560 67 24 -595 24 2.6 350 260 2 shotgun | kore joyeuse
+trick strafe 373 -1113 24 228 -990 24 209 -867 68 163 -749 24 98.1 303 240 2 shotgun | louie68 taint

@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_terra_firma_b12 (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -5 1984 24 109 1986 24 283 2001 87 328 2001 97 4.3 300 251 60 none | louie68 titan mrdamage n_m willdeharp elfor centurion112 homem_sancto
+trick curved_ramp -173 1462 280 -305 1452 280 -432 1474 347 -474 1454 351 168.3 328 384 61 none | titan louie68 joyeuse willynelson rossi elfor taint mrdamage
+trick ramp 397 1079 589 382 1222 587 360 1308 628 355 1364 642 105.8 312 326 53 none | louie68 taint elfor kore n_m hudson yakumo rossi
+trick strafe -521 288 24 -421 127 25 -338 73 67 -216 -6 24 -33.2 326 250 20 hmg | willynelson kore rossi hudson elfor trickle taint louie68
+trick strafe -494 316 24 -488 202 24 -349 94 55 -220 14 24 -65.3 321 255 20 hmg | elfor rossi willynelson n_m joyeuse louie68 kore
+trick ramp -341 1031 223 -356 1117 256 -360 1254 344 -358 1264 344 94.7 309 354 39 none | rossi yakumo
+trick curved_ramp -569 1371 285 -433 1377 287 -441 1447 354 -473 1447 352 8.8 220 270 27 none | willynelson rossi joyeuse titan bl00dkl0t louie68 bonk n_m
+trick double 712 431 588 586 559 588 557 586 658 564 601 691 134.7 250 245 18 tommy | louie68 joyeuse elfor yakumo
+trick strafe -481 247 24 -441 129 24 -249 56 59 -104 -13 24 -41.1 327 252 13 hmg | willynelson kore joyeuse rossi bl00dkl0t
+trick ramp 457 549 587 371 673 586 340 766 630 333 811 637 120.0 313 330 30 none | elfor willynelson n_m louie68 titan
+trick strafe -95 2390 29 -289 2333 24 -530 2298 91 -663 2279 56 -171.0 300 240 9 hmg | joyeuse kuba18i louie68 taint
+trick ramp -484 2780 146 -373 2770 184 -354 2641 240 -360 2610 249 -45.4 304 256 32 none | titan centurion112 joyeuse kuba18i louie68 bl00dkl0t
+trick ramp 178 2238 480 277 2086 472 315 1991 519 324 1947 530 -58.5 331 346 24 none | elfor louie68 willynelson
+trick ramp -365 1080 628 -237 1207 628 10 1450 685 16 1457 685 44.8 440 314 17 none | socratez elfor n_m taint titan thundergoose killa itzslayr
+trick ramp -360 833 180 -360 1011 209 -357 1145 286 -356 1163 284 88.4 289 344 23 none | rossi mrdamage homem_sancto willynelson louie68 taint centurion112
+trick strafe -616 69 27 -474 7 28 -375 -8 68 -236 -24 24 -8.3 330 244 5 hmg | elfor rossi willynelson kore
+trick ramp 406 646 586 368 873 585 327 1011 639 325 1017 640 108.7 297 354 16 none | rossi elfor taint louie68 kore hudson willynelson
+trick double 553 946 584 592 761 584 590 629 647 569 635 628 -90.0 306 260 8 tommy | joyeuse taint titan elfor killa
+trick strafe -448 1932 56 -553 2025 56 -648 2100 99 -729 2187 56 139.3 317 240 3 hmg | titan louie68
+trick double 451 604 586 368 728 585 346 803 604 328 967 627 117.9 319 328 11 none | rossi willynelson elfor louie68 kore
+trick curved_ramp 315 2481 472 261 2397 472 218 2350 548 229 2345 561 -124.0 314 248 7 bazooka | louie68 joyeuse elfor
+trick double -404 2790 168 -363 2649 224 -356 2589 264 -354 2345 264 -78.8 306 340 2 cooling | louie68 kuba18i
+trick double 358 1744 473 354 1611 472 341 1549 501 311 1464 531 -98.6 351 342 8 none | al0 elfor n_m centurion112 taint
+trick curved_ramp -344 512 24 -352 713 53 -355 830 114 -358 860 126 98.3 306 341 7 none | rossi willynelson taint willdeharp joyeuse

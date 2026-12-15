@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: butlers_gunrace_b1 (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick strafe 1021 -1164 64 853 -1151 64 781 -1072 108 685 -967 48 132.1 307 258 6 bazooka | louie68
+trick double -465 134 16 -644 119 16 -690 116 34 -834 98 93 -175.0 290 340 2 none | louie68 elfor
+trick strafe 600 -834 32 620 -959 32 658 -1082 92 705 -1165 67 -77.0 307 340 2 shotgun | louie68 titan

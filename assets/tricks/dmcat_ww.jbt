@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: dmcat_ww (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -145 138 24 -85 216 24 -60 279 60 -38 288 79 55.9 275 248 4 hmg | joyeuse krypto

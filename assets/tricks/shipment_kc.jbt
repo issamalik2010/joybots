@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: shipment_kc (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -100 86 24 99 96 24 188 134 80 199 138 80 22.8 309 298 1 cooling | centurion112
+trick curved_ramp 342 364 104 170 364 104 90 361 153 75 385 160 179.9 302 258 2 none | louie68
+trick curved_ramp -924 1158 28 -964 978 24 -1095 818 128 -1209 673 32 -126.9 303 265 2 none | yakumo elfor

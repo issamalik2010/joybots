@@ -1,0 +1,11 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_yakumo_beta2 (9 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -2276 -606 108 -2173 -556 160 -2073 -389 176 -2035 -192 176 52.3 327 256 2 hmg | joyeuse
+trick ramp 420 110 176 246 67 176 205 56 224 192 52 224 -166.2 345 460 1 cooling | rossi
+trick ramp 340 -227 176 248 -72 176 207 -2 224 181 22 224 120.7 392 308 1 cooling | rossi
+trick curved_ramp -2444 423 -21 -2475 290 31 -2477 224 92 -2516 213 101 -98.1 321 355 3 none | yakumo
+trick ramp -603 -58 -48 -409 -22 -38 -289 -12 24 -265 -17 24 9.9 294 298 2 none | blackic
+trick curved_ramp -2538 602 96 -2351 602 96 -2131 526 182 -2088 480 176 -17.3 324 260 2 none | yakumo
+trick ramp -1593 139 176 -1509 62 176 -1426 1 254 -1426 -13 257 -36.6 300 253 2 none | louie68 joyeuse
+trick ramp -2166 -353 -120 -2342 -446 -47 -2437 -354 27 -2451 -333 26 146.5 417 452 2 none | yakumo louie68
+trick strafe -2467 421 -40 -2480 306 21 -2472 147 114 -2447 -73 40 -89.9 300 387 2 none | joyeuse louie68

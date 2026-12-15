@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: dm_trash_metal_2013 (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 231 188 24 125 223 24 86 281 72 124 307 104 148.4 304 260 1 armor | joyeuse
+trick ramp -365 177 24 -251 292 26 -193 324 66 -158 323 72 33.1 374 285 2 none | kore titan

@@ -1,0 +1,7 @@
+# Joybots Demo-Mined Trick-Jump Hints: 10th_street (5 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -66 -56 21 -50 -136 24 -64 -229 77 -71 -241 83 -92.4 321 255 9 hmg | joyeuse
+trick double 202 -298 27 23 -284 27 -16 -263 30 -26 -251 86 175.2 220 252 1 hmg | savagekurtai
+trick double -157 33 56 -134 211 56 -160 305 113 -188 310 152 82.5 288 259 3 bazooka | kuba18i joyeuse
+trick double -155 58 21 -168 160 24 -174 210 67 -158 272 93 75.4 269 309 3 bazooka | -
+trick strafe -352 23 16 -273 107 16 -171 200 59 -9 328 16 42.6 300 259 2 none | joyeuse krypto

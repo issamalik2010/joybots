@@ -1,0 +1,7 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_mayhem_3ctf2_rev (5 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 375 -967 110 318 -796 110 285 -674 136 284 -529 170 108.4 290 248 2 tommy | louie68 elfor
+trick curved_ramp 452 498 88 305 583 88 274 607 145 281 650 136 157.8 220 240 2 tommy | itzslayr
+trick strafe -471 1934 157 -306 1991 157 -225 2025 197 -102 2117 152 19.0 302 252 3 safebag | itzslayr
+trick ramp 48 1390 -8 196 1406 -3 398 1410 80 425 1414 80 -6.5 319 253 2 none | itzslayr
+trick strafe 327 -899 93 308 -779 97 281 -618 179 299 -435 88 100.1 302 240 2 none | elfor

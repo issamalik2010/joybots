@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_estatebangaz_final (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick strafe -707 -1818 109 -824 -1810 178 -958 -1781 269 -1083 -1747 208 167.8 304 381 81 safebag | joyeuse mrdamage saintrat rossi centurion112 bdub louie68 willynelson
+trick strafe 175 -671 118 298 -688 179 422 -725 264 544 -765 208 -10.6 302 377 59 armor | joyeuse titan kore louie68 g_t elfor bdub willynelson
+trick ramp 162 -664 99 277 -666 167 430 -681 270 433 -681 269 -1.9 305 393 10 armor | titan joyeuse louie68 willynelson elfor centurion112
+trick curved_ramp -1290 -1106 176 -1285 -1188 176 -1215 -1377 256 -1187 -1506 224 -81.1 301 250 6 tommy | rossi mrdamage joyeuse louie68
+trick ramp -649 -1831 75 -809 -1818 169 -978 -1812 272 -979 -1812 272 178.3 321 370 6 armor | willynelson bdub taint titan
+trick curved_ramp 458 -857 208 442 -755 208 456 -772 244 435 -743 253 122.6 336 260 2 armor | louie68 joyeuse
+trick curved_ramp 637 -784 209 756 -901 229 805 -1023 249 780 -1229 237 -52.6 353 276 3 none | kore rossi mrdamage
+trick ramp -991 -2003 48 -811 -2008 48 -743 -1993 104 -733 -1997 104 -1.6 305 260 3 none | bl00dkl0t louie68 joyeuse
+trick ramp 361 -960 48 280 -1121 48 187 -1209 104 193 -1221 104 -116.7 300 240 2 tommy | al0 joyeuse
+trick double 567 -861 208 450 -958 208 406 -972 244 389 -978 266 -142.6 220 363 2 armor | titan elfor
+trick curved_ramp -976 -751 58 -833 -847 50 -718 -977 140 -613 -1115 48 -50.5 309 278 5 none | elfor louie68
+trick ramp -899 -843 48 -822 -857 48 -778 -910 96 -770 -920 97 -50.9 347 460 3 none | rossi louie68
+trick ramp 455 -2001 48 343 -2003 48 223 -2004 105 196 -2009 104 179.3 384 288 5 none | yakumo louie68 titan bdub
+trick ramp -903 -1256 48 -797 -1401 48 -776 -1428 90 -745 -1429 104 -53.8 297 251 3 tommy | joyeuse taint louie68
+trick ramp 276 -1785 48 255 -1685 48 227 -1618 102 223 -1614 103 113.5 302 250 4 none | joyeuse louie68 titan
+trick ramp 540 -494 48 352 -505 48 223 -531 104 206 -533 104 -168.4 331 251 2 none | al0 titan
+trick strafe -1018 -513 48 -859 -501 51 -649 -482 148 -509 -457 90 -0.9 336 253 6 none | kore n_m elfor
+trick double 24 -1292 -39 26 -1470 7 32 -1580 58 67 -1724 48 -89.1 314 315 3 none | louie68 bdub
+trick curved_ramp 501 -494 48 312 -537 53 174 -637 143 136 -801 48 -146.5 316 242 3 none | elfor louie68
+trick ramp -589 -473 177 -412 -447 177 -283 -435 261 -182 -439 235 8.3 300 278 3 none | n_m caleb elfor
+trick ramp -30 -628 101 144 -672 101 324 -725 212 362 -734 180 -14.0 289 325 1 armor | yakumo
+trick double 248 -1735 48 233 -1662 48 237 -1604 92 328 -1536 119 87.1 313 372 2 none | joyeuse itzslayr
+trick ramp -1537 -595 48 -1375 -515 48 -1295 -486 104 -1287 -478 104 26.4 328 240 2 tommy | rossi kore
+trick strafe 841 -1294 181 760 -1451 181 725 -1702 257 708 -1843 200 -117.3 317 248 3 bazooka | kore elfor louie68

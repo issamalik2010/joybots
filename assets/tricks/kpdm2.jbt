@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: kpdm2 (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 1649 -393 -40 1720 -452 -40 1796 -478 9 1888 -493 67 -20.9 320 275 11 bazooka | joyeuse
+trick curved_ramp 1706 -408 -40 1882 -492 55 1934 -486 108 1937 -444 88 12.0 306 304 3 bazooka | joyeuse
+trick curved_ramp -1885 939 40 -1761 976 24 -1712 1014 59 -1738 1058 72 47.5 297 246 2 bazooka | joyeuse
+trick double -1430 416 152 -1521 261 152 -1600 225 198 -1660 226 213 -120.4 322 240 2 none | n_m joyeuse

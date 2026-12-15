@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: dm_brick (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 64 227 2 -114 199 21 -187 219 61 -200 227 69 179.0 315 240 4 hmg | elfor yakumo
+trick curved_ramp 428 -915 195 606 -890 195 676 -871 260 686 -845 257 8.0 324 240 3 cooling | elfor krypto
+trick curved_ramp 714 -657 126 740 -746 157 808 -811 224 752 -841 223 -40.6 346 379 1 cooling | kore
+trick curved_ramp 298 -851 176 503 -855 168 650 -872 234 659 -870 227 -8.2 303 240 5 none | kore elfor mrdamage joyeuse
+trick ramp 811 -588 104 725 -633 117 743 -824 229 743 -824 229 -88.1 309 342 1 cooling | kore
+trick ramp 600 -541 133 616 -735 167 674 -869 299 682 -886 248 -93.5 331 319 1 cooling | titan
+trick ramp 523 -832 248 693 -890 248 789 -912 304 819 -911 304 -18.9 243 240 1 cooling | titan
+trick ramp -174 515 -8 -174 335 -8 -184 208 46 -184 208 46 -90.0 282 240 1 hmg | corpus_cal
+trick ramp -439 10 43 -265 130 51 -213 181 104 -206 208 104 52.0 292 248 1 hmg | corpus_cal
+trick ramp 917 -808 144 776 -831 209 629 -880 309 615 -887 307 -161.2 295 366 5 none | elfor kore titan
+trick curved_ramp 679 33 68 574 46 50 432 99 108 249 192 101 161.4 304 263 4 none | kore yakumo elfor
+trick strafe 483 243 14 278 277 -24 152 271 20 27 274 -24 -177.3 308 240 2 hmg | titan corpus_cal
+trick ramp -429 176 48 -459 -37 70 -475 -199 180 -463 -238 173 -92.4 300 379 4 none | joyeuse titan
+trick ramp 139 289 -24 365 274 -22 543 263 55 562 248 48 -1.9 299 240 4 none | yakumo titan
+trick curved_ramp 956 -767 144 819 -816 182 611 -794 262 520 -849 168 178.0 326 375 2 shotgun | elfor louie68
+trick double 432 -229 45 452 -98 42 463 18 85 433 6 96 80.0 285 254 2 none | louie68 socratez
+trick ramp -99 561 199 -199 411 199 -244 338 272 -244 338 272 -123.4 318 315 1 armor | killa
+trick curved_ramp 553 -131 56 402 -58 46 296 -76 85 199 -75 72 167.7 322 271 2 none | yakumo centurion112
+trick curved_ramp -352 -648 400 -341 -462 400 -255 -357 442 -254 -185 401 59.1 309 240 2 none | elfor
+trick ramp -19 434 184 -188 467 192 -240 495 256 -240 501 252 164.1 416 305 1 armor | elfor
+trick ramp -474 -1152 304 -349 -1147 308 -291 -1068 369 -254 -959 355 29.4 297 296 2 none | titan elfor
+trick strafe 657 -515 130 598 -622 150 572 -707 205 499 -851 168 -85.7 380 364 2 shotgun | socratez
+trick strafe -189 -1080 336 -256 -943 359 -279 -824 428 -338 -736 400 99.7 321 305 2 none | elfor corpus_cal
+trick strafe -374 -1100 336 -360 -896 369 -369 -750 442 -353 -608 400 97.2 328 307 2 none | elfor

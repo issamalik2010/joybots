@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: easter_4shades (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -905 -980 40 -927 -863 56 -872 -831 121 -844 -817 132 58.3 309 287 156 cooling | rossi elfor joyeuse louie68 titan yakumo killa willynelson
+trick double 893 694 36 829 647 27 773 541 74 765 499 102 -130.6 283 255 110 cooling | louie68 titan joyeuse casper mrdamage killa elfor hudson
+trick double 723 687 25 726 602 31 758 530 78 768 500 106 -73.7 275 263 76 cooling | louie68 joyeuse titan n_m killa rossi taint elfor
+trick ramp -608 -904 10 -713 -862 44 -819 -816 136 -827 -807 134 157.0 300 328 75 cooling | titan louie68 killa willynelson rossi joyeuse elfor yakumo
+trick ramp -941 -640 19 -931 -740 47 -869 -806 118 -857 -805 122 -54.6 323 299 41 cooling | joyeuse willynelson taint elfor killa louie68 kuba18i hudson
+trick curved_ramp 1062 490 -5 882 483 -5 841 455 58 823 452 57 -177.7 220 269 32 cooling | joyeuse titan n_m louie68 casper hudson
+trick ramp -493 -868 -2 -381 -908 17 -252 -937 99 -194 -953 78 -8.6 321 352 175 none | taint louie68 willynelson rossi titan n_m killa joyeuse
+trick ramp -891 -1125 27 -896 -991 39 -860 -844 130 -840 -821 135 88.1 313 334 18 cooling | rossi killa elfor
+trick double 816 285 56 816 465 56 780 496 106 744 483 138 89.9 241 240 19 cooling | louie68 titan willynelson joyeuse elfor
+trick curved_ramp -9 513 34 67 515 7 110 519 61 133 529 51 4.4 300 278 21 hmg | rossi taint killa mrdamage titan willynelson louie68 bl00dkl0t
+trick ramp 931 570 8 923 401 15 887 252 92 875 229 85 -103.9 326 322 47 safebag | louie68 bdub willynelson socratez kore krypto bagged willdeharp
+trick curved_ramp -825 703 18 -643 599 15 -559 555 57 -540 554 56 -30.3 296 240 9 cooling | joyeuse willynelson rossi mrdamage louie68
+trick double 527 372 44 615 458 46 724 510 97 777 467 120 36.4 317 252 9 cooling | louie68 joyeuse itzslayr
+trick curved_ramp 475 -753 32 344 -877 32 286 -922 69 249 -927 72 -136.8 304 262 50 none | titan joyeuse rossi louie68 taint saintrat n_m killa
+trick ramp -897 -350 26 -868 -521 -3 -842 -645 51 -823 -659 47 -78.9 316 302 13 cooling | willynelson shambler elfor rossi kuba18i phoenix killa bl00dkl0t
+trick curved_ramp 883 760 47 847 626 12 782 385 116 741 299 36 -107.9 311 265 8 cooling | casper socratez louie68
+trick ramp 928 -244 5 924 -130 2 891 2 63 883 58 61 99.8 318 320 25 safebag | louie68 j0rpi willynelson al0 centurion112 joyeuse elfor kore
+trick curved_ramp -932 400 44 -773 508 60 -641 514 99 -527 547 56 4.8 306 248 9 cooling | rossi joyeuse
+trick ramp -894 964 15 -878 804 -4 -834 622 57 -813 578 56 -77.3 308 289 37 bazooka | willynelson elfor homem_sancto rossi
+trick curved_ramp -509 -865 15 -681 -854 33 -870 -847 121 -962 -866 46 179.4 333 339 5 cooling | louie68 casper titan
+trick double 925 250 48 878 336 42 814 487 67 778 479 103 113.7 294 327 9 cooling | louie68 kuba18i elfor titan
+trick curved_ramp 690 804 28 698 624 28 734 524 95 702 391 50 -87.7 310 275 7 cooling | joyeuse casper louie68 centurion112
+trick ramp -253 797 29 -111 714 19 -23 638 88 -8 644 92 -36.4 336 335 9 hmg | rossi elfor willynelson
+trick ramp 485 826 -4 553 783 4 600 629 88 647 523 54 -64.1 361 379 8 cooling | socratez willynelson louie68 killa

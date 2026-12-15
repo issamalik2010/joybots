@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_urban_spawnkills (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 895 262 280 1075 272 280 1091 299 313 1084 327 344 3.2 220 253 2 armor | joyeuse killa
+trick double 1841 105 280 1918 5 284 1998 -40 315 1998 -80 344 -28.9 316 251 2 armor | titan yakumo
+trick curved_ramp 1427 356 280 1236 308 280 1076 292 342 1072 368 344 -164.1 291 240 1 armor | elfor

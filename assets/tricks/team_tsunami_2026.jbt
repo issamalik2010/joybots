@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_tsunami_2026 (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -980 -450 88 -958 -559 88 -906 -607 136 -844 -586 195 -42.7 327 260 3 cooling | joyeuse
+trick double 29 -2471 88 -10 -2610 88 -51 -2680 136 -106 -2740 190 -120.9 234 256 2 cooling | joyeuse
+trick double -952 -631 88 -847 -591 152 -840 -580 216 -698 -524 216 0.0 301 260 1 cooling | joyeuse

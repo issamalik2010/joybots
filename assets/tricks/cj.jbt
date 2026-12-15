@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: cj (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 674 -333 152 650 -439 152 650 -568 200 642 -645 239 -98.6 301 254 2 none | joyeuse bdub
+trick double 183 63 152 159 171 152 141 302 199 125 389 239 92.6 301 254 2 none | joyeuse elfor
+trick double 48 -388 152 128 -610 228 131 -710 264 143 -746 280 -97.6 378 340 2 none | -

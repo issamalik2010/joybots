@@ -1,0 +1,19 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_circle_rave_beta (17 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -70 -1746 -56 -72 -1873 -30 -66 -2015 54 -84 -2201 53 -89.8 309 327 6 safebag | louie68 hudson kuba18i elfor
+trick ramp -134 -1061 -159 -111 -944 -143 -90 -780 -34 -90 -765 -35 82.8 312 404 2 armor | louie68 elfor
+trick strafe 387 -2251 152 375 -2384 152 320 -2489 196 261 -2603 152 -118.3 304 241 3 armor | joyeuse hudson
+trick curved_ramp 141 -834 -134 78 -740 -55 117 -633 6 162 -611 12 85.3 300 322 2 cashspawn | elfor
+trick double 196 -1240 -168 136 -1070 -168 77 -962 -125 14 -738 -36 109.2 334 255 1 armor | elfor
+trick double -328 -1203 -168 -278 -1030 -168 -237 -886 -121 -194 -740 -36 74.0 327 285 1 armor | elfor
+trick double -74 -1245 -168 -112 -1069 -168 -147 -917 -126 -201 -699 -36 102.3 319 395 1 armor | kuba18i
+trick strafe -614 -2261 152 -570 -2495 155 -483 -2558 196 -357 -2640 152 -36.4 327 245 3 armor | louie68 elfor
+trick curved_ramp -698 -1097 141 -639 -1267 141 -566 -1386 200 -424 -1430 152 -70.7 291 331 2 none | kuba18i louie68
+trick curved_ramp 453 -158 58 417 50 130 299 167 208 158 210 152 127.0 330 308 2 none | elfor louie68
+trick ramp 48 -872 -112 58 -782 -65 28 -621 30 -46 -437 -5 82.7 323 240 1 armor | casper
+trick strafe -686 -86 93 -630 58 134 -503 142 192 -386 196 152 34.0 341 262 6 none | elfor kuba18i
+trick ramp 11 -155 -168 68 -362 -118 99 -454 -61 101 -470 -61 -56.9 343 264 2 none | louie68 n_m
+trick ramp 85 -678 -47 270 -572 24 339 -469 82 380 -404 60 56.5 301 283 2 none | elfor
+trick ramp -668 -591 40 -678 -442 43 -667 -261 153 -657 -97 79 86.1 300 240 2 none | casper
+trick strafe -273 -2004 32 -146 -2131 32 -48 -2218 84 79 -2267 24 -45.1 349 300 2 safebag | elfor
+trick strafe -236 -641 -32 -391 -623 4 -530 -704 76 -619 -778 40 -151.8 343 274 2 none | louie68 kuba18i

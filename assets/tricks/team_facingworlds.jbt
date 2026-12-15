@@ -1,0 +1,20 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_facingworlds (18 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -33 -43 25 37 113 24 49 157 68 88 166 84 67.9 261 240 3 safebag | kuba18i louie68
+trick double 3 -1694 24 -86 -1753 24 -139 -1879 52 -175 -2044 88 -110.2 304 260 2 armor | joyeuse bl00dkl0t
+trick curved_ramp -322 -58 24 -166 29 24 -110 72 55 -117 121 64 36.2 312 344 2 safebag | louie68 hudson
+trick ramp 350 -1311 46 286 -1150 54 283 -1029 117 282 -978 107 92.0 331 286 3 none | elfor willynelson
+trick double -206 -1686 24 -137 -1776 27 -153 -1826 51 -120 -1937 77 -107.7 307 372 2 safebag | kore rossi
+trick double 478 -231 24 384 -369 32 327 -538 54 296 -738 90 -110.1 406 338 2 none | n_m kuba18i
+trick strafe 158 -1660 600 180 -1774 605 173 -1877 644 170 -2013 600 -94.2 353 251 2 armor | kuba18i
+trick ramp -369 -372 24 -316 -482 31 -272 -599 90 -267 -604 90 -68.8 315 325 5 none | louie68 elfor itzslayr
+trick double 431 -280 24 344 -456 26 325 -588 92 274 -814 140 -97.8 364 362 2 none | n_m kuba18i
+trick ramp -331 -1254 68 -288 -1078 75 -244 -961 141 -244 -961 141 69.3 300 286 3 none | elfor
+trick ramp 293 -207 24 230 -391 27 184 -688 115 141 -787 86 -98.1 402 293 2 none | elfor
+trick curved_ramp -279 -173 24 -251 -355 24 -335 -575 83 -305 -716 111 -111.7 331 244 2 none | louie68
+trick strafe 227 -459 37 256 -639 64 241 -760 131 233 -838 106 -96.9 322 310 4 none | kuba18i rossi n_m louie68
+trick ramp -246 -399 44 -251 -579 46 -260 -683 107 -264 -688 104 -91.7 296 310 2 none | louie68
+trick ramp -341 -557 59 -335 -652 60 -341 -765 120 -341 -765 120 -90.9 322 285 2 none | bdub louie68
+trick strafe -217 -441 51 -200 -615 52 -188 -735 116 -188 -847 92 -84.3 302 240 2 none | kuba18i louie68
+trick strafe -459 407 24 -517 301 24 -538 194 68 -555 73 24 -100.7 322 240 2 bazooka | kuba18i
+trick strafe 256 -599 56 245 -716 81 280 -843 149 322 -1001 92 -74.7 333 285 2 none | trickle kuba18i

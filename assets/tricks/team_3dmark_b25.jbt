@@ -1,0 +1,21 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_3dmark_b25 (19 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -1556 2334 492 -1698 2234 497 -1812 2152 536 -1890 2099 552 -150.3 345 268 4 hmg | elfor kore willynelson
+trick curved_ramp -1606 2977 492 -1506 2957 494 -1366 2885 547 -1277 2712 527 -18.0 326 252 11 bazooka | elfor kore
+trick curved_ramp -1613 1806 492 -1689 1944 494 -1785 2023 533 -1989 2119 492 136.1 320 262 2 hmg | elfor
+trick curved_ramp -1545 2319 492 -1637 2234 496 -1745 2189 535 -1995 2123 492 -157.5 349 295 2 hmg | kore killa
+trick double -2792 2210 492 -2664 2145 492 -2525 2117 549 -2498 2113 561 -13.1 303 258 11 none | joyeuse centurion112 titan kore elfor
+trick strafe -1595 2030 492 -1718 2112 494 -1861 2108 540 -2014 2097 492 179.8 346 284 5 hmg | elfor killa centurion112
+trick curved_ramp -2721 1894 492 -2639 2043 492 -2482 2132 565 -2332 2173 492 27.8 319 252 6 none | joyeuse kore
+trick double -2085 2217 492 -2296 2075 492 -2431 2088 518 -2500 2116 547 162.9 337 240 5 none | centurion112 joyeuse titan elfor
+trick curved_ramp -2185 1992 492 -2344 2020 492 -2374 2041 507 -2721 2161 492 144.2 335 320 2 safebag | elfor kore
+trick ramp -1501 1830 492 -1612 1995 492 -1857 2070 570 -1872 2074 570 163.4 316 258 1 hmg | elfor
+trick ramp -1649 1976 492 -1830 2126 513 -1908 2178 570 -1922 2178 570 135.0 276 382 1 hmg | kore
+trick curved_ramp -2112 2107 492 -2011 2108 492 -1784 2086 554 -1607 2118 492 0.2 302 248 4 none | joyeuse elfor centurion112 taint
+trick strafe -2427 1991 507 -2325 2032 492 -2211 2048 542 -2089 2025 492 7.8 366 299 2 hmg | titan elfor
+trick curved_ramp -2618 2328 492 -2721 2518 494 -2742 2614 536 -2794 2874 512 100.6 324 396 2 shotgun | elfor
+trick curved_ramp -1487 2944 512 -1362 2812 497 -1284 2735 552 -1270 2642 512 -43.6 309 242 2 tommy | kore
+trick ramp -2189 2103 492 -2007 2085 492 -1778 2068 556 -1720 2064 566 -8.0 344 269 3 none | centurion112 bagged
+trick double -2192 1971 492 -2382 2001 492 -2445 2043 529 -2493 2068 553 144.2 440 369 2 none | titan elfor
+trick strafe -2445 1728 492 -2588 1806 492 -2669 1880 535 -2754 1976 492 138.8 325 250 2 safebag | bagged taint
+trick strafe -1676 2104 492 -1471 2160 494 -1360 2145 536 -1228 2128 492 -2.8 337 254 2 safebag | kore bagged

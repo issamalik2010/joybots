@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: imdm1 (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -619 278 152 -525 291 152 -472 321 208 -455 364 272 25.0 286 254 4 armor | joyeuse
+trick ramp -576 427 184 -519 256 184 -497 104 250 -496 96 249 -71.6 356 240 2 bazooka | elfor
+trick double -616 -469 -24 -540 -560 -32 -538 -624 -16 -531 -641 32 -70.1 315 254 2 none | joyeuse louie68

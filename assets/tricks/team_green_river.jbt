@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_green_river (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 43 -530 -28 -80 -532 -27 -174 -530 32 -185 -534 31 177.5 335 272 10 cooling | titan
+trick curved_ramp 111 -577 -17 -67 -525 -32 -265 -473 80 -292 -462 24 165.1 317 254 4 cooling | titan
+trick curved_ramp -174 -591 -2 -7 -536 -32 195 -552 66 229 -595 24 -3.3 305 252 4 cooling | titan
+trick double 783 -544 24 803 -650 24 815 -756 73 818 -854 119 -82.9 302 254 16 none | joyeuse titan louie68 rossi
+trick strafe -733 -702 168 -632 -528 168 -515 -532 212 -384 -525 176 -4.4 301 246 2 cooling | joyeuse willynelson
+trick double -772 -578 32 -862 -665 33 -891 -758 80 -879 -818 97 -118.3 355 348 10 none | rossi blackic louie68 titan mrdamage
+trick curved_ramp 732 -785 168 662 -692 168 591 -624 237 348 -536 176 148.8 307 255 2 cooling | joyeuse willynelson
+trick strafe 684 -389 168 552 -531 171 470 -568 211 347 -664 176 -168.3 305 246 4 cooling | kore killa louie68
+trick double -845 -531 24 -881 -425 24 -865 -247 107 -860 -194 137 99.4 308 258 9 none | blackic louie68 joyeuse willynelson taint
+trick double 748 -505 62 804 -357 62 820 -249 106 815 -204 128 71.2 346 338 7 none | louie68 centurion112
+trick double -859 -415 33 -880 -223 119 -899 -229 120 -892 -124 169 81.9 301 340 6 none | n_m louie68 bdub
+trick strafe 701 -262 168 660 -369 168 570 -457 244 380 -597 176 -131.4 315 257 3 cooling | joyeuse
+trick double -824 -510 24 -873 -405 24 -882 -314 73 -875 -288 86 100.2 303 253 6 none | elfor joyeuse louie68 titan willynelson
+trick strafe -234 -791 24 -306 -680 29 -330 -559 73 -364 -432 32 103.1 313 258 2 cooling | louie68
+trick strafe 646 -486 168 573 -552 168 450 -547 212 325 -526 176 178.4 316 240 2 cooling | elfor bdub
+trick double -891 -693 35 -896 -828 97 -877 -902 136 -852 -966 166 -72.5 352 395 5 none | louie68 hudson taint
+trick ramp -753 -240 168 -734 -348 168 -663 -464 225 -643 -468 224 -69.4 312 240 3 shotgun | socratez joyeuse
+trick ramp -80 -1065 -20 5 -1063 -32 98 -1056 24 109 -1051 24 2.8 307 240 3 none | yakumo joyeuse
+trick strafe 848 -9 168 793 -94 168 762 -198 212 730 -330 168 -111.1 312 250 5 armor | rossi elfor louie68
+trick ramp -76 277 75 -255 259 78 -401 255 166 -409 251 168 -173.4 351 287 3 none | taint willynelson rossi
+trick strafe 595 -566 28 617 -680 24 655 -834 68 680 -974 24 -68.2 355 260 6 bazooka | kore louie68 willynelson joyeuse elfor
+trick strafe 273 -433 176 376 -561 176 489 -548 219 619 -544 168 6.5 301 240 6 shotgun | elfor joyeuse casper
+trick strafe -445 -88 29 -424 -267 29 -416 -366 68 -384 -506 32 -83.3 335 246 2 cooling | rossi louie68
+trick strafe -322 -681 176 -423 -602 177 -526 -573 220 -650 -533 168 163.8 353 266 3 shotgun | elfor al0

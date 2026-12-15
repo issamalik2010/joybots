@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_rival (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 266 1336 373 285 1157 373 281 1128 392 294 941 399 -84.0 299 251 2 armor | elfor titan
+trick double 2305 924 280 2253 1082 280 2259 1190 328 2362 1218 392 91.7 315 240 2 none | joyeuse

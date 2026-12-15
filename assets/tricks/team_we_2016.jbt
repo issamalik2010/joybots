@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_we_2016 (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 630 -280 -860 729 -279 -860 840 -284 -790 875 -292 -808 0.4 302 257 20 none | joyeuse willynelson
+trick double 646 -272 -860 747 -279 -860 822 -286 -809 948 -285 -744 -3.5 300 322 5 armor | joyeuse kore
+trick curved_ramp -209 -1549 -737 -74 -1498 -742 -27 -1489 -682 -0 -1502 -680 17.2 294 336 10 shotgun | rossi kore
+trick curved_ramp -260 -987 -744 -238 -1098 -744 -228 -1148 -693 -202 -1152 -683 -68.7 307 248 5 safebag | kore joyeuse yakumo
+trick double 607 -1985 -861 748 -1954 -869 843 -1953 -820 864 -1989 -810 18.4 336 353 10 none | titan rossi kore g_t taint
+trick strafe 962 -871 -1000 1125 -993 -1000 1218 -1056 -956 1319 -1125 -1000 -33.4 301 244 4 cooling | joyeuse centurion112
+trick ramp 25 -852 -892 96 -735 -853 160 -573 -753 153 -542 -751 67.3 345 378 3 armor | g_t rossi
+trick double 829 -305 -744 1007 -286 -744 1008 -280 -712 1038 -277 -680 6.1 220 255 2 armor | joyeuse
+trick double 1461 -1607 -742 1281 -1614 -742 1263 -1596 -686 1258 -1552 -674 -177.6 276 401 4 bazooka | taint willynelson
+trick curved_ramp 69 -1633 -776 147 -1697 -785 188 -1733 -732 193 -1753 -722 -21.7 257 290 2 armor | rossi
+trick curved_ramp 1217 -469 -728 1122 -393 -742 1059 -368 -705 1055 -339 -707 158.3 273 242 2 armor | bl00dkl0t willynelson
+trick double 1484 -922 -744 1526 -1101 -736 1500 -1164 -719 1484 -1161 -680 -102.1 311 251 2 safebag | elfor joyeuse
+trick curved_ramp 104 -772 -804 160 -622 -793 196 -512 -715 175 -371 -744 70.3 322 395 2 armor | g_t centurion112
+trick curved_ramp -152 -1339 -744 -256 -1203 -742 -235 -1149 -696 -165 -1142 -680 86.4 311 248 2 safebag | kore yakumo
+trick curved_ramp -117 -1539 -744 -1 -1677 -744 55 -1747 -698 67 -1733 -702 -43.3 345 298 2 armor | yakumo titan
+trick curved_ramp -139 -1626 -744 -91 -1522 -744 -65 -1404 -701 -113 -1300 -692 72.1 314 240 2 safebag | yakumo
+trick ramp -33 -1278 -997 48 -1447 -918 107 -1527 -848 116 -1544 -859 -54.2 344 392 5 none | rossi centurion112
+trick ramp -52 -1136 -1000 23 -914 -950 73 -779 -856 76 -773 -856 72.5 347 389 3 bazooka | rossi
+trick ramp -120 -779 -744 -13 -720 -742 51 -633 -667 59 -625 -677 54.3 290 373 3 bazooka | rossi yakumo
+trick double 723 -1880 -867 847 -1957 -851 851 -1980 -833 854 -1993 -793 -50.5 220 332 3 none | kore taint
+trick strafe -183 -1441 -744 -54 -1517 -742 -19 -1625 -700 27 -1756 -744 -73.1 342 245 4 armor | kore g_t titan
+trick curved_ramp 92 -1892 -744 157 -1968 -744 225 -2017 -677 241 -1969 -680 -29.4 323 263 1 armor | joyeuse
+trick double 40 -437 -744 143 -390 -744 225 -283 -712 244 -278 -680 44.5 300 258 1 armor | joyeuse
+trick curved_ramp -282 -1325 -741 -167 -1414 -743 -92 -1437 -706 -9 -1598 -728 -9.3 351 255 2 shotgun | kore rossi

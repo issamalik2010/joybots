@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: kp_streetbrawl (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 281 -1001 88 167 -992 88 67 -997 144 67 -997 144 -170.9 316 253 2 none | joyeuse
+trick ramp 713 -753 88 735 -863 88 742 -958 144 742 -958 144 -82.5 303 246 2 none | joyeuse

@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: terra_firma_b4 (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -395 128 24 -575 128 24 -587 148 79 -586 189 92 180.0 220 308 1 cooling | kore
+trick curved_ramp 628 373 585 586 534 589 554 593 697 562 609 702 120.0 309 460 3 tommy | elfor louie68
+trick ramp 381 1047 601 378 1234 585 367 1339 638 369 1372 642 95.9 319 333 3 none | elfor
+trick double -380 2805 184 -345 2732 184 -355 2632 248 -359 2601 256 -89.8 435 371 2 none | titan

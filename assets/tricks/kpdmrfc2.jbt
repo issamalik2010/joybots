@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: kpdmrfc2 (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 574 430 1308 585 603 1308 671 640 1346 752 704 1356 39.7 419 340 2 tommy | corpus_cal titan
+trick double 704 505 1329 647 676 1329 592 848 1348 588 876 1404 108.5 302 259 1 armor | joyeuse

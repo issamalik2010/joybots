@@ -1,0 +1,9 @@
+# Joybots Demo-Mined Trick-Jump Hints: nycdm4_kp (7 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -110 137 24 -109 317 24 -84 386 72 -96 388 110 89.9 224 254 4 hmg | willynelson joyeuse louie68
+trick double -80 608 56 -80 428 56 -101 415 88 -132 415 120 -90.0 220 265 1 hmg | louie68
+trick curved_ramp -439 -374 -136 -518 -257 -136 -530 -222 -100 -548 -206 -87 105.2 303 254 3 bazooka | joyeuse mrdamage
+trick curved_ramp 419 -306 -104 587 -242 -104 668 -205 -55 670 -166 -63 20.9 305 254 2 tommy | joyeuse willynelson
+trick double -326 330 -102 -398 422 -100 -366 474 -60 -348 454 -40 101.8 220 358 2 shotgun | killa bdub
+trick double 231 -248 -136 232 -428 -136 213 -444 -104 169 -424 -72 -89.5 252 255 1 armor | joyeuse
+trick curved_ramp -175 474 -85 -60 476 -19 91 440 63 112 418 24 -13.4 300 377 2 none | joyeuse

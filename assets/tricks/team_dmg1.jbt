@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_dmg1 (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 1913 37 107 1989 63 161 1997 273 232 1711 304 184 50.1 325 318 3 none | joyeuse
+trick double 328 -71 -64 294 -258 -40 265 -345 25 253 -381 40 -102.8 323 359 3 none | yakumo louie68
+trick strafe 1688 340 184 1889 287 184 1979 202 228 2065 119 184 -43.4 301 246 2 safebag | joyeuse
+trick strafe -1198 -103 104 -1291 -134 170 -1360 -229 247 -1401 -407 184 -135.0 337 357 2 none | joyeuse

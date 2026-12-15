@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: nycdm3_kp (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 256 612 90 425 554 90 488 514 126 492 480 120 -19.3 310 266 2 none | killa

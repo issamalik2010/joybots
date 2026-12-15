@@ -1,0 +1,15 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_dukeburger_b54 (13 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 1939 1352 1034 2017 1434 1034 2033 1496 1094 2043 1520 1133 66.4 322 260 2 hmg | joyeuse
+trick double -592 2010 1045 -534 2126 1046 -541 2174 1095 -593 2182 1112 79.4 305 257 2 cooling | joyeuse
+trick curved_ramp 2828 1674 1023 2648 1765 1060 2639 1896 1178 2682 1920 1169 127.9 301 398 1 cooling | yakumo
+trick double 3330 1703 1034 3492 1781 1034 3539 1811 1078 3556 1855 1118 25.9 304 256 2 armor | joyeuse
+trick ramp 1880 2247 1023 1861 2111 1025 1850 2062 1080 1849 2062 1080 -100.9 314 344 5 none | willynelson louie68 trickle taint
+trick ramp -1523 682 1023 -1378 760 1023 -1265 743 1079 -1214 725 1068 -5.3 323 240 3 shotgun | louie68 elfor
+trick double 782 2114 1194 859 2055 1202 859 2051 1248 864 2036 1309 -26.6 220 256 3 none | joyeuse
+trick double -192 1037 929 -298 995 929 -364 946 968 -376 945 982 -161.6 302 255 3 none | joyeuse
+trick curved_ramp -441 1428 1030 -331 1540 1028 -290 1654 1120 -300 1706 1113 58.9 323 346 3 none | louie68 yakumo
+trick curved_ramp 1576 2058 1034 1589 1944 1034 1628 1866 1078 1692 1855 1070 -66.3 304 255 2 cashspawn | joyeuse bdub
+trick double -1460 734 1023 -1308 854 1027 -1234 931 1067 -998 1001 1081 46.2 325 270 1 armor | elfor
+trick double -387 1079 954 -387 899 954 -389 782 1019 -412 775 1023 -90.0 220 260 2 none | taint louie68
+trick ramp 1911 2013 1034 1806 2013 1034 1768 2028 1082 1762 2027 1087 -180.0 306 255 2 none | joyeuse willynelson

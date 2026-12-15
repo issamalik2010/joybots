@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: fragndie6_2018 (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -636 -124 179 -652 58 273 -662 239 380 -641 296 360 93.5 300 382 1 hmg | joyeuse
+trick strafe -161 317 360 -236 359 368 -328 365 416 -480 386 360 175.9 308 240 2 hmg | joyeuse

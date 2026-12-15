@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: fragtwnrev (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 965 -515 53 828 -543 93 762 -532 145 772 -469 152 -175.5 270 360 6 hmg | taint elfor willynelson
+trick double 733 -621 40 811 -606 42 864 -587 81 822 -551 96 27.1 349 387 3 hmg | louie68
+trick strafe 1022 -1035 50 844 -1047 50 719 -1058 89 540 -1080 49 -176.1 440 264 2 none | -
+trick strafe 151 -463 46 253 -551 50 368 -583 92 529 -582 40 -25.7 397 240 2 none | louie68

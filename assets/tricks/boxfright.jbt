@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: boxfright (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -521 52 32 -467 -133 32 -376 -249 86 -377 -261 88 -56.8 300 241 4 hmg | joyeuse bdub centurion112 titan
+trick ramp -47 -582 32 -180 -419 33 -265 -350 88 -295 -340 88 139.1 300 244 3 hmg | bdub kore corpus_cal
+trick ramp -259 -25 32 -335 -188 32 -364 -242 88 -366 -262 88 -115.1 298 240 1 hmg | mrdamage
+trick curved_ramp -884 -79 39 -766 -18 39 -609 -9 69 -524 57 42 10.1 360 240 2 none | yakumo centurion112

@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: tl_eh_dm (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 625 550 -23 523 531 -24 427 540 32 427 540 32 175.1 302 251 3 none | joyeuse
+trick ramp 432 -192 -54 432 -372 -54 442 -565 46 458 -576 24 -90.0 322 242 2 none | bagged

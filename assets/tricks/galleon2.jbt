@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: galleon2 (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick strafe -2292 850 136 -2360 800 136 -2465 744 179 -2564 675 136 -150.9 301 240 3 armor | joyeuse

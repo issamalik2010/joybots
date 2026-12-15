@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_compound (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 304 1141 26 162 1031 26 92 924 71 91 851 89 -139.3 306 256 2 tommy | mrdamage elfor
+trick curved_ramp -234 958 186 -228 1138 186 -231 1133 223 -222 1085 216 88.1 235 312 2 shotgun | elfor louie68
+trick ramp -665 -64 30 -575 102 30 -492 313 89 -492 322 89 63.4 308 242 2 shotgun | bdub al0

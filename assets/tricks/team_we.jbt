@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_we (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 998 -1567 -1000 1072 -1453 -1000 1127 -1332 -956 1248 -1271 -996 69.0 354 240 2 cooling | louie68
+trick curved_ramp -136 -1472 -744 -17 -1603 -742 62 -1777 -712 65 -1852 -744 -76.7 329 240 4 armor | hudson louie68 kore
+trick curved_ramp -113 -1593 -744 -72 -1449 -742 -80 -1363 -680 -68 -1356 -669 91.7 325 258 7 bazooka | yakumo kore taint willynelson
+trick curved_ramp 1404 -706 -733 1322 -736 -741 1278 -748 -689 1264 -769 -678 -154.0 238 309 6 bazooka | louie68 rossi
+trick ramp 1232 -812 -817 1139 -668 -817 1020 -614 -760 1007 -607 -761 150.3 290 306 4 armor | rossi louie68 centurion112
+trick curved_ramp -298 -980 -744 -258 -1101 -744 -225 -1153 -692 -181 -1155 -680 -65.0 317 253 3 safebag | kore yakumo
+trick curved_ramp -132 -1623 -744 -82 -1445 -743 -88 -1343 -681 -129 -1231 -702 77.4 284 272 3 safebag | taint willynelson
+trick curved_ramp 1438 -895 -740 1334 -763 -739 1312 -637 -704 1252 -498 -744 93.6 348 240 3 armor | -
+trick ramp -32 -1970 -744 148 -1970 -744 230 -1966 -662 250 -1970 -680 0.1 262 260 3 armor | joyeuse mrdamage kore
+trick curved_ramp -218 -1471 -744 -69 -1479 -743 -25 -1523 -680 1 -1551 -678 -30.1 295 258 4 bazooka | willynelson taint kore
+trick curved_ramp 1158 -864 -923 1123 -689 -830 1094 -542 -730 1135 -426 -744 100.8 298 325 2 armor | louie68 kore
+trick curved_ramp -156 -614 -733 34 -607 -717 85 -561 -656 94 -533 -644 34.8 252 283 2 armor | kore hudson
+trick curved_ramp 1197 -1519 -881 1164 -1639 -817 1128 -1823 -716 1213 -1942 -744 -117.1 361 363 2 armor | -
+trick curved_ramp -193 -514 -744 -13 -604 -723 73 -597 -672 253 -516 -697 22.9 299 290 2 armor | kore
+trick curved_ramp 1357 -791 -744 1297 -600 -742 1225 -501 -700 1096 -432 -744 129.9 321 244 2 armor | -
+trick strafe 1308 -597 -744 1345 -759 -744 1425 -861 -701 1499 -1005 -738 -52.9 336 240 6 safebag | louie68 rossi
+trick double 589 -269 -860 712 -278 -860 830 -283 -808 841 -283 -761 -2.2 301 240 4 none | joyeuse
+trick ramp -108 -528 -744 -27 -688 -725 73 -728 -658 101 -761 -651 -38.9 309 345 4 tommy | hudson kore willynelson
+trick curved_ramp 1285 -1042 -971 1221 -886 -934 1162 -796 -857 1171 -775 -859 123.8 293 349 3 bazooka | rossi
+trick curved_ramp -238 -1364 -736 -182 -1287 -744 -123 -1265 -696 -104 -1307 -679 24.0 292 260 3 bazooka | yakumo taint
+trick curved_ramp 1444 -1634 -744 1329 -1623 -744 1257 -1615 -674 1233 -1617 -691 174.2 306 240 3 bazooka | louie68 rossi
+trick curved_ramp 1386 -1094 -1000 1308 -1160 -999 1214 -1258 -960 1042 -1386 -977 -126.2 363 264 3 tommy | -
+trick curved_ramp 1262 -1963 -744 1307 -1880 -743 1283 -1772 -702 1306 -1634 -744 99.6 363 245 3 bazooka | rossi
+trick ramp 74 -1465 -827 162 -1656 -776 194 -1787 -706 199 -1802 -708 -76.0 302 316 2 armor | yakumo

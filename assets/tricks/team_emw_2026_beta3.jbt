@@ -1,0 +1,8 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_emw_2026_beta3 (6 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -360 -406 184 -447 -461 184 -578 -613 184 -730 -523 184 -142.1 302 260 2 hmg | joyeuse
+trick ramp 537 85 27 416 183 24 348 286 80 337 296 80 123.5 326 258 3 armor | kuba18i taint
+trick ramp 160 595 30 230 421 26 294 320 80 308 311 80 -60.6 281 252 3 armor | mrdamage willynelson centurion112
+trick ramp 147 70 24 208 181 26 289 227 80 309 238 80 25.6 281 245 2 armor | titan kuba18i
+trick ramp 460 331 24 404 377 24 348 411 80 339 415 80 163.9 307 302 1 armor | titan
+trick ramp 123 -105 24 210 68 24 313 135 80 317 150 80 29.1 298 240 1 armor | kuba18i

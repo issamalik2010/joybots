@@ -1,0 +1,16 @@
+# Joybots Demo-Mined Trick-Jump Hints: 4shades (14 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -388 -829 62 -567 -811 6 -655 -728 73 -663 -716 72 135.1 297 324 3 cooling | louie68 taint
+trick curved_ramp 796 646 -11 889 492 -11 871 431 65 816 445 58 -59.0 262 314 2 cooling | joyeuse bagged
+trick curved_ramp 980 -741 8 800 -748 8 771 -789 48 793 -820 40 -177.8 319 266 2 hmg | joyeuse louie68
+trick ramp -526 -906 -8 -441 -983 16 -397 -997 74 -377 -995 75 -18.2 337 284 15 none | willynelson louie68 killa joyeuse taint elfor al0 corpus_cal
+trick double 816 277 64 816 457 64 808 504 61 775 491 120 90.0 220 248 1 cooling | bagged
+trick ramp -646 -956 27 -797 -896 58 -857 -831 127 -874 -831 127 117.8 322 275 1 cooling | killa
+trick ramp -1086 -1014 60 -926 -931 60 -815 -875 131 -755 -831 127 27.4 304 360 1 cooling | corpus_cal
+trick ramp -627 -128 12 -427 -78 13 -352 -11 80 -352 -11 80 27.1 258 310 1 hmg | elfor
+trick ramp -1002 -590 22 -884 -629 12 -773 -673 71 -757 -674 70 -22.2 265 325 1 cooling | killa
+trick ramp 296 -850 15 208 -974 17 140 -994 69 126 -991 72 -157.4 356 305 5 none | louie68 mrdamage killa cleopatra
+trick curved_ramp -670 -913 32 -493 -987 19 -355 -966 108 -224 -912 72 3.4 273 258 3 none | louie68 killa
+trick double -245 -590 13 -392 -709 24 -397 -812 66 -385 -820 72 -130.4 323 245 2 none | bagged elfor
+trick ramp 190 -256 10 266 -93 10 305 -11 67 310 -1 67 64.9 271 320 1 armor | louie68
+trick ramp -577 -856 8 -661 -689 27 -664 -571 81 -663 -563 81 91.5 318 268 2 none | killa louie68

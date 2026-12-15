@@ -1,0 +1,11 @@
+# Joybots Demo-Mined Trick-Jump Hints: dayafter (9 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick strafe 182 365 162 348 410 160 441 467 204 562 509 160 31.3 314 258 2 hmg | louie68
+trick ramp 699 -696 24 705 -808 24 684 -936 81 685 -940 81 -96.8 303 254 4 none | joyeuse mrdamage
+trick double 111 -432 24 146 -597 30 145 -736 84 145 -760 92 -90.0 363 306 2 shotgun | louie68
+trick double -533 389 88 -353 390 88 -256 388 120 -232 376 160 0.3 300 254 1 armor | joyeuse
+trick ramp 54 72 71 -40 102 27 -160 103 98 -167 108 98 -179.8 440 240 2 shotgun | elfor
+trick curved_ramp -799 69 24 -811 -31 24 -794 -215 32 -571 -247 24 -86.4 313 254 2 none | joyeuse
+trick ramp -762 526 24 -583 507 24 -534 501 80 -526 506 80 -6.2 295 254 2 none | joyeuse
+trick ramp 877 -668 24 881 -835 24 870 -957 88 865 -973 88 -96.2 388 281 2 none | bdub krypto
+trick strafe 398 -741 24 419 -628 24 430 -527 72 486 -287 24 81.3 301 254 2 none | joyeuse

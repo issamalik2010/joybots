@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_so_2021 (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -2303 1516 472 -2433 1467 477 -2422 1406 539 -2340 1389 536 -102.7 318 245 1 hmg | rossi
+trick curved_ramp -105 685 -89 -101 778 -36 -46 877 54 45 848 35 67.8 348 360 3 none | elfor taint
+trick double 64 762 56 52 603 88 69 510 115 121 433 152 -89.6 328 358 3 none | rossi elfor
+trick ramp 2206 59 264 2164 -131 344 2098 -275 443 2056 -375 407 -110.3 300 377 2 none | joyeuse elfor

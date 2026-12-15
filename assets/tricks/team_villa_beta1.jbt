@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_villa_beta1 (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -1782 -202 72 -1626 -338 72 -1589 -340 107 -1543 -284 120 -7.0 310 382 1 armor | mrdamage

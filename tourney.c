@@ -533,6 +533,9 @@ void CheckVote() // check the timelimit for an admin or map vote
 			case VOTE_ON_MAP:
 				gi.bprintf(PRINT_HIGH, "The request for a map change has failed\n");
 				break;
+			case VOTE_ON_BOTS:
+				JB_VoteAnnounceFailed(true);
+				break;
 		}
 		level.voteset = NO_VOTES;
 	}

@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: dm_stronghold (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -117 -60 120 69 5 121 73 183 142 79 256 120 77.5 345 261 2 tommy | louie68 elfor
+trick double 23 1049 -128 -31 878 -128 -55 695 -50 -78 615 -28 -107.3 332 340 2 none | elfor

@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: xdm1_2020 (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 311 -897 88 240 -978 88 248 -1026 120 248 -1056 160 -81.3 326 256 1 hmg | joyeuse
+trick double 68 -1088 160 248 -1088 160 249 -1093 216 352 -1046 216 0.0 297 254 1 hmg | joyeuse
+trick double -775 1630 152 -668 1775 152 -656 1824 184 -637 1832 216 53.6 220 254 2 none | joyeuse
+trick double -831 -1008 -96 -655 -970 -96 -560 -1008 -64 -556 -1027 -32 12.3 319 254 2 none | joyeuse

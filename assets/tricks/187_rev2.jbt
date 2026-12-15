@@ -1,0 +1,15 @@
+# Joybots Demo-Mined Trick-Jump Hints: 187_rev2 (13 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick strafe 6 -477 -40 -188 -469 -40 -318 -457 5 -442 -434 -40 174.7 339 240 3 hmg | titan corpus_cal
+trick curved_ramp 383 -435 -37 351 -269 -38 395 -156 -6 347 -1 -36 91.7 359 253 3 shotgun | elfor saintrat louie68
+trick strafe -283 -221 -40 -420 -85 -36 -483 5 4 -551 127 -40 125.1 335 240 2 cooling | elfor corpus_cal
+trick strafe 576 -260 -40 509 -38 -40 436 41 3 358 153 -40 130.9 296 240 2 hmg | corpus_cal louie68
+trick strafe 586 -452 -40 495 -401 -37 400 -346 4 277 -271 -40 150.4 310 240 2 cooling | louie68
+trick curved_ramp 567 -422 -40 562 -307 -40 543 -164 -27 460 -31 -40 90.5 304 257 2 shotgun | joyeuse louie68
+trick strafe -553 -532 -39 -546 -418 -37 -542 -278 -6 -537 -158 -25 88.8 291 240 3 bazooka | corpus_cal
+trick strafe 99 -327 -38 -50 -242 -38 -148 -184 4 -274 -106 -36 149.4 337 255 3 bazooka | saintrat willynelson louie68
+trick strafe 150 151 -40 -20 131 -40 -123 164 3 -257 179 -40 157.6 372 262 2 tommy | elfor centurion112
+trick strafe -429 244 -40 -355 55 -37 -292 -24 4 -230 -156 -40 -50.7 315 252 2 bazooka | taint corpus_cal
+trick strafe -352 251 -40 -202 144 -40 -87 161 4 36 175 -40 6.5 316 240 2 bazooka | corpus_cal louie68
+trick strafe -515 354 -40 -430 288 -40 -330 244 3 -208 166 -40 -23.9 313 241 2 tommy | louie68
+trick strafe 265 -207 -40 145 -204 -35 30 -249 5 -136 -248 -35 -155.3 397 242 2 none | saintrat louie68

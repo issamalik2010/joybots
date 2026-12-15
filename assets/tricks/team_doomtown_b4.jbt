@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_doomtown_b4 (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -310 748 -168 -176 666 -168 -140 586 -122 -152 538 -119 -64.9 315 256 3 none | joyeuse
+trick curved_ramp -378 736 -168 -199 650 -168 -121 508 -113 -102 387 -168 -60.5 302 240 2 none | joyeuse
+trick curved_ramp 1147 374 98 1143 194 98 1167 141 214 1251 170 168 -91.3 220 369 2 none | joyeuse titan
+trick curved_ramp 537 802 -162 572 656 -168 530 512 -121 533 419 -143 -100.8 295 240 2 none | taint rossi

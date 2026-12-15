@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_spawndeath_2 (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 466 344 139 405 513 139 361 634 214 359 640 214 110.0 303 331 2 armor | elfor louie68
+trick strafe -445 1837 24 -325 1771 24 -315 1656 68 -307 1530 24 -81.5 355 245 2 cooling | kore
+trick double -249 21 52 -249 201 52 -249 343 80 -236 506 170 90.0 328 345 2 none | louie68 elfor
+trick ramp -380 86 24 -288 186 32 -295 311 105 -292 344 104 91.7 315 339 2 none | elfor louie68

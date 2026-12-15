@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: china_rev (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 133 -511 216 248 -381 216 350 -223 256 344 -159 216 48.6 303 240 2 none | joyeuse

@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: dmredflame (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 207 536 -1616 174 359 -1616 168 303 -1567 217 280 -1584 -100.8 301 240 2 hmg | joyeuse elfor
+trick ramp -234 770 -1584 -300 602 -1584 -356 463 -1520 -364 443 -1520 -111.5 313 240 1 cooling | louie68
+trick strafe -354 272 -1472 -499 142 -1467 -594 40 -1434 -676 -18 -1472 -133.4 316 240 2 hmg | elfor bdub
+trick strafe -230 531 -1583 -264 715 -1583 -299 807 -1540 -362 947 -1584 106.8 297 240 3 bazooka | elfor mrdamage

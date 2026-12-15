@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_art_stolen (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -503 246 24 -596 229 24 -621 180 79 -621 120 133 -133.1 322 250 5 none | joyeuse yakumo louie68
+trick double -138 54 24 -100 -49 24 -20 -42 68 -23 -8 81 -37.6 322 260 3 cashspawn | willynelson joyeuse hudson
+trick curved_ramp 313 1180 24 223 1057 24 88 928 43 -88 1021 37 -126.3 370 281 2 none | saintrat
+trick strafe -196 946 28 -61 1021 32 12 1168 45 55 1309 28 47.3 340 254 2 safebag | titan louie68

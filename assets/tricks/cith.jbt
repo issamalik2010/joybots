@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: cith (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -549 328 27 -452 387 30 -343 507 69 -503 629 35 54.6 380 244 2 hmg | -
+trick strafe 74 886 33 -102 843 33 -219 811 74 -369 782 24 -159.7 330 251 3 hmg | elfor
+trick strafe -770 1175 296 -670 1159 296 -556 1158 340 -425 1158 296 -4.3 337 252 4 armor | -
+trick double -925 990 40 -989 1175 43 -1009 1258 130 -1007 1283 133 108.8 301 459 2 none | -

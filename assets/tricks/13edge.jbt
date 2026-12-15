@@ -1,0 +1,10 @@
+# Joybots Demo-Mined Trick-Jump Hints: 13edge (8 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick strafe 6 261 -8 164 123 -8 163 9 35 171 -127 -8 -87.1 310 240 10 armor | elfor willynelson krypto joyeuse bdub taint louie68
+trick curved_ramp -237 -38 -8 -138 -177 -8 -3 -196 31 102 -155 -8 -7.4 339 253 2 armor | kuba18i bdub
+trick double -191 11 -272 -317 15 -294 -448 2 -240 -471 3 -232 -174.9 370 368 2 tommy | bl00dkl0t
+trick double -322 32 -296 -364 -56 -247 -378 -69 -232 -362 -173 -192 -176.4 363 315 1 armor | bl00dkl0t
+trick ramp -286 -45 -279 -207 3 -293 -122 155 -240 -108 171 -240 58.1 341 285 3 none | louie68 killa
+trick curved_ramp -240 -85 -8 -201 42 -6 -120 155 29 -23 213 -8 55.0 309 240 2 none | louie68
+trick strafe -572 233 -8 -489 278 -8 -370 323 35 -259 412 -8 21.9 337 251 2 bazooka | joyeuse
+trick strafe -384 -237 -4 -363 -46 -3 -369 45 36 -375 192 2 91.0 296 244 2 bazooka | trickle louie68

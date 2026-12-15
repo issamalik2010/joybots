@@ -1,0 +1,18 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_egypt187 (16 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -423 -231 -40 -342 -132 -37 -222 -10 0 -187 132 -37 52.0 440 261 2 hmg | centurion112
+trick strafe 179 -254 -40 259 -243 -38 371 -231 3 495 -211 -40 13.2 329 240 3 hmg | centurion112
+trick ramp 813 98 -40 678 -21 -40 562 -147 21 537 -176 20 -138.8 336 240 1 hmg | centurion112
+trick strafe 717 -25 -40 700 122 -37 679 220 4 646 359 -40 102.0 321 255 2 cooling | louie68 centurion112
+trick strafe 640 -150 -40 711 -40 -35 722 55 4 695 207 -40 80.4 333 256 2 cooling | titan elfor
+trick strafe 632 257 -32 720 143 -38 714 38 4 715 -99 -40 -94.7 319 240 5 shotgun | elfor yakumo
+trick strafe 72 -238 -40 -82 -140 -40 -188 -86 4 -308 -48 -40 150.9 300 251 2 safebag | joyeuse centurion112
+trick strafe 350 -265 -40 494 -152 -35 572 -85 4 701 18 -40 41.1 337 250 2 safebag | elfor
+trick strafe -445 132 -40 -352 -22 -40 -319 -124 4 -246 -229 -40 -59.0 301 240 3 bazooka | joyeuse centurion112 willynelson
+trick strafe 64 110 -40 192 12 -39 304 2 2 435 -17 -36 -8.0 302 246 3 tommy | centurion112 louie68 yakumo
+trick strafe 502 354 -40 366 223 -38 268 114 1 198 54 -40 -131.2 343 258 3 cashspawn | elfor
+trick strafe 610 -103 -40 578 18 -39 579 109 4 601 257 -40 90.2 320 262 2 bazooka | elfor
+trick strafe -109 325 -40 -219 265 -38 -298 197 4 -380 94 -40 -140.2 335 275 2 shotgun | louie68 centurion112
+trick strafe 250 334 -40 456 270 -40 537 187 4 627 95 -40 -45.9 337 254 2 tommy | willynelson taint
+trick strafe -144 238 -40 45 178 -40 121 99 3 223 2 -40 -46.8 293 240 2 cashspawn | centurion112 titan
+trick strafe 566 -23 -40 426 1 -36 336 6 4 187 -4 -40 171.3 327 259 2 cashspawn | elfor

@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_ty (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -3007 -982 25 -2832 -1023 25 -2764 -1039 81 -2762 -1039 81 -12.9 308 264 58 armor | joyeuse louie68 killa titan elfor bl00dkl0t willynelson yakumo
+trick double -2426 -656 32 -2314 -661 32 -2182 -709 75 -2164 -753 98 -9.1 304 259 61 none | centurion112 taint louie68 rossi bagged elfor joyeuse blackic
+trick ramp -258 -828 30 -361 -786 25 -438 -750 78 -446 -751 80 156.1 306 258 20 armor | joyeuse titan willynelson kore bagged mrdamage
+trick ramp -1943 -889 152 -2056 -891 152 -2254 -887 212 -2351 -886 224 179.2 300 254 46 none | centurion112 joyeuse louie68 mrdamage bagged yakumo titan taint
+trick double -1250 -899 152 -1147 -895 152 -981 -893 197 -855 -893 224 0.1 305 254 28 none | joyeuse titan elfor louie68 centurion112 taint killa yakumo
+trick ramp -3138 -480 28 -3208 -442 24 -3247 -353 83 -3246 -332 85 163.5 300 260 12 armor | mrdamage taint joyeuse elfor yakumo bagged louie68 rossi
+trick ramp -3113 -933 29 -3152 -828 24 -3104 -739 76 -3083 -732 79 60.7 328 275 12 safebag | louie68 blackic bagged kore joyeuse rossi killa taint
+trick double 9 -1144 30 42 -1328 27 57 -1462 88 59 -1496 99 -84.4 309 327 7 armor | mrdamage titan
+trick double -2408 -1140 32 -2292 -1134 32 -2180 -1082 77 -2166 -1034 103 3.0 311 249 16 none | bagged louie68 titan centurion112 elfor joyeuse rossi taint
+trick double -749 -1137 36 -930 -1113 45 -1024 -1079 84 -1038 -1038 99 164.4 330 335 13 none | willynelson titan taint centurion112
+trick double -726 -658 31 -886 -669 40 -1019 -715 80 -1038 -748 95 -167.3 334 342 13 none | titan willynelson louie68 rossi yakumo
+trick curved_ramp -19 -753 24 -50 -905 24 -83 -1044 73 -114 -1075 79 -98.3 312 247 5 safebag | taint titan joyeuse
+trick curved_ramp -3090 -517 27 -3151 -572 27 -3132 -667 59 -3070 -675 80 -96.9 338 278 4 safebag | bagged killa elfor
+trick curved_ramp -3078 -349 94 -3254 -313 94 -3311 -299 166 -3309 -334 149 168.5 220 342 3 armor | louie68 joyeuse
+trick double -117 -1363 29 -69 -1442 30 17 -1497 72 63 -1459 107 -25.3 329 460 3 armor | willynelson taint titan
+trick double -2928 -401 40 -3110 -343 41 -3221 -293 80 -3294 -292 134 154.2 335 431 3 armor | elfor mrdamage titan
+trick curved_ramp -196 -1331 32 -60 -1243 27 -85 -1112 70 -115 -1109 73 90.6 328 252 3 safebag | titan bagged
+trick ramp -340 -567 24 -397 -669 28 -434 -738 80 -439 -741 80 -108.2 303 266 3 armor | killa joyeuse
+trick double -202 -590 152 -168 -783 152 -175 -880 178 -149 -892 216 -93.7 311 240 1 hmg | titan
+trick double -2392 -645 32 -2195 -714 74 -2165 -747 97 -2150 -790 123 -38.2 353 340 6 none | elfor rossi bagged louie68 titan centurion112
+trick strafe -2643 -882 225 -2745 -862 225 -2886 -866 265 -3015 -888 216 166.8 300 255 3 hmg | centurion112 joyeuse
+trick ramp -2820 -820 26 -2795 -926 29 -2767 -1017 81 -2765 -1019 81 -70.1 303 273 2 armor | joyeuse elfor
+trick strafe -526 -827 224 -449 -889 224 -354 -930 268 -218 -966 216 -23.4 327 254 5 safebag | joyeuse killa louie68 elfor
+trick curved_ramp 2 -1307 72 45 -1482 72 75 -1519 136 112 -1442 152 -76.1 301 350 1 armor | mrdamage

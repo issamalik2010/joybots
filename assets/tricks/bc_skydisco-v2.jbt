@@ -1,0 +1,12 @@
+# Joybots Demo-Mined Trick-Jump Hints: bc_skydisco-v2 (10 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 65 -2043 -167 156 -1945 -166 251 -1848 -104 256 -1843 -105 46.0 322 288 21 none | mrdamage killa centurion112 taint titan louie68
+trick ramp 1944 -2021 -167 1879 -1949 -165 1790 -1851 -105 1789 -1849 -105 132.4 316 270 13 tommy | mrdamage al0 killa centurion112
+trick ramp 94 -89 -167 168 -167 -164 258 -268 -104 260 -270 -104 -49.4 329 277 18 none | mrdamage centurion112 killa taint
+trick ramp 1943 -101 -168 1876 -167 -167 1774 -260 -104 1770 -265 -105 -137.7 309 280 15 none | killa mrdamage centurion112 taint louie68 al0
+trick double 514 -407 -384 502 -538 -397 498 -600 -355 486 -651 -328 -84.0 295 286 3 none | louie68 centurion112
+trick curved_ramp 941 -2078 -158 1001 -1908 -158 1057 -1743 -66 1024 -1680 -104 70.6 361 378 1 armor | louie68
+trick ramp 998 -2090 -158 1002 -1910 -158 1012 -1802 -56 1012 -1805 -57 88.8 341 430 2 none | louie68
+trick ramp 854 -1644 -310 703 -1614 -374 598 -1551 -310 598 -1551 -310 153.0 281 279 2 none | louie68 titan
+trick ramp 619 -1419 -400 539 -1287 -400 466 -1054 -336 466 -1054 -336 105.7 440 286 2 none | centurion112
+trick ramp 1499 -547 -363 1599 -724 -376 1650 -848 -312 1650 -848 -312 -68.4 304 248 2 none | louie68

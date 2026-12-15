@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_night_train2 (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -409 307 1984 -397 197 1984 -408 157 2037 -399 135 2048 -83.9 233 256 3 none | joyeuse

@@ -1,0 +1,22 @@
+# Joybots Demo-Mined Trick-Jump Hints: ut_dm3 (20 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick strafe -157 1279 323 -335 1273 329 -449 1273 372 -588 1264 322 177.1 345 240 4 hmg | krypto corpus_cal elfor louie68
+trick curved_ramp 5 544 160 -16 677 163 -95 773 203 -177 1008 177 133.4 299 244 5 shotgun | elfor kore
+trick double -54 875 175 -181 988 173 -294 1005 241 -358 999 284 156.5 356 348 5 none | krypto bl00dkl0t louie68 elfor killa
+trick ramp -691 1144 144 -735 1035 144 -775 967 197 -778 952 197 -108.3 302 260 5 none | louie68 joyeuse elfor
+trick ramp -409 424 144 -283 470 144 -241 514 189 -244 537 192 42.3 309 395 3 shotgun | louie68 killa taint
+trick curved_ramp -223 534 192 -213 728 160 -181 770 195 -124 770 200 65.4 302 248 3 none | joyeuse centurion112 elfor
+trick curved_ramp 121 791 160 4 857 164 -71 812 218 -94 776 214 168.1 303 244 3 none | kore killa
+trick curved_ramp 345 7 144 425 88 144 504 159 187 572 283 144 33.3 317 240 3 none | louie68
+trick curved_ramp 211 836 152 18 860 163 -75 812 200 -251 608 186 -158.2 345 288 2 shotgun | socratez taint
+trick ramp 115 1287 264 -30 1288 295 -165 1258 364 -289 1242 328 -178.0 293 291 3 none | louie68
+trick strafe 679 168 144 579 169 144 477 177 188 340 190 146 175.8 304 240 5 shotgun | elfor corpus_cal louie68 kore
+trick curved_ramp -457 681 160 -265 750 162 13 832 229 92 883 160 16.8 301 257 2 none | killa elfor
+trick double -750 1184 292 -810 896 197 -816 706 212 -807 670 269 -99.9 308 256 2 none | joyeuse elfor
+trick double -334 361 180 -239 514 180 -228 545 192 -117 774 200 58.4 294 260 2 none | killa titan
+trick curved_ramp -162 159 448 -253 331 453 -400 359 477 -535 340 480 130.7 332 240 2 none | -
+trick ramp 21 1284 264 -52 1280 302 -143 1290 370 -143 1290 370 -176.1 296 388 2 none | louie68
+trick strafe 301 647 144 299 788 146 282 892 187 285 1028 146 101.5 296 240 2 shotgun | louie68
+trick strafe 317 -206 155 134 -175 150 19 -184 188 -126 -176 144 -175.5 320 240 2 bazooka | louie68
+trick strafe -782 -146 144 -583 -148 144 -460 -154 187 -336 -147 144 -4.2 310 240 2 bazooka | corpus_cal kore
+trick strafe -595 832 158 -691 645 149 -626 553 182 -500 432 156 -60.6 406 240 2 none | elfor

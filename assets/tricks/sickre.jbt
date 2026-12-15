@@ -1,0 +1,10 @@
+# Joybots Demo-Mined Trick-Jump Hints: sickre (8 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 537 -1197 -389 513 -1366 -376 522 -1488 -315 521 -1526 -305 -86.8 343 342 7 none | louie68 elfor
+trick ramp -513 -1115 24 -373 -1070 25 -327 -1002 75 -335 -979 80 51.3 329 267 3 shotgun | titan elfor willynelson
+trick double 491 -968 -392 407 -902 -384 331 -880 -344 276 -883 -323 154.4 279 310 3 none | louie68 centurion112
+trick curved_ramp 108 -1731 -240 189 -1653 -237 406 -1681 -187 447 -1723 -230 18.0 380 290 2 none | -
+trick ramp 499 -1057 -389 479 -1216 -392 500 -1401 -360 507 -1436 -349 -84.2 326 340 3 none | louie68 willynelson
+trick curved_ramp 848 -1843 16 865 -1730 18 912 -1680 54 905 -1647 64 46.6 309 240 2 none | mrdamage louie68
+trick strafe 818 -1556 16 716 -1510 16 564 -1477 45 323 -1442 16 165.9 301 257 2 none | joyeuse
+trick strafe 719 -1432 28 530 -1447 36 414 -1447 86 249 -1444 23 -178.8 325 270 2 none | socratez

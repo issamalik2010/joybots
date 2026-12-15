@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: dmgdm3 (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -1384 1151 96 -1356 1054 96 -1296 954 153 -1297 954 153 -60.7 301 253 2 armor | joyeuse krypto

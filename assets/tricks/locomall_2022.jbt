@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: locomall_2022 (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -445 1374 220 -359 1340 220 -263 1243 256 -100 1226 256 -47.6 315 246 2 shotgun | joyeuse

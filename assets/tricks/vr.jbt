@@ -1,0 +1,12 @@
+# Joybots Demo-Mined Trick-Jump Hints: vr (10 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 101 209 24 214 33 24 273 -126 80 271 -121 67 -65.3 318 245 4 tommy | elfor bdub
+trick curved_ramp 90 130 24 257 65 24 406 -17 55 400 -145 24 -21.3 300 240 2 tommy | joyeuse elfor
+trick curved_ramp 228 -355 24 116 -252 24 -143 -181 62 -120 -122 24 151.3 324 246 2 none | joyeuse
+trick curved_ramp -90 -226 24 118 -196 24 243 -137 78 320 136 24 21.9 305 240 2 none | elfor
+trick strafe -373 302 24 -202 351 28 -95 361 67 54 355 26 8.1 307 240 3 bazooka | bdub
+trick strafe 125 -370 24 265 -221 24 289 -103 72 306 38 24 78.5 307 240 2 tommy | joyeuse
+trick strafe 347 -445 24 146 -473 24 42 -467 67 -84 -498 24 -173.5 300 254 2 shotgun | joyeuse elfor
+trick strafe 17 321 24 141 237 24 194 130 67 245 21 31 -63.6 318 240 2 tommy | bdub
+trick strafe 135 358 24 -59 358 24 -401 368 62 -429 350 24 -179.8 301 240 2 none | joyeuse
+trick strafe 265 -221 24 306 38 24 300 170 67 287 320 24 92.8 381 240 2 none | joyeuse

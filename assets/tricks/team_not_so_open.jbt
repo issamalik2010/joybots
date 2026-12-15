@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_not_so_open (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -350 -935 32 -233 -922 32 -192 -949 81 -178 -979 99 16.6 306 260 33 none | titan mrdamage elfor louie68 turnip centurion112 kore joyeuse
+trick strafe -622 -1060 193 -655 -883 194 -598 -793 235 -527 -679 192 59.4 330 251 12 hmg | elfor killa socratez louie68 krypto titan centurion112
+trick ramp -138 -971 80 -283 -1068 125 -375 -1119 169 -420 -1150 187 -158.8 372 345 11 armor | rossi mrdamage louie68 titan hudson centurion112 elfor
+trick double 200 -815 33 29 -874 36 -57 -949 80 -65 -983 103 -148.5 328 335 19 none | elfor mrdamage louie68 titan yakumo bdub
+trick double -180 -713 32 -150 -833 34 -147 -951 81 -159 -978 96 -87.4 340 340 19 none | titan elfor centurion112 louie68 n_m rossi turnip killa
+trick double -57 1622 97 94 1703 149 125 1720 166 200 1801 192 21.3 310 292 6 armor | taint rossi willynelson
+trick strafe 360 1706 192 402 1505 192 351 1414 235 260 1311 192 -117.9 331 244 10 hmg | hudson taint rossi elfor bl00dkl0t mrdamage
+trick double -93 -950 79 -187 -997 99 -319 -1077 161 -418 -1149 177 -132.2 339 368 7 armor | louie68 titan
+trick curved_ramp -233 -995 120 -339 -1041 144 -342 -1166 206 -191 -1264 192 -136.0 341 260 6 safebag | socratez joyeuse turnip
+trick double -172 -1043 112 -62 -1070 112 58 -1061 137 198 -1139 182 -9.5 300 254 17 none | louie68 socratez n_m titan joyeuse turnip elfor centurion112
+trick double -145 1562 91 -293 1669 127 -356 1725 162 -393 1800 189 154.8 315 359 11 tommy | kore taint rossi elfor mrdamage willynelson
+trick double 196 1512 32 26 1541 36 -58 1586 80 -69 1624 98 157.9 347 358 14 none | rossi taint kore willynelson casper titan
+trick curved_ramp -57 1625 96 43 1675 128 100 1751 183 90 1793 192 63.9 336 260 5 armor | rossi taint joyeuse kore
+trick curved_ramp 82 -1026 139 190 -1090 167 180 -1172 205 -35 -1233 192 -72.6 328 319 4 safebag | killa louie68 yakumo
+trick double -105 1370 32 -123 1493 34 -134 1592 82 -137 1624 97 93.1 305 339 10 none | rossi willynelson kore casper taint titan
+trick curved_ramp 93 1562 160 146 1734 160 167 1782 205 74 1883 192 72.8 336 258 4 armor | kore joyeuse
+trick curved_ramp -575 -1154 192 -598 -1043 192 -666 -868 209 -565 -691 192 105.5 311 258 11 none | joyeuse louie68
+trick curved_ramp 160 -1208 191 274 -1099 184 334 -1027 212 407 -846 192 46.7 355 288 7 none | louie68 socratez elfor krypto fredz
+trick double -403 1456 32 -250 1527 35 -188 1622 107 -208 1675 114 34.4 339 324 8 none | kore casper mrdamage willynelson taint elfor yakumo
+trick double -125 -939 123 37 -1008 128 68 -1034 144 97 -1170 189 -23.4 318 340 6 tommy | elfor louie68 centurion112 titan
+trick curved_ramp -270 1672 128 -423 1738 165 -485 1786 213 -468 1814 207 143.1 256 286 4 tommy | taint rossi kore
+trick curved_ramp -44 -1039 112 60 -1081 144 88 -1168 194 -78 -1280 192 -49.7 312 260 2 safebag | louie68 joyeuse
+trick strafe -616 -1077 196 -498 -1157 192 -397 -1177 235 -262 -1215 196 -9.6 370 276 6 armor | louie68 socratez titan turnip
+trick curved_ramp -281 -1048 130 -451 -1053 167 -496 -1044 185 -669 -977 211 171.9 302 340 4 none | killa elfor titan centurion112

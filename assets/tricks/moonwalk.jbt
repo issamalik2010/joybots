@@ -1,0 +1,3 @@
+# Joybots Demo-Mined Trick-Jump Hints: moonwalk (1 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 58 18 33 -62 -114 27 -148 -194 103 -148 -194 103 -133.1 220 240 1 hmg | cleopatra

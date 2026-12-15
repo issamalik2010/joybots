@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_h6_beta (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 407 245 57 372 134 88 414 34 153 414 29 152 -128.9 311 316 5 cooling | elfor rossi joyeuse hudson
+trick ramp 148 -872 32 262 -867 32 401 -860 101 426 -854 106 5.0 300 254 22 none | willynelson al0 louie68 mdk killa titan yakumo taint
+trick ramp -43 -679 32 -198 -743 35 -335 -823 103 -369 -832 109 -149.2 331 307 24 none | elfor titan killa taint louie68 yakumo saintrat
+trick ramp -102 -1052 36 -220 -941 35 -329 -871 96 -361 -851 102 142.7 320 331 22 none | elfor titan louie68 yakumo mr_thug mdk killa n_m
+trick curved_ramp -37 650 32 -193 711 33 -317 766 94 -365 784 109 155.8 327 336 13 none | yakumo taint willynelson rossi bl00dkl0t socratez turnip centurion112
+trick strafe 600 -732 112 621 -531 113 617 -396 208 609 -231 112 91.4 290 245 5 hmg | louie68
+trick ramp 611 -732 112 618 -535 120 619 -431 178 618 -405 185 89.8 337 295 13 none | louie68 yakumo rossi
+trick curved_ramp -54 -919 32 -65 -1100 32 -51 -1136 68 -15 -1140 62 -77.4 300 460 3 safebag | rossi titan mr_thug
+trick ramp -34 1021 50 -157 885 32 -359 840 111 -369 837 111 -156.4 336 263 9 none | hudson n_m willynelson turnip taint yakumo
+trick ramp 103 -677 32 263 -742 34 409 -819 110 437 -825 112 -34.1 331 270 10 none | elfor louie68 rossi
+trick ramp -540 638 112 -560 478 114 -560 385 168 -560 372 168 -90.2 303 245 7 none | rossi willynelson
+trick curved_ramp -361 -321 54 -304 -223 81 -286 -103 152 -297 -102 133 60.5 303 317 6 none | joyeuse rossi yakumo willynelson
+trick ramp 166 955 32 297 863 32 416 794 111 434 794 111 -32.7 335 421 6 none | rossi elfor turnip
+trick ramp 428 -1109 32 390 -1025 32 375 -909 88 389 -897 95 110.6 313 290 7 none | louie68 elfor yakumo titan
+trick curved_ramp 447 -49 112 352 1 112 350 28 156 325 45 155 90.0 315 250 5 none | rossi elfor joyeuse
+trick curved_ramp 308 -1057 32 143 -1097 32 76 -1116 62 75 -1182 71 -166.7 366 350 2 safebag | n_m taint
+trick ramp 99 597 32 225 663 35 384 773 93 402 781 94 35.0 317 262 6 none | kore taint titan yakumo
+trick curved_ramp -352 1076 32 -245 925 33 -236 842 74 -285 787 69 -76.9 311 247 3 none | rossi louie68 yakumo
+trick curved_ramp -361 -1119 32 -284 -1013 35 -259 -941 78 -339 -862 94 63.0 342 273 4 none | louie68 titan bagged
+trick ramp 597 637 113 610 446 115 617 349 163 619 326 168 -86.7 375 335 5 none | rossi yakumo
+trick strafe -554 -581 112 -559 -494 112 -552 -374 208 -541 -211 112 86.4 291 240 2 hmg | louie68
+trick strafe 62 -753 32 23 -868 32 21 -981 76 19 -1150 61 -91.0 320 254 5 safebag | willynelson titan bagged
+trick strafe -360 -1111 32 -244 -989 33 -185 -896 75 -132 -773 32 55.1 362 277 5 shotgun | elfor louie68 killa
+trick ramp -527 -710 112 -560 -528 112 -560 -410 168 -559 -396 168 90.0 362 241 4 none | yakumo

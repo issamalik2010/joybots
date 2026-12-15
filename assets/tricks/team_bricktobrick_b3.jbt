@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_bricktobrick_b3 (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 290 -403 23 289 -293 24 333 -163 100 351 -99 120 83.4 301 250 66 none | louie68 willynelson joyeuse titan rossi centurion112 n_m elfor
+trick strafe 155 -1106 280 325 -1009 280 444 -983 323 564 -959 280 9.5 300 240 32 armor | joyeuse titan centurion112 n_m bdub yakumo killa willynelson
+trick double -443 -644 19 -437 -743 24 -472 -879 96 -494 -943 126 -77.2 236 253 38 none | taint louie68 willynelson elfor joyeuse casper mrdamage rossi
+trick ramp 466 -135 162 449 13 168 427 167 235 416 203 240 96.5 324 257 6 hmg | n_m taint louie68 cleopatra
+trick curved_ramp -676 -880 72 -496 -880 72 -489 -916 130 -511 -958 135 0.0 220 255 21 none | n_m titan louie68 taint rossi elfor joyeuse kore
+trick double -134 -735 24 -300 -826 24 -417 -875 85 -479 -940 120 -166.8 300 252 18 none | joyeuse louie68 kore cleopatra casper n_m kuba18i bagged
+trick double -134 52 280 -93 229 280 -57 391 321 -27 452 336 77.5 309 340 3 cooling | blackic mrdamage bagged
+trick strafe -6 21 280 -6 95 280 -9 211 321 -6 340 284 92.0 336 254 6 cooling | rossi taint mrdamage elfor titan
+trick strafe -124 -1008 280 -123 -1133 280 -102 -1314 333 -79 -1412 312 -82.6 303 240 6 cooling | joyeuse louie68 yakumo rossi mrdamage
+trick double 171 -227 35 283 -169 44 310 -144 96 353 -92 121 24.9 249 365 16 none | louie68 willynelson elfor titan bdub socratez killa centurion112
+trick double -579 -751 136 -591 -962 136 -581 -1113 200 -581 -1157 220 -85.9 301 240 15 none | louie68 titan kore joyeuse willynelson centurion112 taint
+trick curved_ramp -73 362 286 -24 531 328 53 541 378 36 515 364 33.1 373 340 2 cooling | taint
+trick double -495 -1022 219 -550 -1194 232 -548 -1238 248 -305 -1315 280 -106.9 389 382 2 hmg | rossi
+trick ramp -34 -1157 280 -43 -1275 280 -105 -1446 328 -113 -1475 329 -109.0 321 240 2 cooling | bdub louie68
+trick strafe -265 -94 280 -471 -52 280 -581 -53 323 -710 -57 280 -166.1 305 240 22 tommy | joyeuse killa willynelson mr_goodfinge mrdamage kore yakumo bl00dkl0t
+trick ramp -622 -1320 248 -513 -1291 256 -419 -1234 335 -402 -1225 335 34.9 440 341 2 hmg | n_m
+trick double 190 -1293 280 64 -1330 280 -44 -1378 308 -77 -1430 320 -165.4 359 340 2 cooling | elfor kore
+trick curved_ramp 513 -363 24 338 -320 24 303 -274 71 357 -205 64 166.1 265 258 5 shotgun | joyeuse willynelson titan
+trick strafe -124 -822 280 -124 -1002 280 -121 -1125 322 -118 -1252 280 -90.0 318 251 4 cooling | joyeuse louie68
+trick curved_ramp 276 -712 280 377 -856 281 483 -931 322 618 -932 280 -56.5 332 255 3 armor | killa titan louie68
+trick ramp -556 -987 142 -608 -1130 200 -605 -1275 272 -586 -1329 256 -90.0 356 460 2 hmg | louie68
+trick strafe -124 -1028 280 -142 -1241 280 -243 -1321 324 -377 -1371 280 -138.7 329 251 3 hmg | joyeuse titan kuba18i
+trick double 404 54 184 401 164 232 406 208 248 254 306 336 82.7 388 442 1 hmg | elfor
+trick strafe -390 -5 280 -314 107 283 -299 216 324 -282 348 280 81.4 343 254 8 safebag | elfor yakumo kore louie68 rossi cleopatra

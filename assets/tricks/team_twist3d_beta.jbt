@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_twist3d_beta (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 2822 -7 -191 2758 -82 -197 2711 -187 -140 2684 -216 -138 -105.1 293 262 4 tommy | louie68 bdub
+trick curved_ramp 2575 -5 -200 2664 173 -200 2685 288 -148 2667 363 -145 85.0 300 367 3 shotgun | bdub joyeuse
+trick ramp 2986 244 -200 2801 287 -197 2706 311 -136 2693 316 -136 164.2 306 388 2 shotgun | willynelson
+trick double 2839 -75 -200 2936 -23 -200 3019 -13 -160 3106 34 -104 13.3 301 422 2 none | bdub hudson

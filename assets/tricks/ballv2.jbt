@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: ballv2 (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -987 14 63 -908 11 54 -785 3 143 -718 -5 112 15.7 235 353 3 tommy | joyeuse
+trick curved_ramp 1011 245 65 985 51 61 958 3 118 927 7 112 -121.8 333 281 3 none | joyeuse

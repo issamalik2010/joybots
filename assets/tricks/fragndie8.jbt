@@ -1,0 +1,5 @@
+# Joybots Demo-Mined Trick-Jump Hints: fragndie8 (3 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double -883 866 40 -768 856 40 -676 878 101 -657 909 135 11.6 302 254 2 armor | joyeuse elfor
+trick double -50 1711 40 -160 1757 40 -244 1790 88 -296 1780 104 158.8 322 254 1 armor | joyeuse
+trick double -734 1901 40 -558 1796 46 -471 1760 84 -376 1784 132 -25.7 324 245 1 armor | elfor

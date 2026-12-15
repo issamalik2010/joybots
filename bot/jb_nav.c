@@ -21,6 +21,15 @@
 jb_map_knowledge_t  jb_nav;
 jb_trail_t          jb_trails[MAX_CLIENTS];
 
+#define JB_MAX_HURT_BOXES 32
+typedef struct {
+    edict_t *ent;
+    vec3_t  mins;
+    vec3_t  maxs;
+} jb_hurt_box_t;
+static jb_hurt_box_t jb_hurt_boxes[JB_MAX_HURT_BOXES];
+static int           jb_num_hurt_boxes = 0;
+
 #define JB_PI 3.14159265358979323846f
 
 static qboolean jb_nod_edge_clear(const vec3_t a, const vec3_t b);
@@ -304,6 +313,131 @@ qboolean JB_NavGetEdgeInfo(int from_node, int to_node, byte *move_type_out, floa
     return true;
 }
 
+unsigned int JB_HashSlug(const char *s)
+{
+    unsigned int h = 2166136261u;
+    if (!s)
+        return 0u;
+    while (*s)
+    {
+        unsigned char c = (unsigned char)*s++;
+        if (c >= 'A' && c <= 'Z')
+            c = (unsigned char)(c + 32);
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')
+        {
+            h ^= (unsigned int)c;
+            h *= 16777619u;
+        }
+    }
+    return h;
+}
+
+qboolean JB_NavTrickHasPerformer(const jb_trick_meta_t *tm, const char *slug)
+{
+    unsigned int h;
+    int i;
+    if (!tm || !slug || !slug[0] || tm->num_performers == 0)
+        return false;
+    h = JB_HashSlug(slug);
+    if (!h)
+        return false;
+    for (i = 0; i < (int)tm->num_performers && i < JB_MAX_TRICK_PERFORMERS; i++)
+    {
+        if (tm->performer_hashes[i] == h)
+            return true;
+    }
+    return false;
+}
+
+static void jb_trick_add_performer_hash(jb_trick_meta_t *tm, unsigned int h)
+{
+    int i;
+    if (!tm || !h)
+        return;
+    for (i = 0; i < (int)tm->num_performers && i < JB_MAX_TRICK_PERFORMERS; i++)
+    {
+        if (tm->performer_hashes[i] == h)
+            return;
+    }
+    if (tm->num_performers < JB_MAX_TRICK_PERFORMERS)
+        tm->performer_hashes[tm->num_performers++] = h;
+}
+
+qboolean JB_NavIsTrickTaboo(const jb_bot_t *b, int trick_idx)
+{
+    int i;
+    if (!b || trick_idx < 0)
+        return false;
+    for (i = 0; i < JB_MAX_TRICK_TRACK; i++)
+    {
+        if (b->trick_track[i].trick_idx == trick_idx &&
+            b->trick_track[i].taboo_until > level.time)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+void JB_NavRecordTrickResult(jb_bot_t *b, int trick_idx, qboolean landed)
+{
+    int i, slot = -1;
+    float earliest = 1e9f;
+    if (!b || trick_idx < 0)
+        return;
+
+    for (i = 0; i < JB_MAX_TRICK_TRACK; i++)
+    {
+        if (b->trick_track[i].trick_idx == trick_idx &&
+            (b->trick_track[i].attempts > 0 || b->trick_track[i].taboo_until > level.time))
+        {
+            slot = i;
+            break;
+        }
+    }
+    if (slot < 0)
+    {
+        for (i = 0; i < JB_MAX_TRICK_TRACK; i++)
+        {
+            if (b->trick_track[i].attempts == 0 && b->trick_track[i].taboo_until <= level.time)
+            {
+                slot = i;
+                break;
+            }
+            if (b->trick_track[i].taboo_until < earliest)
+            {
+                earliest = b->trick_track[i].taboo_until;
+                slot = i;
+            }
+        }
+        if (slot < 0)
+            slot = 0;
+        b->trick_track[slot].trick_idx = trick_idx;
+        b->trick_track[slot].attempts = 0;
+        b->trick_track[slot].taboo_until = 0.0f;
+    }
+
+    if (landed)
+    {
+        b->trick_track[slot].attempts = 0;
+        b->trick_track[slot].taboo_until = 0.0f;
+    }
+    else
+    {
+        int max_att = 1;
+        qboolean is_sig = (trick_idx < jb_nav.num_tricks)
+            ? JB_NavTrickHasPerformer(&jb_nav.tricks[trick_idx], b->profile.slug) : false;
+        if (is_sig || b->profile.movement_tech >= 0.60f)
+            max_att = 2;
+        b->trick_track[slot].attempts++;
+        if (b->trick_track[slot].attempts >= max_att)
+        {
+            b->trick_track[slot].taboo_until = level.time + 15.0f;
+            b->trick_track[slot].attempts = 0;
+        }
+    }
+}
+
 static void jb_nav_add_edge_ex(int from, int to, byte move_type, qboolean is_hint, float launch_yaw, float launch_speed)
 {
     jb_node_t *n;
@@ -316,13 +450,16 @@ static void jb_nav_add_edge_ex(int from, int to, byte move_type, qboolean is_hin
 
     d = jb_dist3d(jb_nav.nodes[from].origin, jb_nav.nodes[to].origin);
     max_d = (move_type == JB_EDGE_TELEPORT) ? 16384.0f :
-            ((move_type == JB_EDGE_JUMP || move_type == JB_EDGE_DROP) ? 660.0f : 520.0f);
+            ((move_type == JB_EDGE_JUMP || move_type == JB_EDGE_DROP || move_type == JB_EDGE_TRICK) ? 660.0f : 520.0f);
     if (d < 4.0f || d > max_d)
         return;
 
     e = jb_nav_find_edge(from, to);
     if (e)
     {
+        /* Never downgrade an existing protected or JB_EDGE_TRICK edge with a generic edge */
+        if (move_type != JB_EDGE_TRICK && (e->move_type == JB_EDGE_TRICK || (e->flags & JB_EF_PROTECTED)))
+            return;
         if (!is_hint)
         {
             e->is_hint = 0;
@@ -354,10 +491,12 @@ static void jb_nav_add_edge_ex(int from, int to, byte move_type, qboolean is_hin
     n = &jb_nav.nodes[from];
     if (n->num_edges >= JB_MAX_EDGES)
     {
-        /* Replace worst failing hint edge if available */
+        /* Replace worst failing non-protected hint edge if available */
         int i, worst = -1;
         for (i = 0; i < n->num_edges; i++)
         {
+            if (n->edges[i].flags & JB_EF_PROTECTED)
+                continue;
             if (n->edges[i].is_hint && (worst < 0 || n->edges[i].failures > n->edges[worst].failures))
                 worst = i;
         }
@@ -373,6 +512,9 @@ static void jb_nav_add_edge_ex(int from, int to, byte move_type, qboolean is_hin
     e->to = to;
     e->move_type = move_type;
     e->is_hint = is_hint ? 1 : 0;
+    e->flags = 0;
+    e->pad = 0;
+    e->trick_idx = -1;
     e->successes = is_hint ? 0 : 1;
     e->failures = 0;
     e->dist = (move_type == JB_EDGE_TELEPORT) ? 60.0f : d;
@@ -385,6 +527,131 @@ static void jb_nav_add_edge_ex(int from, int to, byte move_type, qboolean is_hin
 static void jb_nav_add_edge(int from, int to, byte move_type, qboolean is_hint)
 {
     jb_nav_add_edge_ex(from, to, move_type, is_hint, 0.0f, 0.0f);
+}
+
+static void jb_nav_set_trick_edge(int from, int to, short trick_idx, float launch_yaw, float launch_speed, qboolean protected_edge)
+{
+    jb_node_t *n;
+    jb_edge_t *e;
+    float d;
+
+    if (!jb_nav.nodes || from < 0 || to < 0 || from == to ||
+        from >= jb_nav.num_nodes || to >= jb_nav.num_nodes)
+        return;
+
+    d = jb_dist3d(jb_nav.nodes[from].origin, jb_nav.nodes[to].origin);
+    if (d < 4.0f || d > 720.0f)
+        return;
+
+    e = jb_nav_find_edge(from, to);
+    if (!e)
+    {
+        n = &jb_nav.nodes[from];
+        if (n->num_edges >= JB_MAX_EDGES)
+        {
+            int i, worst = -1;
+            for (i = 0; i < n->num_edges; i++)
+            {
+                if (n->edges[i].flags & JB_EF_PROTECTED)
+                    continue;
+                if (worst < 0 ||
+                    (n->edges[i].is_hint && !n->edges[worst].is_hint) ||
+                    n->edges[i].successes < n->edges[worst].successes)
+                {
+                    worst = i;
+                }
+            }
+            if (worst < 0)
+                return;
+            e = &n->edges[worst];
+        }
+        else
+        {
+            e = &n->edges[n->num_edges++];
+        }
+        memset(e, 0, sizeof(*e));
+        e->to = to;
+    }
+
+    e->move_type = JB_EDGE_TRICK;
+    e->is_hint = 0;
+    if (protected_edge)
+        e->flags |= JB_EF_PROTECTED;
+    e->trick_idx = trick_idx;
+    if (e->successes < 2)
+        e->successes = 2;
+    e->failures = 0;
+    e->dist = d;
+    e->launch_yaw = JB_AngleMod(launch_yaw);
+    e->launch_speed = launch_speed;
+    jb_nav.nodes[from].flags |= JB_NF_VERIFIED;
+    jb_nav.nodes[to].flags |= JB_NF_VERIFIED;
+    jb_nav.dirty = true;
+}
+
+int JB_NavAddTrickEdge(int takeoff_node, int air_node, int landing_node, const jb_trick_meta_t *meta, qboolean protected_edge)
+{
+    int tidx = -1, i;
+    jb_trick_meta_t *dst;
+
+    if (!jb_nav.nodes || !meta || takeoff_node < 0 || landing_node < 0 ||
+        takeoff_node >= jb_nav.num_nodes || landing_node >= jb_nav.num_nodes ||
+        takeoff_node == landing_node)
+        return -1;
+
+    /* Reuse matching existing trick record (merging performers) */
+    for (i = 0; i < jb_nav.num_tricks; i++)
+    {
+        if (jb_dist3d(jb_nav.tricks[i].takeoff_pos, meta->takeoff_pos) < 56.0f &&
+            jb_dist3d(jb_nav.tricks[i].landing_pos, meta->landing_pos) < 64.0f)
+        {
+            tidx = i;
+            break;
+        }
+    }
+    if (tidx < 0)
+    {
+        if (jb_nav.num_tricks >= JB_MAX_TRICKS)
+            return -1;
+        tidx = jb_nav.num_tricks++;
+        jb_nav.tricks[tidx] = *meta;
+    }
+    else
+    {
+        dst = &jb_nav.tricks[tidx];
+        for (i = 0; i < (int)meta->num_performers && i < JB_MAX_TRICK_PERFORMERS; i++)
+            jb_trick_add_performer_hash(dst, meta->performer_hashes[i]);
+        if (meta->from_jbt && !dst->from_jbt)
+        {
+            /* Keep higher-precision .jbt coordinates while preserving merged performers */
+            VectorCopy(meta->runup_pos, dst->runup_pos);
+            VectorCopy(meta->takeoff_pos, dst->takeoff_pos);
+            VectorCopy(meta->apex_pos, dst->apex_pos);
+            VectorCopy(meta->landing_pos, dst->landing_pos);
+            dst->subtype = meta->subtype;
+            dst->launch_yaw = meta->launch_yaw;
+            dst->launch_speed = meta->launch_speed;
+            dst->launch_vz = meta->launch_vz;
+            dst->from_jbt = 1;
+        }
+    }
+
+    if (air_node >= 0 && air_node < jb_nav.num_nodes &&
+        air_node != takeoff_node && air_node != landing_node)
+    {
+        vec3_t to_land;
+        float land_yaw;
+        VectorSubtract(jb_nav.nodes[landing_node].origin, jb_nav.nodes[air_node].origin, to_land);
+        to_land[2] = 0.0f;
+        land_yaw = (VectorLength(to_land) > 4.0f) ? JB_AngleMod(vectoyaw(to_land)) : meta->launch_yaw;
+        jb_nav_set_trick_edge(takeoff_node, air_node, (short)tidx, meta->launch_yaw, meta->launch_speed, protected_edge);
+        jb_nav_set_trick_edge(air_node, landing_node, (short)tidx, land_yaw, meta->launch_speed, protected_edge);
+    }
+    else
+    {
+        jb_nav_set_trick_edge(takeoff_node, landing_node, (short)tidx, meta->launch_yaw, meta->launch_speed, protected_edge);
+    }
+    return tidx;
 }
 
 void JB_NavRecordEdgeResult(int from_node, int to_node, qboolean success)
@@ -403,6 +670,9 @@ void JB_NavRecordEdgeResult(int from_node, int to_node, qboolean success)
     }
     else
     {
+        /* Human-recorded & demo-seeded (.jbt) trick edges are protected and NEVER pruned on bot whiffs! */
+        if (e->flags & JB_EF_PROTECTED)
+            return;
         if (e->failures < 1000)
             e->failures++;
         /* Prune dead .nod hint links quickly (2 failures) & unreliable learned edges (4+ failures) */
@@ -1508,12 +1778,28 @@ void JB_NavLinkLiveItems(void)
 
             if (valid_elev)
             {
-                int bn = JB_NavFindNearestNode(bot_p, 72.0f, false, NULL);
-                int tn = JB_NavFindNearestNode(top_p, 72.0f, false, NULL);
+                int bn, tn;
                 int ni, ei, b_linked = 0, t_linked = 0;
                 int b_near[3] = { -1, -1, -1 }, t_near[3] = { -1, -1, -1 };
                 float b_nd[3] = { 460.0f, 460.0f, 460.0f }, t_nd[3] = { 460.0f, 460.0f, 460.0f };
                 vec3_t bot_eye, top_eye;
+                qboolean dup_elev = false;
+
+                /* Deduplicate overlapping func_plat brushes (e.g. team_green_river *13 & *15 at identical (960,-544)!) */
+                for (ei = 0; ei < jb_nav.num_elevators; ei++)
+                {
+                    if (jb_dist3d(jb_nav.elevators[ei].bot_pos, bot_p) < 32.0f &&
+                        jb_dist3d(jb_nav.elevators[ei].top_pos, top_p) < 32.0f)
+                    {
+                        dup_elev = true;
+                        break;
+                    }
+                }
+                if (dup_elev)
+                    continue;
+
+                bn = JB_NavFindNearestNode(bot_p, 20.0f, false, NULL);
+                tn = JB_NavFindNearestNode(top_p, 20.0f, false, NULL);
 
                 if (bn < 0) bn = jb_nav_add_node(bot_p, JB_NODE_WALK, JB_NF_VERIFIED);
                 if (tn < 0) tn = jb_nav_add_node(top_p, JB_NODE_WALK, JB_NF_VERIFIED);
@@ -1654,6 +1940,148 @@ void JB_NavLinkLiveItems(void)
                         jb_nav_add_edge(sn, ni, JB_EDGE_WALK, false);
                     }
                 }
+            }
+        }
+
+        /* 7. Index continuous looping ambient sound emitters (for volume-masked acoustic hearing) */
+        jb_nav.num_ambient_emitters = 0;
+        jb_num_hurt_boxes = 0;
+        for (i = 1; i < globals.num_edicts; i++)
+        {
+            edict_t *e = &g_edicts[i];
+            if (!e->inuse || !e->classname)
+                continue;
+
+            /* Index lethal trigger_hurt / fire / electric volumes for hazard avoidance */
+            if (jb_num_hurt_boxes < JB_MAX_HURT_BOXES &&
+                strncmp(e->classname, "trigger_hurt", 12) == 0 &&
+                e->solid != SOLID_NOT &&
+                (e->absmax[0] > e->absmin[0] || e->absmax[1] > e->absmin[1]))
+            {
+                jb_hurt_boxes[jb_num_hurt_boxes].ent = e;
+                VectorCopy(e->absmin, jb_hurt_boxes[jb_num_hurt_boxes].mins);
+                VectorCopy(e->absmax, jb_hurt_boxes[jb_num_hurt_boxes].maxs);
+                jb_num_hurt_boxes++;
+            }
+
+            /* Looping target_speaker, steam machines, rotating/moving machinery motors */
+            if (jb_nav.num_ambient_emitters < JB_MAX_AMBIENT_EMITTERS)
+            {
+                qboolean is_amb = false;
+                float loud = 0.0f;
+                float rad = 420.0f;
+                if (!strcmp(e->classname, "target_speaker") && ((e->spawnflags & 1) || e->s.sound != 0))
+                {
+                    is_amb = true;
+                    loud = (e->volume > 0.05f) ? e->volume : 0.75f;
+                    if (e->attenuation <= 0.0f) rad = 900.0f;
+                    else if (e->attenuation <= 1.2f) rad = 640.0f;
+                    else if (e->attenuation <= 2.2f) rad = 420.0f;
+                    else rad = 280.0f;
+                }
+                else if (!strcmp(e->classname, "props_steam_machine") ||
+                         ((!strcmp(e->classname, "func_rotating") || !strcmp(e->classname, "func_train") ||
+                           !strcmp(e->classname, "func_plat")) && e->s.sound != 0))
+                {
+                    is_amb = true;
+                    loud = 0.65f;
+                    rad = 460.0f;
+                }
+                if (is_amb)
+                {
+                    jb_ambient_emitter_t *ae = &jb_nav.ambient_emitters[jb_nav.num_ambient_emitters++];
+                    ae->ent = e;
+                    if (e->absmax[0] > e->absmin[0] || e->absmax[1] > e->absmin[1])
+                    {
+                        VectorAdd(e->absmin, e->absmax, ae->origin);
+                        VectorScale(ae->origin, 0.5f, ae->origin);
+                    }
+                    else
+                    {
+                        VectorCopy(e->s.origin, ae->origin);
+                    }
+                    ae->radius = rad;
+                    ae->loudness = (loud > 1.0f) ? 1.0f : loud;
+                }
+            }
+        }
+
+        /* 8. Index generalized non-safe switch-gated blockers (e.g. dukeburger kitchen force-field button,
+         *    func_wall/func_wall_use/func_door/target_laser controlled by func_button/trigger_multiple) */
+        jb_nav.num_switch_gates = 0;
+        for (i = 1; i < globals.num_edicts && jb_nav.num_switch_gates < JB_MAX_SWITCH_GATES; i++)
+        {
+            edict_t *blk = &g_edicts[i];
+            int s_chk, d_chk, oi;
+            qboolean in_safe = false;
+            vec3_t bc;
+
+            if (!blk->inuse || !blk->classname || !blk->targetname || !blk->targetname[0])
+                continue;
+            if (strcmp(blk->classname, "func_door") != 0 &&
+                strcmp(blk->classname, "func_door_rotating") != 0 &&
+                strcmp(blk->classname, "func_wall") != 0 &&
+                strcmp(blk->classname, "func_wall_use") != 0 &&
+                strcmp(blk->classname, "target_laser") != 0)
+                continue;
+
+            /* Skip doors already managed by the Bagman safe-vault registry */
+            for (s_chk = 0; s_chk < jb_nav.num_safes && !in_safe; s_chk++)
+                for (d_chk = 0; d_chk < jb_nav.safes[s_chk].num_doors; d_chk++)
+                    if (jb_nav.safes[s_chk].doors[d_chk].ent == blk)
+                        in_safe = true;
+            if (in_safe)
+                continue;
+
+            if (blk->absmax[0] > blk->absmin[0] || blk->absmax[1] > blk->absmin[1])
+            {
+                VectorAdd(blk->absmin, blk->absmax, bc);
+                VectorScale(bc, 0.5f, bc);
+            }
+            else
+            {
+                VectorCopy(blk->s.origin, bc);
+            }
+
+            /* Find nearest func_button or trigger_multiple targeting this blocker */
+            for (oi = 1; oi < globals.num_edicts && jb_nav.num_switch_gates < JB_MAX_SWITCH_GATES; oi++)
+            {
+                edict_t *op = &g_edicts[oi];
+                qboolean is_btn, is_trig;
+                vec3_t oc;
+                jb_switch_gate_t *sg;
+
+                if (!op->inuse || !op->classname || !op->target || !op->target[0])
+                    continue;
+                if (Q_stricmp(op->target, blk->targetname) != 0)
+                    continue;
+                is_btn = (strcmp(op->classname, "func_button") == 0) ? true : false;
+                is_trig = (strcmp(op->classname, "trigger_multiple") == 0 ||
+                           strcmp(op->classname, "trigger_once") == 0) ? true : false;
+                if (!is_btn && !is_trig)
+                    continue;
+
+                if (op->absmax[0] > op->absmin[0] || op->absmax[1] > op->absmin[1])
+                {
+                    VectorAdd(op->absmin, op->absmax, oc);
+                    VectorScale(oc, 0.5f, oc);
+                }
+                else
+                {
+                    VectorCopy(op->s.origin, oc);
+                }
+                if (jb_dist3d(bc, oc) > 900.0f)
+                    continue;
+
+                sg = &jb_nav.switch_gates[jb_nav.num_switch_gates++];
+                sg->blocker = blk;
+                VectorCopy(bc, sg->blocker_center);
+                sg->opener = op;
+                VectorCopy(oc, sg->opener_center);
+                sg->is_button = is_btn;
+                sg->shootable = (is_btn && op->takedamage == DAMAGE_YES && op->health > 0) ? true : false;
+                sg->opener_node = JB_NavFindNearestNode(oc, 220.0f, false, NULL);
+                break;
             }
         }
     }
@@ -1956,7 +2384,121 @@ qboolean JB_NavPointInHazardPush(const vec3_t pos)
             pos[2] >= jb_nav.push_pads[i].mins[2] - 16.0f && pos[2] <= jb_nav.push_pads[i].maxs[2] + 16.0f)
             return true;
     }
+    for (i = 0; i < jb_num_hurt_boxes; i++)
+    {
+        if (!jb_hurt_boxes[i].ent || !jb_hurt_boxes[i].ent->inuse || jb_hurt_boxes[i].ent->solid == SOLID_NOT)
+            continue;
+        if (pos[0] >= jb_hurt_boxes[i].mins[0] - 12.0f && pos[0] <= jb_hurt_boxes[i].maxs[0] + 12.0f &&
+            pos[1] >= jb_hurt_boxes[i].mins[1] - 12.0f && pos[1] <= jb_hurt_boxes[i].maxs[1] + 12.0f &&
+            pos[2] >= jb_hurt_boxes[i].mins[2] - 16.0f && pos[2] <= jb_hurt_boxes[i].maxs[2] + 16.0f)
+            return true;
+    }
     return false;
+}
+
+int JB_NavFindBlockingSwitchGate(edict_t *bot_ent, const vec3_t steer_dir, const vec3_t wish_dir)
+{
+    vec3_t eye_s, eye_e;
+    trace_t tr;
+    int pass, gi_idx;
+
+    if (!bot_ent || jb_nav.num_switch_gates <= 0)
+        return -1;
+
+    VectorSet(eye_s, bot_ent->s.origin[0], bot_ent->s.origin[1], bot_ent->s.origin[2] + 18.0f);
+    for (pass = 0; pass < 2; pass++)
+    {
+        const float *dir = (pass == 0) ? steer_dir : wish_dir;
+        if (!dir || VectorLength((vec_t *)dir) <= 0.1f)
+            continue;
+        VectorMA(eye_s, 136.0f, (vec_t *)dir, eye_e);
+        tr = gi.trace(eye_s, vec3_origin, vec3_origin, eye_e, bot_ent, MASK_SOLID);
+        if (tr.fraction < 1.0f && tr.ent && tr.ent->inuse)
+        {
+            for (gi_idx = 0; gi_idx < jb_nav.num_switch_gates; gi_idx++)
+            {
+                jb_switch_gate_t *sg = &jb_nav.switch_gates[gi_idx];
+                if (sg->blocker == tr.ent && sg->opener && sg->opener->inuse)
+                {
+                    if (sg->blocker->solid == SOLID_NOT)
+                        continue;
+                    if (sg->blocker->classname &&
+                        (strcmp(sg->blocker->classname, "func_door") == 0 ||
+                         strcmp(sg->blocker->classname, "func_door_rotating") == 0))
+                    {
+                        edict_t *dm = (sg->blocker->teammaster && sg->blocker->teammaster->inuse) ? sg->blocker->teammaster : sg->blocker;
+                        qboolean start_open = (dm->spawnflags & DOOR_START_OPEN) ? true : false;
+                        int st = dm->moveinfo.state;
+                        qboolean is_closed = (!start_open && (st == STATE_BOTTOM || st == STATE_DOWN)) ||
+                                             (start_open && (st == STATE_TOP || st == STATE_UP));
+                        if (!is_closed)
+                            continue;
+                    }
+                    return gi_idx;
+                }
+            }
+        }
+    }
+    return -1;
+}
+
+qboolean JB_NavFindBlockingBreakable(edict_t *bot_ent, const vec3_t steer_dir, edict_t **out_ent, vec3_t out_center)
+{
+    vec3_t eye_s, eye_e;
+    trace_t tr;
+
+    if (out_ent) *out_ent = NULL;
+    if (!bot_ent || !steer_dir || VectorLength((vec_t *)steer_dir) <= 0.1f)
+        return false;
+
+    VectorSet(eye_s, bot_ent->s.origin[0], bot_ent->s.origin[1], bot_ent->s.origin[2] + 18.0f);
+    VectorMA(eye_s, 128.0f, (vec_t *)steer_dir, eye_e);
+    tr = gi.trace(eye_s, vec3_origin, vec3_origin, eye_e, bot_ent, MASK_SHOT);
+    if (tr.fraction < 1.0f && tr.ent && tr.ent->inuse && tr.ent->classname &&
+        strcmp(tr.ent->classname, "func_explosive") == 0 &&
+        tr.ent->takedamage == DAMAGE_YES && tr.ent->health > 0 && tr.ent->health <= 200)
+    {
+        if (out_ent) *out_ent = tr.ent;
+        if (out_center)
+        {
+            if (tr.ent->absmax[0] > tr.ent->absmin[0] || tr.ent->absmax[1] > tr.ent->absmin[1])
+            {
+                VectorAdd(tr.ent->absmin, tr.ent->absmax, out_center);
+                VectorScale(out_center, 0.5f, out_center);
+            }
+            else
+            {
+                VectorCopy(tr.endpos, out_center);
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+float JB_NavSampleAmbientNoise(const vec3_t pos)
+{
+    float total = 0.0f;
+    int i;
+    if (!pos || jb_nav.num_ambient_emitters <= 0)
+        return 0.0f;
+
+    for (i = 0; i < jb_nav.num_ambient_emitters; i++)
+    {
+        jb_ambient_emitter_t *ae = &jb_nav.ambient_emitters[i];
+        float d, att;
+        if (!ae->ent || !ae->ent->inuse)
+            continue;
+        if (ae->ent->s.sound == 0 && !(ae->ent->spawnflags & 1))
+            continue;
+        d = jb_dist3d(pos, ae->origin);
+        if (d >= ae->radius)
+            continue;
+        att = 1.0f - (d / ae->radius);
+        total += ae->loudness * att * att;
+    }
+    if (total > 1.0f) total = 1.0f;
+    return total;
 }
 
 int JB_NavFindJumpPadForGoal(const vec3_t origin, const vec3_t goal_pos, float max_dist)
@@ -2278,13 +2820,16 @@ typedef struct {
     int             to;
     byte            move_type;
     byte            is_hint;
+    byte            flags;
+    byte            pad;
+    short           trick_idx;
     unsigned short  successes;
     unsigned short  failures;
-    unsigned short  pad;
+    unsigned short  pad2;
     float           dist;
     float           launch_yaw;
     float           launch_speed;
-} jbk_edge_v2_t;
+} jbk_edge_v7_t;
 
 typedef struct {
     float           origin[3];
@@ -2360,12 +2905,14 @@ void JB_NavSaveKnowledge(void)
         /* Compact variable-length edge serialization: write ONLY num_edges records! */
         for (j = 0; j < ne; j++)
         {
-            jbk_edge_v2_t de;
+            jbk_edge_v7_t de;
             const jb_edge_t *src = &jb_nav.nodes[i].edges[j];
             memset(&de, 0, sizeof(de));
             de.to = src->to;
             de.move_type = src->move_type;
             de.is_hint = src->is_hint;
+            de.flags = src->flags;
+            de.trick_idx = src->trick_idx;
             de.successes = src->successes;
             de.failures = src->failures;
             de.dist = src->dist;
@@ -2392,11 +2939,20 @@ void JB_NavSaveKnowledge(void)
         fwrite(&di, sizeof(di), 1, f);
     }
 
+    {
+        int nt = jb_nav.num_tricks;
+        if (nt < 0) nt = 0;
+        if (nt > JB_MAX_TRICKS) nt = JB_MAX_TRICKS;
+        fwrite(&nt, sizeof(nt), 1, f);
+        if (nt > 0)
+            fwrite(jb_nav.tricks, sizeof(jb_trick_meta_t), (size_t)nt, f);
+    }
+
     fclose(f);
     jb_nav.dirty = false;
     jb_nav.last_save_time = level.time;
-    gi.dprintf("Joybots: saved map knowledge v%d %s (%d nodes, %d edges, %d fixtures)\n",
-               JB_JBK_VERSION, path, jb_nav.num_nodes, total_edges, jb_nav.num_items);
+    gi.dprintf("Joybots: saved map knowledge v%d %s (%d nodes, %d edges, %d fixtures, %d tricks)\n",
+               JB_JBK_VERSION, path, jb_nav.num_nodes, total_edges, jb_nav.num_items, jb_nav.num_tricks);
 }
 
 static qboolean jb_nav_load_jbk(const char *mapname, unsigned int expected_hash)
@@ -2465,7 +3021,7 @@ static qboolean jb_nav_load_jbk(const char *mapname, unsigned int expected_hash)
         ne = (int)nh.num_edges;
         for (j = 0; j < ne; j++)
         {
-            jbk_edge_v2_t de;
+            jbk_edge_v7_t de;
             if (fread(&de, sizeof(de), 1, f) != 1)
                 break;
             if (kept < JB_MAX_EDGES && de.to >= 0 && de.to < hdr.num_nodes && de.to != i)
@@ -2474,6 +3030,9 @@ static qboolean jb_nav_load_jbk(const char *mapname, unsigned int expected_hash)
                 dst->to = de.to;
                 dst->move_type = de.move_type;
                 dst->is_hint = de.is_hint;
+                dst->flags = de.flags;
+                dst->pad = 0;
+                dst->trick_idx = de.trick_idx;
                 dst->successes = de.successes;
                 dst->failures = de.failures;
                 dst->dist = de.dist;
@@ -2519,10 +3078,30 @@ static qboolean jb_nav_load_jbk(const char *mapname, unsigned int expected_hash)
         strncpy(jb_nav.items[i].classname, di.classname, sizeof(jb_nav.items[i].classname) - 1);
     }
 
+    jb_nav.num_tricks = 0;
+    {
+        int nt = 0;
+        if (fread(&nt, sizeof(nt), 1, f) == 1 && nt > 0 && nt <= JB_MAX_TRICKS)
+        {
+            if (fread(jb_nav.tricks, sizeof(jb_trick_meta_t), (size_t)nt, f) == (size_t)nt)
+                jb_nav.num_tricks = nt;
+        }
+    }
+    /* Sanitize any out-of-range trick_idx loaded from disk */
+    for (i = 0; i < jb_nav.num_nodes; i++)
+    {
+        for (j = 0; j < jb_nav.nodes[i].num_edges; j++)
+        {
+            if (jb_nav.nodes[i].edges[j].trick_idx >= jb_nav.num_tricks ||
+                jb_nav.nodes[i].edges[j].trick_idx < -1)
+                jb_nav.nodes[i].edges[j].trick_idx = -1;
+        }
+    }
+
     fclose(f);
     jb_grid_rebuild();
-    gi.dprintf("Joybots: loaded persistent knowledge v%d %s (%d nodes, cap=%d, %d fixtures)\n",
-               JB_JBK_VERSION, path, jb_nav.num_nodes, jb_nav.cap_nodes, jb_nav.num_items);
+    gi.dprintf("Joybots: loaded persistent knowledge v%d %s (%d nodes, cap=%d, %d fixtures, %d tricks)\n",
+               JB_JBK_VERSION, path, jb_nav.num_nodes, jb_nav.cap_nodes, jb_nav.num_items, jb_nav.num_tricks);
     return true;
 }
 
@@ -2732,9 +3311,10 @@ static void jb_nav_load_nod_hints(const char *mapname)
         }
     }
 
-    /* Repair ONLY truly broken 0-out-degree dead-end .nod sinks (e.g. team_stack North cash chute N86
-     * which has incoming N84->N86 but deg==0 outgoing!) while preserving ALL intentional 1-way directional
-     * traffic lanes (deg>=1) on team_green_river and team_jf! */
+    /* Repair truly broken 0-out-degree dead-end .nod sinks (e.g. team_stack North cash chute N86)
+     * AND trapped small strongly-disconnected sink islands (e.g. team_jf Dragons base {N385,N381,N303,N411}
+     * after wall-clipping links like N84->N83 are pruned), while preserving ALL intentional 1-way
+     * traffic lanes in the main connected graph! */
     for (i = 0; i < jb_nav.num_nodes; i++)
     {
         if (jb_nav.nodes[i].num_edges > 0 || jb_nav.nodes[i].type == JB_NODE_AIR ||
@@ -2756,6 +3336,75 @@ static void jb_nav_load_nod_hints(const char *mapname)
                 imported_edges += 2;
             }
         }
+    }
+
+    /* Pass 2: detect trapped sink islands (nodes whose directed outgoing BFS reaches < 25% of map)
+     * and stitch hull-verified flat exits directly to reachable main-graph neighbors! */
+    if (jb_nav.num_nodes >= 40)
+    {
+        int n = jb_nav.num_nodes;
+        int min_reach = n / 4;
+        byte *vis = (byte *)malloc((size_t)n);
+        byte *trapped = (byte *)malloc((size_t)n);
+        int *bfs_q = (int *)malloc((size_t)n * sizeof(int));
+        if (vis && trapped && bfs_q)
+        {
+            if (min_reach < 20) min_reach = 20;
+            memset(trapped, 0, (size_t)n);
+            for (i = 0; i < n; i++)
+            {
+                int qh = 0, qt = 0, reached = 0;
+                if (jb_nav.nodes[i].type == JB_NODE_AIR || jb_nav.nodes[i].type == JB_NODE_LADDER)
+                    continue;
+                memset(vis, 0, (size_t)n);
+                vis[i] = 1;
+                bfs_q[qt++] = i;
+                while (qh < qt && reached < min_reach)
+                {
+                    int u = bfs_q[qh++];
+                    int ei;
+                    reached++;
+                    for (ei = 0; ei < jb_nav.nodes[u].num_edges; ei++)
+                    {
+                        int v = jb_nav.nodes[u].edges[ei].to;
+                        if (v >= 0 && v < n && !vis[v])
+                        {
+                            vis[v] = 1;
+                            bfs_q[qt++] = v;
+                        }
+                    }
+                }
+                if (reached < min_reach)
+                    trapped[i] = 1;
+            }
+            for (i = 0; i < n; i++)
+            {
+                int added_out = 0;
+                if (!trapped[i])
+                    continue;
+                for (j = 0; j < n && added_out < 3; j++)
+                {
+                    float d2d_s, dz_s;
+                    if (i == j || trapped[j] || jb_nav.nodes[j].type == JB_NODE_AIR ||
+                        jb_nav.nodes[j].type == JB_NODE_LADDER)
+                        continue;
+                    d2d_s = jb_dist2d(jb_nav.nodes[i].origin, jb_nav.nodes[j].origin);
+                    dz_s = fabsf(jb_nav.nodes[j].origin[2] - jb_nav.nodes[i].origin[2]);
+                    if (d2d_s < 24.0f || d2d_s > 300.0f || dz_s > 20.0f)
+                        continue;
+                    if (JB_NavCanWalkDirect(NULL, jb_nav.nodes[i].origin, jb_nav.nodes[j].origin))
+                    {
+                        jb_nav_add_edge(i, j, JB_EDGE_WALK, true);
+                        jb_nav_add_edge(j, i, JB_EDGE_WALK, true);
+                        imported_edges += 2;
+                        added_out++;
+                    }
+                }
+            }
+        }
+        free(vis);
+        free(trapped);
+        free(bfs_q);
     }
 
     free(ace_nodes);
@@ -3868,6 +4517,326 @@ static void jb_nav_seed_day0_skeleton(void)
 }
 
 /* =========================================================================
+ * Optional Per-Map Demo-Seeded Trick-Jump Hints (.jbt Loader)
+ *   - Strictly optional (never required for mappers!)
+ *   - Live BSP floor/solid validation guards against edited/recompiled maps
+ *   - Protected (JB_EF_PROTECTED) so failed bot attempts NEVER prune them
+ * ========================================================================= */
+static qboolean jb_jbt_validate_ground(const vec3_t pt, vec3_t out_pos, float min_normal_z)
+{
+    vec3_t start, end;
+    trace_t tr;
+    int cont;
+
+    cont = gi.pointcontents((vec_t *)pt);
+    if (cont & (CONTENTS_SOLID | CONTENTS_LAVA | CONTENTS_SLIME | CONTENTS_WATER))
+        return false;
+
+    VectorCopy(pt, start);
+    start[2] += 18.0f;
+    VectorCopy(pt, end);
+    end[2] -= 64.0f;
+    tr = gi.trace(start, tv(-10.0f, -10.0f, -24.0f), tv(10.0f, 10.0f, 12.0f), end, NULL, MASK_SOLID);
+    if (tr.startsolid || tr.fraction >= 1.0f)
+        return false;
+    if (tr.plane.normal[2] < min_normal_z)
+        return false;
+
+    VectorCopy(tr.endpos, out_pos);
+    if (gi.pointcontents(out_pos) & (CONTENTS_LAVA | CONTENTS_SLIME | CONTENTS_WATER))
+        return false;
+    if (fabsf(out_pos[2] - pt[2]) > 42.0f)
+        return false;
+    return true;
+}
+
+static void jb_jbt_stitch_ground_node(int nid, qboolean allow_ramp_los, qboolean link_nearby_items)
+{
+    int i, linked = 0;
+    vec3_t p;
+
+    if (!jb_nav.nodes || nid < 0 || nid >= jb_nav.num_nodes)
+        return;
+    VectorCopy(jb_nav.nodes[nid].origin, p);
+
+    for (i = 0; i < jb_nav.num_nodes && linked < 5; i++)
+    {
+        float d2d, dz;
+        qboolean ok = false;
+        if (i == nid)
+            continue;
+        if (jb_nav.nodes[i].type == JB_NODE_AIR || jb_nav.nodes[i].type == JB_NODE_LADDER ||
+            jb_nav.nodes[i].type == JB_NODE_WATER)
+            continue;
+        d2d = jb_dist2d(p, jb_nav.nodes[i].origin);
+        dz = jb_nav.nodes[i].origin[2] - p[2];
+        if (d2d < 12.0f || d2d > 300.0f || fabsf(dz) > 104.0f)
+            continue;
+
+        if (JB_NavCanWalkDirect(NULL, jb_nav.nodes[i].origin, p) ||
+            JB_NavCanWalkDirect(NULL, p, jb_nav.nodes[i].origin))
+        {
+            ok = true;
+        }
+        else if (allow_ramp_los && d2d <= 260.0f && fabsf(dz) <= 96.0f)
+        {
+            vec3_t a, b;
+            trace_t tr;
+            VectorCopy(jb_nav.nodes[i].origin, a); a[2] += 18.0f;
+            VectorCopy(p, b); b[2] += 18.0f;
+            tr = gi.trace(a, tv(-10.0f, -10.0f, -4.0f), tv(10.0f, 10.0f, 18.0f), b, NULL, MASK_SOLID);
+            if (!tr.startsolid && tr.fraction >= 0.98f)
+                ok = true;
+        }
+
+        if (ok)
+        {
+            byte et = (fabsf(dz) > 18.0f) ? JB_EDGE_STEP : JB_EDGE_WALK;
+            jb_nav_add_edge(i, nid, et, false);
+            jb_nav_add_edge(nid, i, et, false);
+            linked++;
+        }
+    }
+
+    if (link_nearby_items)
+    {
+        for (i = 0; i < jb_nav.num_items; i++)
+        {
+            float d2d = jb_dist2d(p, jb_nav.items[i].origin);
+            float dz = fabsf(jb_nav.items[i].origin[2] - p[2]);
+            if (d2d <= 165.0f && dz <= 48.0f)
+            {
+                vec3_t a, b;
+                trace_t tr;
+                VectorCopy(p, a); a[2] += 16.0f;
+                VectorCopy(jb_nav.items[i].origin, b); b[2] += 16.0f;
+                tr = gi.trace(a, vec3_origin, vec3_origin, b, NULL, MASK_SOLID);
+                if (tr.fraction >= 0.96f)
+                {
+                    if (jb_nav.items[i].nearest_node < 0)
+                    {
+                        jb_nav.items[i].nearest_node = nid;
+                    }
+                    else if (jb_nav.items[i].nearest_node != nid &&
+                             jb_nav.items[i].nearest_node < jb_nav.num_nodes)
+                    {
+                        int inod = jb_nav.items[i].nearest_node;
+                        if (jb_dist2d(p, jb_nav.nodes[inod].origin) <= 220.0f &&
+                            fabsf(p[2] - jb_nav.nodes[inod].origin[2]) <= 48.0f)
+                        {
+                            jb_nav_add_edge(nid, inod, JB_EDGE_WALK, false);
+                            jb_nav_add_edge(inod, nid, JB_EDGE_WALK, false);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+static void jb_nav_load_jbt_tricks(const char *mapname)
+{
+    char gamedir[64], path[MAX_QPATH], line[512];
+    FILE *f;
+    int loaded = 0;
+
+    if (!mapname || !mapname[0])
+        return;
+
+    jb_get_gamedir(gamedir, sizeof(gamedir));
+    Com_sprintf(path, sizeof(path), "%s/tricks/%s.jbt", gamedir, mapname);
+    f = fopen(path, "r");
+    if (!f)
+        return;
+
+    while (fgets(line, sizeof(line), f))
+    {
+        char stype_s[32], near_s[32];
+        float rx, ry, rz, tx, ty, tz, ax, ay, az, lx, ly, lz;
+        float lyaw, lspd, lvz;
+        int cnt;
+        jb_trick_meta_t meta;
+        vec3_t v_runup, v_toff, v_apex, v_land;
+        int takeoff_node, land_node, air_node = -1, runup_node = -1;
+        qboolean need_air = false;
+        char *pipe_p;
+
+        if (line[0] == '#' || line[0] == '\r' || line[0] == '\n')
+            continue;
+        if (strncmp(line, "trick ", 6) != 0)
+            continue;
+
+        if (sscanf(line + 6,
+                   "%31s %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %d %31s",
+                   stype_s,
+                   &rx, &ry, &rz, &tx, &ty, &tz, &ax, &ay, &az, &lx, &ly, &lz,
+                   &lyaw, &lspd, &lvz, &cnt, near_s) < 18)
+            continue;
+
+        memset(&meta, 0, sizeof(meta));
+        if (!Q_stricmp(stype_s, "ramp"))
+            meta.subtype = JB_TRICK_RAMP;
+        else if (!Q_stricmp(stype_s, "curved_ramp"))
+            meta.subtype = JB_TRICK_CURVED_RAMP;
+        else if (!Q_stricmp(stype_s, "double"))
+            meta.subtype = JB_TRICK_DOUBLE;
+        else if (!Q_stricmp(stype_s, "strafe"))
+            meta.subtype = JB_TRICK_STRAFE;
+        else
+            continue;
+
+        VectorSet(v_runup, rx, ry, rz);
+        VectorSet(v_toff,  tx, ty, tz);
+        VectorSet(v_apex,  ax, ay, az);
+        VectorSet(v_land,  lx, ly, lz);
+
+        /* Validate against live BSP geometry (ignore stale hints if map was edited) */
+        if (!jb_jbt_validate_ground(v_toff, v_toff, 0.45f))
+            continue;
+        if (!jb_jbt_validate_ground(v_land, v_land, 0.62f))
+            continue;
+        if (jb_dist3d(v_toff, v_land) < 36.0f || jb_dist3d(v_toff, v_land) > 640.0f)
+            continue;
+        /* Never load ordinary walkable stairs/ramps/floors as JB_EDGE_TRICK! Only genuine unwalkable shortcuts! */
+        if (JB_NavCanWalkDirect(NULL, v_toff, v_land) || jb_can_walk_stairs_between(v_toff, v_land, NULL))
+            continue;
+        /* Require substantial shortcut height for non-strategic tricks so compact maps (e.g. team_stack)
+         * don't detour onto tiny 45u tommy/shotgun crate hops right next to normal ramps! */
+        if (Q_stricmp(near_s, "hmg") != 0 && Q_stricmp(near_s, "cooling") != 0 &&
+            Q_stricmp(near_s, "armor") != 0 && Q_stricmp(near_s, "safebag") != 0)
+        {
+            float dz_t = v_land[2] - v_toff[2];
+            if (meta.subtype == JB_TRICK_CURVED_RAMP && dz_t < 52.0f)
+                continue;
+            if ((meta.subtype == JB_TRICK_RAMP || meta.subtype == JB_TRICK_DOUBLE) && dz_t < 58.0f)
+                continue;
+        }
+        /* Flat strafe-jump hints must actually bridge a real gap/drop underneath AND stay within
+         * Quake 2 single-jump ballistic range (rejects multi-hop rooftop crossings like kpdm5 368u awning!) */
+        if (meta.subtype == JB_TRICK_STRAFE)
+        {
+            float d2d_s = jb_dist2d(v_toff, v_land);
+            float dz_s = v_land[2] - v_toff[2];
+            float vz_b = (lvz > 320.0f) ? 320.0f : ((lvz < 270.0f) ? 270.0f : lvz);
+            float disc_b = vz_b * vz_b - 1600.0f * dz_s;
+            float t_air_b = (disc_b > 0.0f) ? ((vz_b + sqrtf(disc_b)) / 800.0f) : 0.0f;
+            float max_d2d_b = t_air_b * 340.0f + 24.0f;
+            if (d2d_s > max_d2d_b)
+                continue;
+            if (dz_s < 22.0f)
+            {
+                vec3_t mid_p, mid_dn;
+                trace_t gtr;
+                float low_z = (v_toff[2] < v_land[2]) ? v_toff[2] : v_land[2];
+                VectorScale(v_toff, 0.5f, mid_p);
+                VectorMA(mid_p, 0.5f, v_land, mid_p);
+                mid_p[2] += 12.0f;
+                VectorCopy(mid_p, mid_dn);
+                mid_dn[2] -= 72.0f;
+                gtr = gi.trace(mid_p, vec3_origin, vec3_origin, mid_dn, NULL, MASK_SOLID);
+                if (gtr.fraction < 1.0f && gtr.endpos[2] >= low_z - 36.0f)
+                    continue;
+            }
+        }
+        if (!jb_jbt_validate_ground(v_runup, v_runup, 0.45f))
+        {
+            /* Fallback: derive clean run-up 140u behind takeoff along -launch_yaw */
+            float rad = lyaw * (JB_PI / 180.0f);
+            vec3_t fb;
+            VectorSet(fb, v_toff[0] - cosf(rad) * 140.0f, v_toff[1] - sinf(rad) * 140.0f, v_toff[2]);
+            if (jb_jbt_validate_ground(fb, fb, 0.45f))
+                VectorCopy(fb, v_runup);
+            else
+                VectorCopy(v_toff, v_runup);
+        }
+
+        VectorCopy(v_runup, meta.runup_pos);
+        VectorCopy(v_toff,  meta.takeoff_pos);
+        VectorCopy(v_apex,  meta.apex_pos);
+        VectorCopy(v_land,  meta.landing_pos);
+        meta.launch_yaw = JB_AngleMod(lyaw);
+        meta.launch_speed = (lspd < 220.0f) ? 220.0f : ((lspd > 420.0f) ? 420.0f : lspd);
+        meta.launch_vz = (lvz < 240.0f) ? 240.0f : ((lvz > 450.0f) ? 450.0f : lvz);
+        meta.from_jbt = 1;
+
+        pipe_p = strchr(line, '|');
+        if (pipe_p)
+        {
+            char *tok = strtok(pipe_p + 1, " \t\r\n");
+            while (tok && meta.num_performers < JB_MAX_TRICK_PERFORMERS)
+            {
+                if (tok[0] && strcmp(tok, "-") != 0)
+                    jb_trick_add_performer_hash(&meta, JB_HashSlug(tok));
+                tok = strtok(NULL, " \t\r\n");
+            }
+        }
+
+        /* Create/reuse takeoff & landing nodes; funnel approach cleanly through runup_node -> takeoff_node
+         * so bots arrive along launch_yaw at full sprint speed with ZERO 180-deg backup U-turns! */
+        takeoff_node = JB_NavFindNearestNode(v_toff, 34.0f, true, NULL);
+        if (takeoff_node < 0)
+            takeoff_node = jb_nav_add_node(v_toff, JB_NODE_JUMP, JB_NF_VERIFIED);
+        else if (jb_nav.nodes[takeoff_node].type == JB_NODE_WALK)
+            jb_nav.nodes[takeoff_node].type = JB_NODE_JUMP;
+
+        land_node = JB_NavFindNearestNode(v_land, 44.0f, true, NULL);
+        if (land_node < 0)
+            land_node = jb_nav_add_node(v_land, JB_NODE_WALK, JB_NF_VERIFIED);
+
+        if (takeoff_node < 0 || land_node < 0 || takeoff_node == land_node)
+            continue;
+
+        if (jb_dist2d(v_runup, v_toff) >= 64.0f)
+        {
+            runup_node = JB_NavFindNearestNode(v_runup, 52.0f, true, NULL);
+            if (runup_node < 0)
+                runup_node = jb_nav_add_node(v_runup, JB_NODE_WALK, JB_NF_VERIFIED);
+            if (runup_node >= 0 && runup_node != takeoff_node)
+            {
+                jb_nav_add_edge(runup_node, takeoff_node, JB_EDGE_WALK, false);
+                jb_nav_add_edge(takeoff_node, runup_node, JB_EDGE_WALK, false);
+                jb_jbt_stitch_ground_node(runup_node, true, false);
+            }
+        }
+        if (runup_node < 0)
+            jb_jbt_stitch_ground_node(takeoff_node, true, false);
+        jb_jbt_stitch_ground_node(land_node, false, true);
+
+        /* Use JB_NODE_AIR bend/step waypoint for curved ramps, double-jumps, or solid-blocked chords */
+        if (meta.subtype == JB_TRICK_CURVED_RAMP || meta.subtype == JB_TRICK_DOUBLE)
+        {
+            need_air = true;
+        }
+        else
+        {
+            vec3_t a_c, b_c;
+            trace_t ctr;
+            VectorCopy(v_toff, a_c); a_c[2] += 20.0f;
+            VectorCopy(v_land, b_c); b_c[2] += 20.0f;
+            ctr = gi.trace(a_c, tv(-10.0f, -10.0f, -4.0f), tv(10.0f, 10.0f, 20.0f), b_c, NULL, MASK_SOLID);
+            if (ctr.fraction < 1.0f)
+                need_air = true;
+        }
+
+        if (need_air && jb_dist3d(v_apex, v_toff) >= 24.0f && jb_dist3d(v_apex, v_land) >= 24.0f)
+        {
+            air_node = jb_nav_find_nearest_ex(v_apex, 44.0f, false, NULL, true);
+            if (air_node < 0)
+                air_node = jb_nav_add_node(v_apex, JB_NODE_AIR, JB_NF_VERIFIED);
+        }
+
+        if (JB_NavAddTrickEdge(takeoff_node, air_node, land_node, &meta, true) >= 0)
+            loaded++;
+    }
+
+    fclose(f);
+    if (loaded > 0)
+    {
+        gi.dprintf("Joybots: loaded %d protected demo-seeded trick-jump hints from %s\n", loaded, path);
+    }
+}
+
+/* =========================================================================
  * Level Init & Shutdown
  * ========================================================================= */
 void JB_NavLevelInit(const char *mapname)
@@ -3882,7 +4851,10 @@ void JB_NavLevelInit(const char *mapname)
     memset(&jb_nav, 0, sizeof(jb_nav));
     memset(jb_trails, 0, sizeof(jb_trails));
     for (i = 0; i < MAX_CLIENTS; i++)
+    {
         jb_trails[i].last_node = -1;
+        jb_trails[i].prev_hop_takeoff_node = -1;
+    }
 
     strncpy(jb_nav.mapname, mapname ? mapname : "", sizeof(jb_nav.mapname) - 1);
     for (i = 0; jb_nav.mapname[i]; i++)
@@ -3911,6 +4883,9 @@ void JB_NavLevelInit(const char *mapname)
         jb_nav_seed_day0_skeleton();
     }
 
+    /* Optional per-map demo-seeded trick-jump shortcuts (never required; deduplicated if already in .jbk) */
+    jb_nav_load_jbt_tricks(jb_nav.mapname);
+
     jb_nav.last_save_time = level.time;
 }
 
@@ -3932,7 +4907,11 @@ static qboolean jb_is_on_ladder_ex(edict_t *ent, vec3_t ladder_dir_out)
     static const float card_y[4] = { 0.0f, 0.0f, 1.0f, -1.0f };
     vec3_t fwd, end, ldir;
     trace_t tr, tr_sol;
+    qboolean found_startsolid = false;
     int k;
+
+    if (ladder_dir_out)
+        VectorClear(ladder_dir_out);
 
     AngleVectors(ent->s.angles, fwd, NULL, NULL);
     fwd[2] = 0.0f;
@@ -3943,20 +4922,23 @@ static qboolean jb_is_on_ladder_ex(edict_t *ent, vec3_t ladder_dir_out)
         tr = gi.trace(ent->s.origin, ent->mins, ent->maxs, end, ent, CONTENTS_LADDER);
         if (tr.fraction < 1.0f && (tr.contents & CONTENTS_LADDER))
         {
-            tr_sol = gi.trace(ent->s.origin, ent->mins, ent->maxs, end, ent, MASK_SOLID);
-            if (tr_sol.fraction >= tr.fraction - 0.05f || (tr_sol.contents & CONTENTS_LADDER))
+            if (tr.startsolid)
             {
-                if (VectorLength(tr.plane.normal) > 0.5f && fabsf(tr.plane.normal[2]) < 0.5f)
+                found_startsolid = true;
+            }
+            else
+            {
+                tr_sol = gi.trace(ent->s.origin, ent->mins, ent->maxs, end, ent, MASK_SOLID);
+                if (tr_sol.fraction >= tr.fraction - 0.05f || (tr_sol.contents & CONTENTS_LADDER))
                 {
-                    VectorSet(ldir, -tr.plane.normal[0], -tr.plane.normal[1], 0.0f);
-                    VectorNormalize(ldir);
+                    if (VectorLength(tr.plane.normal) > 0.5f && fabsf(tr.plane.normal[2]) < 0.5f)
+                    {
+                        VectorSet(ldir, -tr.plane.normal[0], -tr.plane.normal[1], 0.0f);
+                        VectorNormalize(ldir);
+                        if (ladder_dir_out) VectorCopy(ldir, ladder_dir_out);
+                    }
+                    return true;
                 }
-                else
-                {
-                    VectorCopy(fwd, ldir);
-                }
-                if (ladder_dir_out) VectorCopy(ldir, ladder_dir_out);
-                return true;
             }
         }
     }
@@ -3969,6 +4951,11 @@ static qboolean jb_is_on_ladder_ex(edict_t *ent, vec3_t ladder_dir_out)
         tr = gi.trace(ent->s.origin, ent->mins, ent->maxs, end, ent, CONTENTS_LADDER);
         if (tr.fraction < 1.0f && (tr.contents & CONTENTS_LADDER))
         {
+            if (tr.startsolid)
+            {
+                found_startsolid = true;
+                continue;
+            }
             tr_sol = gi.trace(ent->s.origin, ent->mins, ent->maxs, end, ent, MASK_SOLID);
             if (tr_sol.fraction >= tr.fraction - 0.05f || (tr_sol.contents & CONTENTS_LADDER))
             {
@@ -3976,16 +4963,16 @@ static qboolean jb_is_on_ladder_ex(edict_t *ent, vec3_t ladder_dir_out)
                 {
                     VectorSet(ldir, -tr.plane.normal[0], -tr.plane.normal[1], 0.0f);
                     VectorNormalize(ldir);
+                    if (ladder_dir_out) VectorCopy(ldir, ladder_dir_out);
                 }
-                else
-                {
-                    VectorCopy(fwd, ldir);
-                }
-                if (ladder_dir_out) VectorCopy(ldir, ladder_dir_out);
                 return true;
             }
         }
     }
+    /* Inside a wide/enclosed CONTENTS_LADDER volume (e.g. team_green_river N403): return true with
+     * zero ladder_dir_out so JB_NavSteer climbs smoothly along wish_dir instead of ramming +X into a shaft wall! */
+    if (found_startsolid)
+        return true;
     return false;
 }
 
@@ -4300,15 +5287,20 @@ void JB_NavRecordActor(edict_t *ent)
 
     /* ---------------------------------------------------------------------
      * 1. Frame-accurate ledge-lip takeoff capture (was_on_ground && !on_ground)
+     *    + run-up anchor selection (~160..240u behind takeoff) & launch vz
      * --------------------------------------------------------------------- */
     if (tr->was_on_ground && !on_ground && !on_ladder && ent->waterlevel == 0)
     {
         vec3_t v2d;
         float spd;
+        int ri, best_ri = -1;
+        float best_rsc = 1e9f;
 
         tr->in_air_arc = true;
         tr->air_was_jump = (ent->velocity[2] > 105.0f) ? true : false;
         tr->takeoff_time = level.time;
+        tr->takeoff_vz = ent->velocity[2];
+        tr->max_air_vz = ent->velocity[2];
         tr->num_air_samples = 0;
 
         /* Anchor takeoff right at the exact grounded ledge lip (1 tick before liftoff) */
@@ -4327,6 +5319,45 @@ void JB_NavRecordActor(edict_t *ent)
         tr->takeoff_speed = spd;
         tr->takeoff_yaw = (spd > 15.0f) ? JB_AngleMod(vectoyaw(v2d)) : JB_AngleMod(ent->s.angles[YAW]);
 
+        /* Pick aligned run-up anchor (~160..240u back) from recent ground ring buffer */
+        VectorCopy(tr->takeoff_pos, tr->takeoff_runup);
+        for (ri = 0; ri < tr->runup_ring_count && ri < JB_RUNUP_RING_LEN; ri++)
+        {
+            float age = level.time - tr->runup_ring_time[ri];
+            vec3_t diff;
+            float rd2d, rdz, ayaw, aerr, rsc;
+            if (age < 0.08f || age > 1.35f)
+                continue;
+            VectorSubtract(tr->takeoff_pos, tr->runup_ring[ri], diff);
+            rdz = fabsf(diff[2]);
+            diff[2] = 0.0f;
+            rd2d = VectorLength(diff);
+            if (rd2d < 64.0f || rd2d > 280.0f || rdz > 96.0f)
+                continue;
+            ayaw = JB_AngleMod(vectoyaw(diff));
+            aerr = fabsf(JB_AngleDiff(ayaw, tr->takeoff_yaw));
+            if (aerr > 65.0f)
+                continue;
+            rsc = fabsf(rd2d - 200.0f) + aerr * 1.5f;
+            if (rsc < best_rsc)
+            {
+                best_rsc = rsc;
+                best_ri = ri;
+            }
+        }
+        if (best_ri >= 0)
+        {
+            VectorCopy(tr->runup_ring[best_ri], tr->takeoff_runup);
+        }
+        else
+        {
+            float rad = tr->takeoff_yaw * (JB_PI / 180.0f);
+            VectorSet(tr->takeoff_runup,
+                      tr->takeoff_pos[0] - cosf(rad) * 180.0f,
+                      tr->takeoff_pos[1] - sinf(rad) * 180.0f,
+                      tr->takeoff_pos[2]);
+        }
+
         if (jb_dist3d(ent->s.origin, tr->takeoff_pos) >= 8.0f)
         {
             VectorCopy(ent->s.origin, tr->air_samples[0]);
@@ -4341,6 +5372,8 @@ void JB_NavRecordActor(edict_t *ent)
     {
         if (ent->velocity[2] > 105.0f)
             tr->air_was_jump = true;
+        if (ent->velocity[2] > tr->max_air_vz)
+            tr->max_air_vz = ent->velocity[2];
         if (tr->num_air_samples < JB_MAX_AIR_SAMPLES)
         {
             if (tr->num_air_samples == 0 ||
@@ -4357,8 +5390,8 @@ void JB_NavRecordActor(edict_t *ent)
 
     /* ---------------------------------------------------------------------
      * 3. On landing from an airborne arc: commit exact ledge-lip takeoff,
-     *    conditional JB_NODE_AIR bend waypoint (ONLY if MASK_SOLID blocks chord!),
-     *    and landing node with verified launch yaw/speed!
+     *    conditional JB_NODE_AIR bend waypoint (blocked chord OR curved trick!),
+     *    two-tap double-jump chains, and protected human JB_EDGE_TRICK shortcuts!
      * --------------------------------------------------------------------- */
     if (tr->in_air_arc && (on_ground || on_ladder || ent->waterlevel >= 2))
     {
@@ -4376,11 +5409,12 @@ void JB_NavRecordActor(edict_t *ent)
 
         if (d3d >= 28.0f && d3d <= 640.0f && flight_dt >= 0.05f && flight_dt <= 4.5f)
         {
-            vec3_t a_chk, b_chk, mid, mid_dn;
+            vec3_t a_chk, b_chk, mid, mid_dn, chord_v;
             trace_t tr_ray, tr_hull, tr_gap;
-            qboolean chord_blocked, has_gap, is_corner_wrap, is_real_jump, is_real_drop;
+            qboolean chord_blocked, has_gap, is_corner_wrap, is_curved_trick, is_real_jump, is_real_drop;
+            qboolean is_double_chain = false;
             int best_s = -1, k;
-            float best_score = 0.0f, best_perp3d = 0.0f;
+            float best_score = 0.0f, best_perp2d = 0.0f, best_perp3d = 0.0f, bend_deg = 0.0f;
 
             /* Check whether MASK_SOLID blocks the straight takeoff -> landing chord */
             VectorCopy(a, a_chk); a_chk[2] += 20.0f;
@@ -4412,28 +5446,74 @@ void JB_NavRecordActor(edict_t *ent)
                 if (sc > best_score)
                 {
                     best_score = sc;
+                    best_perp2d = perp2d;
                     best_perp3d = perp3d;
                     best_s = k;
                 }
             }
 
+            /* Measure launch-to-landing heading bend for curved / spinning ramp jumps */
+            VectorSubtract(b, a, chord_v);
+            chord_v[2] = 0.0f;
+            if (VectorLength(chord_v) >= 36.0f)
+            {
+                float chord_yaw = JB_AngleMod(vectoyaw(chord_v));
+                bend_deg = fabsf(JB_AngleDiff(tr->takeoff_yaw, chord_yaw));
+                if (best_s >= 0)
+                {
+                    vec3_t exit_v;
+                    VectorSubtract(b, tr->air_samples[best_s], exit_v);
+                    exit_v[2] = 0.0f;
+                    if (VectorLength(exit_v) >= 24.0f)
+                    {
+                        float b2 = fabsf(JB_AngleDiff(tr->takeoff_yaw, JB_AngleMod(vectoyaw(exit_v))));
+                        if (b2 > bend_deg)
+                            bend_deg = b2;
+                    }
+                }
+            }
+
             is_corner_wrap = (chord_blocked && best_s >= 0 && d2d >= 56.0f && best_perp3d >= 18.0f) ? true : false;
+            /* Phase 1C: Commit JB_NODE_AIR bend waypoint for curved/spinning trick jumps even with clear chord! */
+            is_curved_trick = (tr->air_was_jump && best_s >= 0 && d2d >= 56.0f &&
+                               (best_perp2d >= 28.0f || bend_deg >= 50.0f) &&
+                               (dz >= 26.0f || tr->max_air_vz >= 300.0f || (d2d >= 180.0f && dz >= -24.0f)))
+                              ? true : false;
+
             /* Never record JB_EDGE_JUMP for a hop up walkable stairs (16-18u risers)! */
-            if (tr->air_was_jump && !has_gap && !is_corner_wrap &&
+            if (tr->air_was_jump && !has_gap && !is_corner_wrap && !is_curved_trick &&
                 jb_can_walk_stairs_between(a, b, ent))
             {
                 is_real_jump = false;
             }
             else
             {
-                is_real_jump = (tr->air_was_jump && (dz > 18.0f || has_gap || is_corner_wrap || d2d >= 130.0f)) ? true : false;
+                is_real_jump = (tr->air_was_jump && (dz > 18.0f || has_gap || is_corner_wrap || is_curved_trick || d2d >= 130.0f)) ? true : false;
             }
             is_real_drop = (!tr->air_was_jump && (dz < -48.0f || is_corner_wrap)) ? true : false;
+
+            /* Detect two-tap double-jump chain (<= 0.65s between hop 1 start and hop 2 takeoff) */
+            if (tr->air_was_jump && tr->has_prev_hop &&
+                (tr->takeoff_time - tr->prev_hop_land_t) <= 0.36f &&
+                (tr->takeoff_time - tr->prev_hop_start_t) <= 0.65f &&
+                tr->prev_hop_takeoff_node >= 0 && tr->prev_hop_takeoff_node < jb_nav.num_nodes)
+            {
+                float tot_dz = b[2] - tr->prev_hop_takeoff[2];
+                float tot_d2d = jb_dist2d(tr->prev_hop_takeoff, b);
+                if (tot_dz > 52.0f || (tot_d2d > 210.0f && tot_dz >= -24.0f))
+                {
+                    is_double_chain = true;
+                    is_real_jump = true;
+                }
+            }
 
             if (is_real_jump || is_real_drop)
             {
                 int takeoff_node, landing_node;
                 byte etype = is_real_jump ? JB_EDGE_JUMP : JB_EDGE_DROP;
+                qboolean is_trick_jump = false;
+                byte trick_subtype = JB_TRICK_NONE;
+                qboolean is_human = !JB_IsBot(ent);
 
                 /* Anchor exact ledge-lip takeoff node (within 36u reuse radius so lip stays crisp!) */
                 takeoff_node = JB_NavFindNearestNode(a, 36.0f, true, ent);
@@ -4460,11 +5540,85 @@ void JB_NavRecordActor(edict_t *ent)
                     jb_nav.nodes[landing_node].last_visit = level.time;
                 }
 
-                if (takeoff_node >= 0 && landing_node >= 0 && takeoff_node != landing_node)
+                if (is_real_jump && !on_ladder && ent->waterlevel == 0 && tr->max_air_vz <= 520.0f)
                 {
-                    if (is_corner_wrap)
+                    if (is_double_chain)
                     {
-                        /* Conditional mid-air bend node ONLY when MASK_SOLID blocks straight chord! */
+                        is_trick_jump = true;
+                        trick_subtype = JB_TRICK_DOUBLE;
+                    }
+                    else if (is_curved_trick)
+                    {
+                        is_trick_jump = true;
+                        trick_subtype = JB_TRICK_CURVED_RAMP;
+                    }
+                    else if ((tr->max_air_vz > 300.0f || dz > 52.0f) && dz <= 122.0f && dz >= -32.0f)
+                    {
+                        is_trick_jump = true;
+                        trick_subtype = JB_TRICK_RAMP;
+                    }
+                    else if (d2d > 210.0f && dz >= -24.0f && tr->takeoff_speed >= 260.0f)
+                    {
+                        is_trick_jump = true;
+                        trick_subtype = JB_TRICK_STRAFE;
+                    }
+                }
+
+                if (is_trick_jump && landing_node >= 0)
+                {
+                    jb_trick_meta_t tmeta;
+                    int t_from = is_double_chain ? tr->prev_hop_takeoff_node : takeoff_node;
+                    int air_node = -1;
+
+                    memset(&tmeta, 0, sizeof(tmeta));
+                    tmeta.subtype = trick_subtype;
+                    tmeta.from_jbt = 0;
+                    if (is_double_chain)
+                    {
+                        VectorCopy(tr->prev_hop_runup, tmeta.runup_pos);
+                        VectorCopy(tr->prev_hop_takeoff, tmeta.takeoff_pos);
+                        VectorCopy(tr->prev_hop_land, tmeta.apex_pos);
+                        VectorCopy(b, tmeta.landing_pos);
+                        tmeta.launch_yaw = tr->prev_hop_yaw;
+                        tmeta.launch_speed = tr->prev_hop_speed;
+                        tmeta.launch_vz = tr->prev_hop_vz;
+                    }
+                    else
+                    {
+                        VectorCopy(tr->takeoff_runup, tmeta.runup_pos);
+                        VectorCopy(a, tmeta.takeoff_pos);
+                        if (best_s >= 0)
+                            VectorCopy(tr->air_samples[best_s], tmeta.apex_pos);
+                        else
+                        {
+                            VectorScale(a, 0.5f, tmeta.apex_pos);
+                            VectorMA(tmeta.apex_pos, 0.5f, b, tmeta.apex_pos);
+                            tmeta.apex_pos[2] += 36.0f;
+                        }
+                        VectorCopy(b, tmeta.landing_pos);
+                        tmeta.launch_yaw = tr->takeoff_yaw;
+                        tmeta.launch_speed = tr->takeoff_speed;
+                        tmeta.launch_vz = tr->max_air_vz;
+                    }
+                    if (is_human && ent->client && ent->client->pers.netname[0])
+                        jb_trick_add_performer_hash(&tmeta, JB_HashSlug(ent->client->pers.netname));
+
+                    if ((is_corner_wrap || is_curved_trick || is_double_chain) &&
+                        jb_dist3d(tmeta.apex_pos, tmeta.takeoff_pos) >= 24.0f &&
+                        jb_dist3d(tmeta.apex_pos, b) >= 24.0f)
+                    {
+                        air_node = jb_nav_find_nearest_ex(tmeta.apex_pos, 48.0f, false, NULL, true);
+                        if (air_node < 0)
+                            air_node = jb_nav_add_node(tmeta.apex_pos, JB_NODE_AIR, JB_NF_VERIFIED);
+                    }
+                    if (t_from >= 0 && t_from != landing_node)
+                        JB_NavAddTrickEdge(t_from, air_node, landing_node, &tmeta, is_human);
+                }
+                else if (takeoff_node >= 0 && landing_node >= 0 && takeoff_node != landing_node)
+                {
+                    if (is_corner_wrap || is_curved_trick)
+                    {
+                        /* Conditional mid-air bend node on blocked chord OR curved trick arc */
                         vec3_t air_pt, to_land;
                         int air_node;
                         float land_yaw;
@@ -4501,6 +5655,25 @@ void JB_NavRecordActor(edict_t *ent)
                     }
                 }
 
+                /* Save hop 1 metadata for potential two-tap double-jump chain (<= 0.65s) */
+                if (tr->air_was_jump && !is_double_chain && on_ground && takeoff_node >= 0 && dz >= 8.0f && dz <= 58.0f)
+                {
+                    tr->has_prev_hop = true;
+                    tr->prev_hop_start_t = tr->takeoff_time;
+                    tr->prev_hop_land_t = level.time;
+                    VectorCopy(tr->takeoff_runup, tr->prev_hop_runup);
+                    VectorCopy(a, tr->prev_hop_takeoff);
+                    VectorCopy(b, tr->prev_hop_land);
+                    tr->prev_hop_yaw = tr->takeoff_yaw;
+                    tr->prev_hop_speed = tr->takeoff_speed;
+                    tr->prev_hop_vz = tr->max_air_vz;
+                    tr->prev_hop_takeoff_node = takeoff_node;
+                }
+                else
+                {
+                    tr->has_prev_hop = false;
+                }
+
                 if (landing_node >= 0)
                 {
                     tr->last_node = landing_node;
@@ -4519,15 +5692,27 @@ void JB_NavRecordActor(edict_t *ent)
                 return;
             }
         }
+        tr->has_prev_hop = false;
         tr->num_air_samples = 0;
         tr->air_was_jump = false;
     }
 
-    /* Always refresh exact grounded lip position every tick while on ground */
+    /* Always refresh exact grounded lip position & run-up ring buffer while on ground */
     if (on_ground)
     {
         VectorCopy(ent->s.origin, tr->last_ground_pos);
         VectorCopy(ent->velocity, tr->last_ground_vel);
+        if (level.time - tr->last_runup_sample_time >= 0.06f)
+        {
+            VectorCopy(ent->s.origin, tr->runup_ring[tr->runup_ring_head]);
+            tr->runup_ring_time[tr->runup_ring_head] = level.time;
+            tr->runup_ring_head = (tr->runup_ring_head + 1) % JB_RUNUP_RING_LEN;
+            if (tr->runup_ring_count < JB_RUNUP_RING_LEN)
+                tr->runup_ring_count++;
+            tr->last_runup_sample_time = level.time;
+        }
+        if (tr->has_prev_hop && (level.time - tr->prev_hop_land_t) > 0.40f)
+            tr->has_prev_hop = false;
     }
 
     /* Throttle ordinary walk / ladder / water breadcrumb sampling to ~5.5 Hz */
@@ -4915,20 +6100,50 @@ int JB_NavFindPath(jb_bot_t *b, int start_node, int goal_node, int *out_path, in
 
             if (nxt < 0 || nxt >= jb_nav.num_nodes || astar_state[nxt] == 2)
                 continue;
-            /* Skip repeatedly failing edges so bots never recycle blocked corridors/doors */
-            if ((e->is_hint && e->failures >= 2) ||
-                (!e->is_hint && e->failures >= 3 && e->failures >= e->successes * 2))
+            /* Skip repeatedly failing edges (NEVER skip JB_EF_PROTECTED trick edges globally!) */
+            if (!(e->flags & JB_EF_PROTECTED) &&
+                ((e->is_hint && e->failures >= 2) ||
+                 (!e->is_hint && e->failures >= 3 && e->failures >= e->successes * 2)))
                 continue;
 
             cost = e->dist > 16.0f ? e->dist : 16.0f;
-            if (e->is_hint)
-                cost *= 1.65f; /* Prefer verified walked trails over .nod hints */
-            if (e->failures > 0)
-                cost *= (1.0f + e->failures * 3.5f);
-            if (e->move_type == JB_EDGE_JUMP)
-                cost *= 1.15f;
-            if (e->move_type == JB_EDGE_LADDER)
-                cost *= 1.35f;
+            if (e->move_type == JB_EDGE_TRICK)
+            {
+                const jb_trick_meta_t *tm = (e->trick_idx >= 0 && e->trick_idx < jb_nav.num_tricks)
+                    ? &jb_nav.tricks[e->trick_idx] : NULL;
+                if (b)
+                {
+                    float mtech = b->profile.movement_tech;
+                    qboolean is_sig = (tm && JB_NavTrickHasPerformer(tm, b->profile.slug)) ? true : false;
+                    if (e->trick_idx >= 0 && JB_NavIsTrickTaboo(b, e->trick_idx))
+                        continue; /* Per-bot 15s whiff taboo -> cleanly take standard stairs */
+                    if (mtech < 0.35f && !is_sig)
+                        continue; /* Grounded / low-tech personas take standard stairs */
+                    if (tm && (tm->subtype == JB_TRICK_CURVED_RAMP || tm->subtype == JB_TRICK_DOUBLE) &&
+                        mtech < 0.50f && !is_sig)
+                        continue;
+                    if (is_sig)
+                        cost *= 0.68f; /* Strong preference for persona's own signature map tricks */
+                    else if (mtech >= 0.60f && (!tm || tm->subtype != JB_TRICK_DOUBLE))
+                        cost *= 0.80f; /* High movement-tech specialists actively use ramp/curved/gap shortcuts */
+                    else
+                        cost *= 1.10f;
+                    /* Cash carriers banking home prefer reliable ramps/stairs over risky trick-jump whiffs */
+                    if (b->goal_type == JB_GOAL_BM_DEPOSIT)
+                        cost *= is_sig ? 1.35f : 2.20f;
+                }
+            }
+            else
+            {
+                if (e->is_hint)
+                    cost *= 1.65f; /* Prefer verified walked trails over .nod hints */
+                if (e->failures > 0)
+                    cost *= (1.0f + e->failures * 3.5f);
+                if (e->move_type == JB_EDGE_JUMP)
+                    cost *= 1.15f;
+                if (e->move_type == JB_EDGE_LADDER)
+                    cost *= 1.35f;
+            }
             if (b && JB_NavIsTaboo(b, nxt))
                 cost += 2200.0f;
 
@@ -5063,8 +6278,8 @@ static qboolean jb_edge_is_special_move(int from, int to)
     jb_edge_t *e = jb_nav_find_edge(from, to);
     if (!e)
         return false;
-    return (e->move_type == JB_EDGE_JUMP || e->move_type == JB_EDGE_DROP ||
-            e->move_type == JB_EDGE_LADDER) ? true : false;
+    return (e->move_type == JB_EDGE_JUMP || e->move_type == JB_EDGE_TRICK ||
+            e->move_type == JB_EDGE_DROP || e->move_type == JB_EDGE_LADDER) ? true : false;
 }
 
 /* Multi-hop path string-pulling / shortcutting: eliminates redundant zigzag nodes on the same floor
@@ -5915,29 +7130,140 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
 
     VectorClear(wish_dir);
     VectorClear(ladder_dir);
+    if (!JB_BehavEnabled(JB_BEHAV_MOVE))
+    {
+        ucmd->forwardmove = 0;
+        ucmd->sidemove = 0;
+        ucmd->upmove = 0;
+        b->stuck_ref_time = level.time;
+        b->stuck_accum = 0.0f;
+        JB_NavResetBoxTrap(b, bot_ent->s.origin);
+        VectorClear(wish_move_out);
+        return;
+    }
     on_ladder = jb_is_on_ladder_ex(bot_ent, ladder_dir);
 
     /* ---------------------------------------------------------------------
-     * 0. Active JB_EDGE_JUMP lifecycle: landing completion + Q2 air-control
+     * 0. Active JB_EDGE_JUMP / JB_EDGE_TRICK lifecycle: double-jump second tap,
+     *    landing/whiff classification & exact Q2 PM_AirAccelerate air-control
      * --------------------------------------------------------------------- */
     if (b->air_jumping)
     {
-        if (on_ladder || bot_ent->waterlevel >= 2 || (level.time - b->jump_start_time) > 3.2f)
+        qboolean is_trick = (b->trick_phase == JB_TPHASE_AIR || b->trick_phase == JB_TPHASE_DOUBLE_TAP) ? true : false;
+        const jb_trick_meta_t *active_tm = (is_trick && b->trick_idx >= 0 && b->trick_idx < jb_nav.num_tricks)
+            ? &jb_nav.tricks[b->trick_idx] : NULL;
+
+        if (!bot_ent->groundentity)
+            b->trick_jump_released = true;
+
+        /* JB_TRICK_DOUBLE intermediate step touch: bypass 0.35s jump_cooldown and immediately fire tap #2! */
+        if (b->trick_phase == JB_TPHASE_DOUBLE_TAP && !b->trick_double_fired &&
+            b->trick_jump_released && bot_ent->groundentity && active_tm &&
+            (level.time - b->jump_start_time) >= 0.08f && (level.time - b->jump_start_time) <= 0.72f)
         {
-            b->air_jumping = false;
+            float d_land = jb_dist2d(bot_ent->s.origin, active_tm->landing_pos);
+            float d_step = jb_dist2d(bot_ent->s.origin, active_tm->apex_pos);
+            if (d_step <= 105.0f && (d_land > 48.0f || bot_ent->s.origin[2] < active_tm->landing_pos[2] - 18.0f))
+            {
+                vec3_t to_l, wish_d;
+                VectorSubtract(active_tm->landing_pos, bot_ent->s.origin, to_l);
+                to_l[2] = 0.0f;
+                if (VectorLength(to_l) > 4.0f)
+                {
+                    VectorNormalize(to_l);
+                    VectorCopy(to_l, wish_d);
+                }
+                else
+                {
+                    vec3_t la;
+                    VectorSet(la, 0.0f, b->jump_launch_yaw, 0.0f);
+                    AngleVectors(la, wish_d, NULL, NULL);
+                    wish_d[2] = 0.0f;
+                    VectorNormalize(wish_d);
+                }
+                jb_project_wish_to_ucmd(b, wish_d, 380.0f, ucmd);
+                ucmd->upmove = 280;
+                b->jump_cooldown = 0.0f; /* Explicit double-jump second-tap cooldown bypass! */
+                b->trick_double_fired = true;
+                b->trick_jump_released = false;
+                b->trick_phase = JB_TPHASE_AIR;
+                if (b->path_len > 0 && b->path_idx < b->path_len &&
+                    jb_nav.nodes && jb_nav.nodes[b->path[b->path_idx]].type == JB_NODE_AIR)
+                {
+                    b->prev_node = b->path[b->path_idx];
+                    b->path_idx++;
+                    b->last_path_idx = b->path_idx;
+                    b->path_progress_time = level.time;
+                }
+                VectorCopy(wish_d, wish_move_out);
+                return;
+            }
         }
-        else if (bot_ent->groundentity && (level.time - b->jump_start_time) > 0.12f)
+
+        if (on_ladder || bot_ent->waterlevel >= 2 || (level.time - b->jump_start_time) > (is_trick ? 2.6f : 3.2f))
         {
-            /* Landed cleanly — credit verified jump edge if we reached the landing zone */
-            if (jb_nav.nodes && b->jump_land_node >= 0 && b->jump_land_node < jb_nav.num_nodes &&
-                jb_dist3d(bot_ent->s.origin, jb_nav.nodes[b->jump_land_node].origin) < 115.0f)
+            if (is_trick && b->trick_idx >= 0)
+            {
+                b->trick_whiffs++;
+                JB_NavRecordTrickResult(b, b->trick_idx, false);
+                b->path_len = 0;
+                b->path_idx = 0;
+                b->next_path_time = 0.0f;
+            }
+            b->air_jumping = false;
+            b->trick_phase = JB_TPHASE_NONE;
+            b->trick_idx = -1;
+        }
+        else if (bot_ent->groundentity && (level.time - b->jump_start_time) > 0.14f)
+        {
+            qboolean landed_ok = false;
+            if (jb_nav.nodes && b->jump_land_node >= 0 && b->jump_land_node < jb_nav.num_nodes)
+            {
+                float d2l = jb_dist2d(bot_ent->s.origin, jb_nav.nodes[b->jump_land_node].origin);
+                float dzl = fabsf(bot_ent->s.origin[2] - jb_nav.nodes[b->jump_land_node].origin[2]);
+                if ((is_trick && d2l < 110.0f && dzl < 40.0f) || (!is_trick && jb_dist3d(bot_ent->s.origin, jb_nav.nodes[b->jump_land_node].origin) < 115.0f))
+                    landed_ok = true;
+            }
+            if (landed_ok)
             {
                 JB_NavRecordEdgeResult(b->jump_from_node, b->jump_to_node, true);
                 if (b->jump_to_node != b->jump_land_node)
                     JB_NavRecordEdgeResult(b->jump_to_node, b->jump_land_node, true);
+                if (is_trick && b->trick_idx >= 0)
+                {
+                    b->tricks_landed++;
+                    JB_NavRecordTrickResult(b, b->trick_idx, true);
+                }
+            }
+            else if (is_trick && b->trick_idx >= 0)
+            {
+                /* Whiffed trick attempt: increment per-bot cap (1-2 tries -> 15s taboo), never prune protected edge! */
+                b->trick_whiffs++;
+                JB_NavRecordTrickResult(b, b->trick_idx, false);
+                b->path_len = 0;
+                b->path_idx = 0;
+                b->next_path_time = 0.0f;
             }
             b->air_jumping = false;
+            b->trick_phase = JB_TPHASE_NONE;
+            b->trick_idx = -1;
         }
+    }
+
+    /* Reset stale RUNUP/LAUNCH trick phase if bot re-pathed away or timed out (>1.8s) */
+    if ((b->trick_phase == JB_TPHASE_RUNUP || b->trick_phase == JB_TPHASE_LAUNCH) &&
+        ((level.time - b->trick_phase_start) > 1.8f || escaping || on_ladder || b->path_len == 0))
+    {
+        if (b->trick_idx >= 0 && (level.time - b->trick_phase_start) > 1.8f)
+        {
+            b->trick_whiffs++;
+            JB_NavRecordTrickResult(b, b->trick_idx, false);
+            b->path_len = 0;
+            b->path_idx = 0;
+            b->next_path_time = 0.0f;
+        }
+        b->trick_phase = JB_TPHASE_NONE;
+        b->trick_idx = -1;
     }
 
     /* Jump-pad (trigger_push) airborne ride: hold pure zero-drift flight heading through mid-air booster
@@ -6002,14 +7328,20 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
         }
     }
 
-    /* Mid-air Quake 2 / Kingpin air-control steering through JB_NODE_AIR -> landing */
+    /* Mid-air Quake 2 / Kingpin PM_AirAccelerate air-control steering through JB_NODE_AIR -> landing */
     if (!bot_ent->groundentity && !on_ladder && bot_ent->waterlevel < 2 && jb_nav.nodes &&
         (b->air_jumping || (b->path_len > 0 && b->path_idx < b->path_len &&
                             b->path[b->path_idx] >= 0 && b->path[b->path_idx] < jb_nav.num_nodes &&
                             jb_nav.nodes[b->path[b->path_idx]].type == JB_NODE_AIR)))
     {
         vec3_t air_target, vel2d, air_ang;
-        float target_yaw, vel_yaw, turn_err, air_wish_yaw, spd2d;
+        float target_yaw, vel_yaw = b->jump_launch_yaw, turn_err = 0.0f, air_wish_yaw, spd2d;
+        qboolean is_curved_trick = false;
+        const jb_trick_meta_t *active_tm = (b->trick_idx >= 0 && b->trick_idx < jb_nav.num_tricks)
+            ? &jb_nav.tricks[b->trick_idx] : NULL;
+
+        if (active_tm && active_tm->subtype == JB_TRICK_CURVED_RAMP)
+            is_curved_trick = true;
 
         if (b->path_len > 0 && b->path_idx < b->path_len &&
             b->path[b->path_idx] >= 0 && b->path[b->path_idx] < jb_nav.num_nodes)
@@ -6032,18 +7364,29 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
         VectorSet(vel2d, bot_ent->velocity[0], bot_ent->velocity[1], 0.0f);
         spd2d = VectorLength(vel2d);
 
-        /* Quake 2 / Kingpin PM_AirAccelerate clamps wishspd to 30u/s: pressing ~perpendicular
-         * to current velocity toward the turn side maximizes lateral curve around corners! */
+        /* Exact Quake 2 / Kingpin PM_AirAccelerate physics (pmove.c:553):
+         * wishspd is clamped to 30 u/s and accel applies ONLY when DotProduct(vel, wishdir) < 30!
+         * Steering wishdir at vel_yaw +/- arccos(26 / spd2d) (~85..96 deg) turns tightly while gaining speed! */
         if (spd2d > 75.0f)
         {
+            float ratio = 26.0f / spd2d;
+            float opt_deg;
+            if (ratio < 0.0f) ratio = 0.0f;
+            if (ratio > 0.99f) ratio = 0.99f;
+            opt_deg = acosf(ratio) * (180.0f / JB_PI);
+
             vel_yaw = JB_AngleMod(vectoyaw(vel2d));
             turn_err = JB_AngleDiff(target_yaw, vel_yaw);
-            if (fabsf(turn_err) > 5.0f)
+            if (fabsf(turn_err) > 4.0f)
             {
-                float offset = turn_err * 2.2f;
-                if (offset > 92.0f)  offset = 92.0f;
-                if (offset < -92.0f) offset = -92.0f;
-                air_wish_yaw = JB_AngleMod(vel_yaw + offset);
+                float steer_deg = opt_deg;
+                if (fabsf(turn_err) > 45.0f && steer_deg < 96.0f)
+                    steer_deg = 96.0f;
+                else if (fabsf(turn_err) > 25.0f && steer_deg < 88.0f)
+                    steer_deg = 88.0f;
+                else if (fabsf(turn_err) < 15.0f)
+                    steer_deg = opt_deg * (0.45f + 0.55f * (fabsf(turn_err) / 15.0f));
+                air_wish_yaw = JB_AngleMod(vel_yaw + (turn_err > 0.0f ? steer_deg : -steer_deg));
             }
             else
             {
@@ -6060,20 +7403,33 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
         wish_dir[2] = 0.0f;
         VectorNormalize(wish_dir);
 
-        /* Smoothly look into the air-strafe turn when not aiming at an enemy */
+        /* Smooth curve-following view yaw sweep (vel_yaw -> target_yaw) instead of snapping to landing! */
         if (!b->enemy)
         {
-            b->ideal_angles[YAW] = target_yaw;
+            if (spd2d > 75.0f && (is_curved_trick || fabsf(turn_err) > 35.0f))
+            {
+                float lead = turn_err;
+                if (lead > 55.0f)  lead = 55.0f;
+                if (lead < -55.0f) lead = -55.0f;
+                b->ideal_angles[YAW] = JB_AngleMod(vel_yaw + lead);
+            }
+            else
+            {
+                b->ideal_angles[YAW] = target_yaw;
+            }
             b->ideal_angles[PITCH] = 0.0f;
         }
 
         jb_project_wish_to_ucmd(b, wish_dir, 380.0f, ucmd);
-        ucmd->upmove = 0;
+        ucmd->upmove = 0; /* Release jump immediately in air so PMF_JUMP_HELD clears for double-jumps */
+        b->trick_jump_released = true;
         VectorCopy(wish_dir, wish_move_out);
         return;
     }
 
-    /* Detect upcoming or active JB_EDGE_JUMP on path: run up at speed & trigger crisp takeoff at lip! */
+    /* Detect upcoming or active JB_EDGE_JUMP / JB_EDGE_TRICK on path:
+     *   - JB_EDGE_TRICK: route to runup_pos if slow/misaligned, accelerate past 185u/s clamp to full speed,
+     *     fire ramp-boosted or lip takeoff, and hand off to Q2 air-strafe / double-jump state machine! */
     if (!escaping && !b->air_jumping && !on_ladder && bot_ent->groundentity && jb_nav.nodes &&
         b->path_len > 0 && b->path_idx < b->path_len)
     {
@@ -6086,7 +7442,7 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
             int a = b->path[b->path_idx];
             int nxt = b->path[b->path_idx + 1];
             jb_edge_t *cand = jb_nav_find_edge(a, nxt);
-            if (cand && cand->move_type == JB_EDGE_JUMP)
+            if (cand && (cand->move_type == JB_EDGE_JUMP || cand->move_type == JB_EDGE_TRICK))
             {
                 n_takeoff = a;
                 n_next = nxt;
@@ -6100,7 +7456,7 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
             int from_c = (b->prev_node >= 0) ? b->prev_node : b->cur_node;
             int nxt = b->path[b->path_idx];
             jb_edge_t *cand = jb_nav_find_edge(from_c, nxt);
-            if (cand && cand->move_type == JB_EDGE_JUMP)
+            if (cand && (cand->move_type == JB_EDGE_JUMP || cand->move_type == JB_EDGE_TRICK))
             {
                 n_takeoff = from_c;
                 n_next = nxt;
@@ -6113,94 +7469,284 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
 
         if (je && n_takeoff >= 0 && n_next >= 0)
         {
+            qboolean is_trick_edge = (je->move_type == JB_EDGE_TRICK) ? true : false;
+            const jb_trick_meta_t *tm = (is_trick_edge && je->trick_idx >= 0 && je->trick_idx < jb_nav.num_tricks)
+                ? &jb_nav.tricks[je->trick_idx] : NULL;
             float d_lip = jb_dist2d(bot_ent->s.origin, jb_nav.nodes[n_takeoff].origin);
             float dz_lip = fabsf(bot_ent->s.origin[2] - jb_nav.nodes[n_takeoff].origin[2]);
             float spd2d = sqrtf(bot_ent->velocity[0] * bot_ent->velocity[0] +
                                 bot_ent->velocity[1] * bot_ent->velocity[1]);
-            float req_spd = je->launch_speed * 0.55f;
-            if (req_spd > 185.0f) req_spd = 185.0f;
+            float req_spd;
+            qboolean ready_to_launch = false;
 
-            if (d_lip < 160.0f && dz_lip < 48.0f)
+            if (is_trick_edge)
+            {
+                /* Lift the 185 u/s clamp for JB_EDGE_TRICK! Require full run-up momentum! */
+                float lspd = tm ? tm->launch_speed : je->launch_speed;
+                req_spd = lspd * 0.80f;
+                if (req_spd < 235.0f) req_spd = 235.0f;
+                if (req_spd > 285.0f) req_spd = 285.0f;
+            }
+            else
+            {
+                req_spd = je->launch_speed * 0.55f;
+                if (req_spd > 185.0f) req_spd = 185.0f;
+            }
+
+            if (d_lip < (is_trick_edge ? 260.0f : 160.0f) && dz_lip < 64.0f)
                 approach_takeoff = true;
 
-            if (d_lip <= (at_takeoff_node ? 54.0f : 42.0f) && dz_lip <= 40.0f &&
-                (spd2d >= req_spd || d_lip <= 26.0f || je->launch_speed < 90.0f))
+            /* JB_EDGE_TRICK run-up & acceleration phase (RUNUP -> LAUNCH) */
+            if (is_trick_edge && tm && d_lip < 260.0f && dz_lip < 96.0f)
             {
-                /* Safety belt: never execute a bogus jump edge on walkable stairs or under low overhangs! */
-                qboolean skip_stair_jump = false;
-                if (n_land >= 0 && n_land < jb_nav.num_nodes &&
-                    jb_nav.nodes[n_next].type != JB_NODE_AIR &&
-                    jb_can_walk_stairs_between(bot_ent->s.origin, jb_nav.nodes[n_land].origin, bot_ent))
+                float d_run = jb_dist2d(bot_ent->s.origin, tm->runup_pos);
+                vec3_t to_lip;
+                float lip_yaw, align_err, vel_align = 180.0f;
+
+                VectorSubtract(jb_nav.nodes[n_takeoff].origin, bot_ent->s.origin, to_lip);
+                to_lip[2] = 0.0f;
+                lip_yaw = (VectorLength(to_lip) > 8.0f) ? JB_AngleMod(vectoyaw(to_lip)) : tm->launch_yaw;
+                align_err = fabsf(JB_AngleDiff(lip_yaw, tm->launch_yaw));
+                if (spd2d > 40.0f)
+                    vel_align = fabsf(JB_AngleDiff(JB_AngleMod(vectoyaw(bot_ent->velocity)), tm->launch_yaw));
+
+                if (b->trick_idx != je->trick_idx || b->trick_phase == JB_TPHASE_NONE)
                 {
-                    je->move_type = JB_EDGE_STEP;
-                    skip_stair_jump = true;
+                    b->trick_idx = je->trick_idx;
+                    b->trick_from_node = n_takeoff;
+                    b->trick_to_node = n_next;
+                    b->trick_land_node = n_land;
+                    b->trick_phase_start = level.time;
+                    /* If standing slow/misaligned right on the lip AND runup_pos is directly walkable nearby, back out briefly
+                     * (never U-turn backward down a ramp while actively carrying cash to deposit!) */
+                    if (b->goal_type != JB_GOAL_BM_DEPOSIT &&
+                        d_lip < 92.0f && (spd2d < req_spd * 0.78f || vel_align > 52.0f) &&
+                        d_run > 48.0f && d_run <= 175.0f &&
+                        jb_dist2d(tm->runup_pos, jb_nav.nodes[n_takeoff].origin) >= 72.0f &&
+                        JB_NavCanWalkDirect(bot_ent, bot_ent->s.origin, tm->runup_pos))
+                    {
+                        b->trick_phase = JB_TPHASE_RUNUP;
+                    }
+                    else
+                    {
+                        b->trick_phase = JB_TPHASE_LAUNCH;
+                    }
                 }
-                else
+
+                if (b->trick_phase == JB_TPHASE_RUNUP)
                 {
-                    vec3_t head_end;
-                    trace_t tr_head;
-                    VectorCopy(bot_ent->s.origin, head_end);
-                    head_end[2] += 40.0f;
-                    tr_head = gi.trace(bot_ent->s.origin, tv(-15.0f, -15.0f, 0.0f), tv(15.0f, 15.0f, 46.0f), head_end, bot_ent, MASK_PLAYERSOLID);
-                    if (tr_head.fraction < 0.85f || tr_head.startsolid)
+                    if (d_run <= 52.0f || (d_lip >= 110.0f && align_err <= 32.0f) ||
+                        (level.time - b->trick_phase_start) > 1.1f)
+                    {
+                        b->trick_phase = JB_TPHASE_LAUNCH;
+                        b->trick_phase_start = level.time;
+                    }
+                    else
+                    {
+                        vec3_t to_r;
+                        VectorSubtract(tm->runup_pos, bot_ent->s.origin, to_r);
+                        to_r[2] = 0.0f;
+                        if (VectorLength(to_r) > 6.0f)
+                        {
+                            VectorNormalize(to_r);
+                            VectorCopy(to_r, wish_dir);
+                            if (!b->enemy && level.time >= b->kill_linger_until)
+                            {
+                                b->ideal_angles[YAW] = JB_AngleMod(vectoyaw(wish_dir));
+                                b->ideal_angles[PITCH] = 0.0f;
+                            }
+                            jb_project_wish_to_ucmd(b, wish_dir, 360.0f, ucmd);
+                            ucmd->upmove = 0;
+                            VectorCopy(wish_dir, wish_move_out);
+                            return;
+                        }
+                    }
+                }
+
+                if (b->trick_phase == JB_TPHASE_LAUNCH)
+                {
+                    qboolean ramp_sub = (tm->subtype == JB_TRICK_RAMP || tm->subtype == JB_TRICK_CURVED_RAMP) ? true : false;
+                    qboolean heading_ok = (vel_align <= 36.0f || align_err <= 32.0f) ? true : false;
+                    /* Trigger ramp-boost takeoff ONLY when velocity/heading is aligned along launch_yaw! */
+                    if (heading_ok &&
+                        ((ramp_sub && d_lip <= 62.0f && dz_lip <= 48.0f && bot_ent->velocity[2] >= 70.0f && spd2d >= req_spd * 0.82f) ||
+                         (d_lip <= (at_takeoff_node ? 52.0f : 42.0f) && dz_lip <= 42.0f &&
+                          (spd2d >= req_spd || (d_lip <= 24.0f && spd2d >= 200.0f) || (level.time - b->trick_phase_start) > 1.2f))))
+                    {
+                        ready_to_launch = true;
+                    }
+                    else if (d_lip <= 48.0f && !heading_ok && (level.time - b->trick_phase_start) > 0.70f)
+                    {
+                        /* Overshot or arrived sideways at lip -> abort cleanly & take standard route! */
+                        b->trick_whiffs++;
+                        JB_NavRecordTrickResult(b, je->trick_idx, false);
+                        b->trick_phase = JB_TPHASE_NONE;
+                        b->trick_idx = -1;
+                        b->path_len = 0;
+                        b->path_idx = 0;
+                        b->next_path_time = 0.0f;
+                    }
+                    else if (d_lip <= 155.0f && JB_NavCanWalkDirect(bot_ent, bot_ent->s.origin, jb_nav.nodes[n_takeoff].origin))
+                    {
+                        /* Direct clear sprint run-up to takeoff lip (never skip obstacle feelers around corners!) */
+                        vec3_t run_ang;
+                        float run_yaw = (d_lip > 36.0f) ? lip_yaw : tm->launch_yaw;
+                        if (d_lip > 75.0f && spd2d >= 220.0f && spd2d < 310.0f)
+                        {
+                            /* Subtle 12 deg circle-strafe pre-curve when open to build Q2 speed */
+                            float c_probe = jb_probe_dir(bot_ent, JB_AngleMod(run_yaw + 14.0f), 96.0f, NULL, NULL);
+                            if (c_probe > 0.90f)
+                                run_yaw = JB_AngleMod(run_yaw + 8.0f);
+                        }
+                        VectorSet(run_ang, 0.0f, run_yaw, 0.0f);
+                        AngleVectors(run_ang, wish_dir, NULL, NULL);
+                        wish_dir[2] = 0.0f;
+                        VectorNormalize(wish_dir);
+                        if (!b->enemy && level.time >= b->kill_linger_until)
+                        {
+                            b->ideal_angles[YAW] = run_yaw;
+                            b->ideal_angles[PITCH] = 0.0f;
+                        }
+                        jb_project_wish_to_ucmd(b, wish_dir, 380.0f, ucmd);
+                        ucmd->upmove = 0;
+                        VectorCopy(wish_dir, wish_move_out);
+                        return;
+                    }
+                }
+            }
+            else if (!is_trick_edge)
+            {
+                float dz_land = (n_land >= 0 && n_land < jb_nav.num_nodes)
+                                ? (jb_nav.nodes[n_land].origin[2] - bot_ent->s.origin[2]) : 0.0f;
+                if (je->launch_speed < 90.0f && dz_land > 24.0f && n_land >= 0 && n_land < jb_nav.num_nodes)
+                {
+                    /* Uphill .nod jump node (e.g. kpdm5 44u roof parapet N250->N251): wait until within
+                     * real launch distance of the ledge (<=84u) instead of jumping 125u early on flat roof! */
+                    float d_land_2d = jb_dist2d(bot_ent->s.origin, jb_nav.nodes[n_land].origin);
+                    if (d_land_2d <= 84.0f && (d_lip <= 54.0f || d_land_2d <= 64.0f) &&
+                        (spd2d >= 120.0f || d_land_2d <= 44.0f))
+                        ready_to_launch = true;
+                }
+                else if (d_lip <= (at_takeoff_node ? 54.0f : 42.0f) && dz_lip <= 40.0f &&
+                         (spd2d >= req_spd || d_lip <= 26.0f || je->launch_speed < 90.0f))
+                {
+                    ready_to_launch = true;
+                }
+            }
+            else if (d_lip <= 44.0f && dz_lip <= 42.0f && (spd2d >= req_spd || d_lip <= 24.0f))
+            {
+                ready_to_launch = true;
+            }
+
+            if (ready_to_launch)
+            {
+                /* Safety belt for ordinary JB_EDGE_JUMP: never demote or cancel protected JB_EDGE_TRICK! */
+                qboolean skip_stair_jump = false;
+                if (!is_trick_edge)
+                {
+                    if (n_land >= 0 && n_land < jb_nav.num_nodes &&
+                        jb_nav.nodes[n_next].type != JB_NODE_AIR &&
+                        jb_can_walk_stairs_between(bot_ent->s.origin, jb_nav.nodes[n_land].origin, bot_ent))
+                    {
+                        je->move_type = JB_EDGE_STEP;
                         skip_stair_jump = true;
+                    }
+                    else
+                    {
+                        vec3_t head_end;
+                        trace_t tr_head;
+                        VectorCopy(bot_ent->s.origin, head_end);
+                        head_end[2] += 40.0f;
+                        tr_head = gi.trace(bot_ent->s.origin, tv(-15.0f, -15.0f, 0.0f), tv(15.0f, 15.0f, 46.0f), head_end, bot_ent, MASK_PLAYERSOLID);
+                        if (tr_head.fraction < 0.85f || tr_head.startsolid)
+                            skip_stair_jump = true;
+                    }
                 }
 
                 if (!skip_stair_jump)
                 {
-                vec3_t launch_ang, dir_next;
-                float lyaw;
+                    vec3_t launch_ang, dir_next;
+                    float lyaw;
 
-                VectorSubtract(jb_nav.nodes[n_next].origin, bot_ent->s.origin, dir_next);
-                dir_next[2] = 0.0f;
-                if (je->launch_speed > 20.0f)
-                {
-                    lyaw = je->launch_yaw;
-                    /* For straight jumps without an air bend, gently bias toward live target bearing */
-                    if (jb_nav.nodes[n_next].type != JB_NODE_AIR && VectorLength(dir_next) > 12.0f)
+                    VectorSubtract(jb_nav.nodes[n_next].origin, bot_ent->s.origin, dir_next);
+                    dir_next[2] = 0.0f;
+                    if (is_trick_edge && tm)
                     {
-                        float dy = JB_AngleDiff(vectoyaw(dir_next), lyaw);
-                        lyaw = JB_AngleMod(lyaw + dy * 0.45f);
+                        lyaw = tm->launch_yaw;
+                        if (tm->subtype == JB_TRICK_RAMP || tm->subtype == JB_TRICK_STRAFE)
+                        {
+                            if (jb_nav.nodes[n_next].type != JB_NODE_AIR && VectorLength(dir_next) > 12.0f)
+                            {
+                                float dy = JB_AngleDiff(vectoyaw(dir_next), lyaw);
+                                lyaw = JB_AngleMod(lyaw + dy * 0.35f);
+                            }
+                        }
                     }
-                }
-                else
-                {
-                    lyaw = (VectorLength(dir_next) > 4.0f) ? JB_AngleMod(vectoyaw(dir_next)) : b->cur_angles[YAW];
-                }
+                    else if (je->launch_speed > 20.0f)
+                    {
+                        lyaw = je->launch_yaw;
+                        /* For straight jumps without an air bend, gently bias toward live target bearing */
+                        if (jb_nav.nodes[n_next].type != JB_NODE_AIR && VectorLength(dir_next) > 12.0f)
+                        {
+                            float dy = JB_AngleDiff(vectoyaw(dir_next), lyaw);
+                            lyaw = JB_AngleMod(lyaw + dy * 0.45f);
+                        }
+                    }
+                    else
+                    {
+                        lyaw = (VectorLength(dir_next) > 4.0f) ? JB_AngleMod(vectoyaw(dir_next)) : b->cur_angles[YAW];
+                    }
 
-                VectorSet(launch_ang, 0.0f, lyaw, 0.0f);
-                AngleVectors(launch_ang, wish_dir, NULL, NULL);
-                wish_dir[2] = 0.0f;
-                VectorNormalize(wish_dir);
+                    VectorSet(launch_ang, 0.0f, lyaw, 0.0f);
+                    AngleVectors(launch_ang, wish_dir, NULL, NULL);
+                    wish_dir[2] = 0.0f;
+                    VectorNormalize(wish_dir);
 
-                if (!b->enemy && level.time >= b->kill_linger_until)
-                {
-                    b->ideal_angles[YAW] = lyaw;
-                    b->ideal_angles[PITCH] = 0.0f;
-                }
+                    if (!b->enemy && level.time >= b->kill_linger_until)
+                    {
+                        b->ideal_angles[YAW] = lyaw;
+                        b->ideal_angles[PITCH] = 0.0f;
+                    }
 
-                jb_project_wish_to_ucmd(b, wish_dir, 380.0f, ucmd);
-                ucmd->upmove = 280;
-                b->jump_cooldown = level.time + 0.35f;
+                    jb_project_wish_to_ucmd(b, wish_dir, 380.0f, ucmd);
+                    ucmd->upmove = 280;
+                    b->jump_cooldown = (is_trick_edge && tm && tm->subtype == JB_TRICK_DOUBLE) ? 0.0f : (level.time + 0.35f);
 
-                b->air_jumping = true;
-                b->jump_from_node = n_takeoff;
-                b->jump_to_node = n_next;
-                b->jump_land_node = n_land;
-                b->jump_launch_yaw = lyaw;
-                b->jump_launch_speed = je->launch_speed;
-                b->jump_start_time = level.time;
+                    b->air_jumping = true;
+                    b->jump_from_node = n_takeoff;
+                    b->jump_to_node = n_next;
+                    b->jump_land_node = n_land;
+                    b->jump_launch_yaw = lyaw;
+                    b->jump_launch_speed = je->launch_speed;
+                    b->jump_start_time = level.time;
+                    if (is_trick_edge)
+                    {
+                        b->tricks_attempted++;
+                        b->trick_idx = je->trick_idx;
+                        b->trick_from_node = n_takeoff;
+                        b->trick_to_node = n_next;
+                        b->trick_land_node = n_land;
+                        b->trick_phase = (tm && tm->subtype == JB_TRICK_DOUBLE) ? JB_TPHASE_DOUBLE_TAP : JB_TPHASE_AIR;
+                        b->trick_phase_start = level.time;
+                        b->trick_jump_released = false;
+                        b->trick_double_fired = false;
+                    }
+                    else
+                    {
+                        b->trick_phase = JB_TPHASE_NONE;
+                        b->trick_idx = -1;
+                    }
 
-                if (!at_takeoff_node)
-                {
-                    b->prev_node = n_takeoff;
-                    b->path_idx++;
-                    b->last_path_idx = b->path_idx;
-                    b->path_progress_time = level.time;
-                }
+                    if (!at_takeoff_node)
+                    {
+                        b->prev_node = n_takeoff;
+                        b->path_idx++;
+                        b->last_path_idx = b->path_idx;
+                        b->path_progress_time = level.time;
+                    }
 
-                VectorCopy(wish_dir, wish_move_out);
-                return;
+                    VectorCopy(wish_dir, wish_move_out);
+                    return;
                 }
             }
         }
@@ -6321,7 +7867,10 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
         qboolean in_water_lad = (bot_ent->waterlevel >= 1) ? true : false;
         /* NEVER descend while submerged/wading in canal water — always climb straight out! */
         qboolean descending = (!in_water_lad && has_target && desired_pos[2] < bot_ent->s.origin[2] - 24.0f) ? true : false;
-        qboolean near_top = (!descending && has_target &&
+        qboolean has_higher_wp = (jb_nav.nodes && b->path_len > 0 && b->path_idx + 1 < b->path_len &&
+                                  b->path[b->path_idx + 1] >= 0 && b->path[b->path_idx + 1] < jb_nav.num_nodes &&
+                                  jb_nav.nodes[b->path[b->path_idx + 1]].origin[2] > desired_pos[2] + 32.0f) ? true : false;
+        qboolean near_top = (!descending && !has_higher_wp && has_target &&
                              desired_pos[2] >= bot_ent->s.origin[2] - 12.0f &&
                              (desired_pos[2] - bot_ent->s.origin[2]) < 44.0f &&
                              VectorLength(wish_dir) > 0.1f) ? true : false;
@@ -6402,7 +7951,8 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
             /* Full-power drive into ladder rungs so PM_LadderMove / PM_WaterMove climbs out cleanly! */
             jb_project_wish_to_ucmd(b, climb_dir, (near_top || in_water_lad) ? 360.0f : 310.0f, ucmd);
             /* Kingpin PM_CheckSpecialMovement requires cmd->angles[YAW] (flatforward 1u trace!) to face
-             * the ladder rungs to set pml.ladder=true — ALWAYS align yaw squarely into ladder_dir in water! */
+             * the ladder rungs to set pml.ladder=true — align yaw squarely into rungs whenever not
+             * actively shooting a live visible enemy (including remembered enemy_lost_time > 0)! */
             if (in_water_lad)
             {
                 b->ideal_angles[YAW] = (VectorLength(ladder_dir) > 0.1f)
@@ -6410,7 +7960,7 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
                 b->ideal_angles[PITCH] = -16.0f;
                 b->gaze_mode = JB_GAZE_ALERT;
             }
-            else if (!b->enemy)
+            else if (!b->enemy || b->enemy_lost_time > 0.0f)
             {
                 b->ideal_angles[YAW] = (VectorLength(climb_dir) > 0.1f)
                                        ? JB_AngleMod(vectoyaw(climb_dir)) : desired_yaw;
@@ -6454,10 +8004,12 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
                 {
                     approaching_ladder = true;
                 }
-                /* Also drive dead-center onto flush trigger_push jump pads without feeler/corridor rim deflection! */
-                if (!approaching_ladder && wn >= 0 && wn < jb_nav.num_nodes &&
-                    b->path_idx + 1 < b->path_len && d2_lad < 140.0f &&
-                    JB_NavGetEdgeInfo(wn, b->path[b->path_idx + 1], &et, NULL, NULL) && et == JB_EDGE_TELEPORT)
+                /* Also drive dead-center onto flush trigger_push jump pads and vertical elevators without rim deflection! */
+                if (!approaching_ladder && wn >= 0 && wn < jb_nav.num_nodes && d2_lad < 140.0f &&
+                    ((b->path_idx + 1 < b->path_len &&
+                      ((JB_NavGetEdgeInfo(wn, b->path[b->path_idx + 1], &et, NULL, NULL) && et == JB_EDGE_TELEPORT) ||
+                       JB_NavFindElevatorForEdge(wn, b->path[b->path_idx + 1]) >= 0)) ||
+                     (b->prev_node >= 0 && JB_NavFindElevatorForEdge(b->prev_node, wn) >= 0)))
                 {
                     near_takeoff = true;
                     center_ok = false;
@@ -6788,27 +8340,73 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
     if (!has_target && !escaping && best_score < 0.55f)
         b->explore_lock_until = 0.0f;
 
+    /* Step back slightly if standing right in front of an outward-opening Kingpin func_door_rotating! */
+    if (bot_ent->groundentity && !escaping && VectorLength(wish_dir) > 0.1f)
+    {
+        vec3_t d_eye, d_end;
+        trace_t dtr;
+        VectorSet(d_eye, bot_ent->s.origin[0], bot_ent->s.origin[1], bot_ent->s.origin[2] + 18.0f);
+        VectorMA(d_eye, 46.0f, wish_dir, d_end);
+        dtr = gi.trace(d_eye, vec3_origin, vec3_origin, d_end, bot_ent, MASK_SOLID);
+        if (dtr.fraction < 1.0f && dtr.ent && dtr.ent->inuse && dtr.ent->classname &&
+            strcmp(dtr.ent->classname, "func_door_rotating") == 0)
+        {
+            edict_t *dm = (dtr.ent->teammaster && dtr.ent->teammaster->inuse) ? dtr.ent->teammaster : dtr.ent;
+            if (dm->moveinfo.state == STATE_UP || dm->moveinfo.state == STATE_DOWN)
+            {
+                VectorScale(wish_dir, -1.0f, wish_dir);
+                base_speed = 160.0f;
+                b->stuck_ref_time = level.time;
+                b->stuck_accum = 0.0f;
+            }
+        }
+    }
+
     jb_project_wish_to_ucmd(b, wish_dir, base_speed, ucmd);
 
-    /* Jump / crouch / swim / ladder top-lip vault vertical controls */
+    /* Jump / crouch / swim / corridor travel-hop / ladder top-lip vault vertical controls */
     if (just_left_ladder || (approaching_ladder && bot_ent->waterlevel >= 1))
     {
         ucmd->upmove = 320; /* Full-power water-jump onto dock / ladder latch / vault cleanly over top lip */
+    }
+    else if (bot_ent->waterlevel >= 3)
+    {
+        ucmd->upmove = 280; /* Clean fast surface swim when fully submerged so bots never drown */
     }
     else if (bot_ent->waterlevel >= 2 ||
              (bot_ent->waterlevel >= 1 && has_target && desired_pos[2] > bot_ent->s.origin[2] + 8.0f))
     {
         ucmd->upmove = 240; /* Smooth open-river surface swim without bobbing into overheads */
     }
-    else if (b->crouch_until > level.time)
+    else if (b->crouch_until > level.time || b->crouch_tap_until > level.time)
     {
         ucmd->upmove = -200;
     }
-    else if (want_jump && b->jump_cooldown < level.time && bot_ent->groundentity &&
+    else if (want_jump && JB_BehavEnabled(JB_BEHAV_JUMPPADS) && b->jump_cooldown < level.time && bot_ent->groundentity &&
              (force_ledge_jump ? (b->stuck_accum < 0.75f) : (b->stuck_accum < 0.25f)))
     {
         ucmd->upmove = 280;
         b->jump_cooldown = level.time + (force_ledge_jump ? 0.55f : 0.95f);
+    }
+    else if (JB_BehavEnabled(JB_BEHAV_JUMPPADS) && !b->enemy && b->profile.jump_rate >= 0.14f &&
+             bot_ent->groundentity && bot_ent->waterlevel == 0 && !escaping && !approach_takeoff &&
+             b->stuck_accum < 0.10f && b->jump_cooldown < level.time && base_speed >= 280.0f && center_ok)
+    {
+        /* Corridor travel hops for high-jump personas on clear flat straightaways (>=260u clearance) */
+        float spd2d = sqrtf(bot_ent->velocity[0] * bot_ent->velocity[0] + bot_ent->velocity[1] * bot_ent->velocity[1]);
+        if (spd2d > 220.0f && random() < (b->profile.jump_rate - 0.10f) * 0.045f)
+        {
+            qboolean step_h = false, haz_h = false;
+            if (jb_probe_dir(bot_ent, best_yaw, 260.0f, &step_h, &haz_h) >= 0.95f && !haz_h)
+            {
+                ucmd->upmove = 270;
+                b->jump_cooldown = level.time + 1.60f + random() * 1.0f;
+            }
+        }
+        else
+        {
+            ucmd->upmove = 0;
+        }
     }
     else
     {

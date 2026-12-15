@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: kp2_nycdm3_urban (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -82 593 372 30 733 372 16 798 416 19 842 404 51.4 299 260 2 none | joyeuse
+trick strafe -222 843 388 -122 744 372 -81 671 416 67 457 404 -60.1 313 256 2 none | joyeuse

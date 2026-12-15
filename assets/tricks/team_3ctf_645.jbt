@@ -1,0 +1,23 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_3ctf_645 (21 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 17 1501 90 -169 1445 90 -304 1453 135 -346 1461 146 -179.4 325 333 5 hmg | titan louie68
+trick ramp -96 -1566 88 -227 -1494 88 -331 -1491 144 -350 -1493 149 168.9 302 352 6 hmg | bagged
+trick ramp -16 1571 88 -206 1507 91 -402 1510 180 -480 1518 152 -174.6 316 255 1 hmg | yakumo
+trick curved_ramp -377 1073 152 -230 960 152 -183 870 195 -204 709 172 -57.2 321 247 8 none | yakumo al0 elfor
+trick curved_ramp 506 445 152 431 332 164 337 251 277 312 91 264 -145.2 317 427 4 none | yakumo
+trick strafe -441 -1045 153 -458 -1160 153 -490 -1306 184 -487 -1462 152 -102.2 345 259 6 hmg | bagged rossi kore
+trick double 219 1973 40 126 1851 41 99 1663 77 83 1629 88 -92.9 345 340 3 none | louie68 titan
+trick curved_ramp 324 1014 152 239 938 152 205 864 194 177 857 184 -115.0 305 250 2 none | louie68 joyeuse
+trick double 105 -1378 88 -72 -1412 88 -280 -1453 120 -323 -1465 136 -169.0 316 340 1 hmg | rossi
+trick curved_ramp -285 537 152 -388 562 152 -413 517 186 -379 454 190 -133.1 294 260 3 none | joyeuse elfor
+trick double 56 1688 40 -73 1813 40 -143 1922 88 -143 1957 104 136.0 406 348 2 none | caleb willynelson
+trick ramp 86 4 32 268 76 40 420 120 88 420 120 88 11.6 421 315 1 armor | caleb
+trick curved_ramp -552 458 152 -448 337 154 -334 261 282 -330 88 264 -22.7 358 438 4 none | yakumo
+trick ramp -203 -1756 88 -156 -1929 88 -110 -2175 234 -104 -2298 184 -74.7 294 340 2 safebag | kore
+trick curved_ramp -58 -1784 73 -93 -1876 67 -120 -2027 183 -97 -2144 184 -135.4 319 328 2 shotgun | kore
+trick double 50 -1870 40 -105 -1751 40 -200 -1548 110 -287 -1462 120 117.8 375 341 2 none | bagged kore
+trick double 199 815 184 295 653 152 352 484 214 358 408 232 -73.1 347 246 2 none | elfor
+trick double 512 -79 140 492 -227 152 409 -334 199 351 -506 210 -133.9 338 258 2 none | elfor
+trick curved_ramp 184 -2017 40 26 -1909 42 -105 -1862 77 -174 -1909 80 158.2 335 321 2 none | bdub rossi
+trick ramp -197 -1890 72 -201 -2086 168 -77 -2124 210 10 -2176 184 -39.6 321 340 2 none | cleopatra rossi
+trick strafe -210 744 174 -301 623 154 -411 417 224 -486 273 154 -118.1 344 268 5 none | elfor centurion112

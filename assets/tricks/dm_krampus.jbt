@@ -1,0 +1,8 @@
+# Joybots Demo-Mined Trick-Jump Hints: dm_krampus (6 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 1118 593 -360 1064 476 -357 960 433 -316 930 469 -304 -142.5 310 340 4 none | taint corpus_cal elfor
+trick double 1063 -1195 -360 1149 -1346 -356 1156 -1409 -320 1158 -1447 -307 -68.6 305 340 3 none | cleopatra taint
+trick curved_ramp 849 -138 -328 700 -239 -328 606 -301 -249 468 -256 -232 -145.8 405 340 1 armor | socratez
+trick double 1105 -1273 -360 1132 -1468 -296 1132 -1559 -248 1120 -1604 -232 -90.0 386 340 1 armor | cleopatra
+trick double 1108 -1105 -360 1134 -1301 -358 1141 -1412 -320 1150 -1571 -248 -83.9 323 340 2 none | cleopatra willynelson
+trick curved_ramp -45 577 -232 50 704 -232 113 849 -190 181 927 -227 62.2 414 288 2 none | socratez corpus_cal

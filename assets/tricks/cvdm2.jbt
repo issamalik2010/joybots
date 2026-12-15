@@ -1,0 +1,7 @@
+# Joybots Demo-Mined Trick-Jump Hints: cvdm2 (5 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 259 323 264 150 374 264 82 403 313 32 398 353 163.5 313 256 2 armor | joyeuse mrdamage
+trick ramp 8 556 353 -42 383 353 -53 345 408 -55 343 408 -106.1 301 253 2 armor | joyeuse mrdamage
+trick curved_ramp -26 -490 59 162 -563 125 291 -576 199 402 -554 152 0.5 309 338 2 tommy | joyeuse
+trick double 410 181 264 461 305 267 511 307 289 522 333 329 17.8 294 245 1 armor | krypto
+trick double -220 -342 24 -144 -421 24 -50 -540 57 132 -532 115 -52.8 316 320 2 none | joyeuse

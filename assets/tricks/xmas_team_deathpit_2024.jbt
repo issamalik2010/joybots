@@ -1,0 +1,6 @@
+# Joybots Demo-Mined Trick-Jump Hints: xmas_team_deathpit_2024 (4 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 148 30 259 328 30 259 396 -5 351 405 -5 350 0.0 220 380 2 none | centurion112 elfor
+trick strafe -580 -348 219 -743 -254 221 -818 -195 260 -935 -96 216 138.0 328 255 2 armor | elfor titan
+trick strafe -694 -372 216 -729 -244 216 -711 -100 255 -729 2 217 84.8 339 240 2 safebag | elfor centurion112
+trick strafe -1057 -182 216 -898 -279 218 -805 -332 260 -691 -404 216 -30.4 299 240 2 shotgun | willynelson titan

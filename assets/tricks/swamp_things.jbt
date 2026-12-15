@@ -1,0 +1,13 @@
+# Joybots Demo-Mined Trick-Jump Hints: swamp_things (11 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -276 -131 67 -201 -194 62 -99 -205 112 -52 -127 120 -26.1 241 281 2 cooling | corpus_cal yakumo
+trick curved_ramp 534 129 135 361 76 135 195 47 139 108 88 120 -162.9 365 240 2 hmg | yakumo
+trick double 242 -128 40 234 -260 44 174 -371 96 129 -451 144 -118.1 245 295 1 cooling | bdub
+trick curved_ramp 393 753 58 216 722 58 120 682 149 75 597 120 -170.1 320 388 2 armor | kore
+trick ramp -297 393 88 -117 392 88 64 390 206 64 390 206 -0.5 286 408 1 hmg | bdub
+trick ramp -268 -339 101 -98 -281 101 16 -261 208 42 -260 208 19.0 230 316 1 hmg | centurion112
+trick ramp -195 740 40 -126 689 82 -46 631 153 -17 590 120 -33.7 324 394 2 armor | kore corpus_cal
+trick strafe 540 439 120 405 378 120 228 409 157 117 466 120 171.5 337 240 2 hmg | kore corpus_cal
+trick ramp -143 721 67 -280 669 89 -399 618 208 -425 607 208 -158.2 317 355 2 shotgun | centurion112 corpus_cal
+trick ramp 341 689 97 161 694 97 38 686 215 18 680 208 178.5 281 385 1 armor | centurion112
+trick ramp -234 701 50 -170 533 50 -136 444 108 -92 392 106 -69.1 253 302 1 armor | corpus_cal

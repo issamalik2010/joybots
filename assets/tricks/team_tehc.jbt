@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_tehc (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp -94 -664 -72 -302 -630 -64 -289 -566 -21 -320 -567 -16 -173.4 301 240 20 hmg | elfor louie68 titan killa mrdamage willynelson yakumo joyeuse
+trick ramp 333 1303 155 252 1246 159 172 1199 208 163 1196 215 -145.2 302 297 36 armor | rossi n_m elfor taint kuba18i mrdamage willynelson louie68
+trick double -1109 1003 115 -1085 1090 112 -1074 1242 144 -934 1286 184 85.2 326 259 9 cooling | joyeuse louie68 killa elfor
+trick ramp 27 1019 -96 34 909 -96 46 842 -51 63 842 -48 -51.8 309 255 10 hmg | mrdamage rossi willynelson taint joyeuse elfor kore
+trick ramp -754 823 -104 -676 750 -104 -608 682 -51 -603 672 -49 -56.3 305 252 50 none | willynelson joyeuse titan n_m kore hudson kuba18i taint
+trick ramp 493 -628 -72 367 -520 -72 325 -434 -19 311 -418 -18 119.0 307 250 32 none | bdub willynelson rossi yakumo n_m joyeuse taint louie68
+trick curved_ramp 427 -1037 92 590 -1029 88 707 -1034 137 767 -808 121 0.1 326 250 17 shotgun | joyeuse titan killa centurion112 elfor
+trick ramp 799 -829 -70 745 -980 -66 675 -1036 -2 657 -1038 -4 -137.4 343 288 5 cooling | kore mrdamage bdub louie68
+trick curved_ramp 177 -244 -100 285 -358 -88 366 -413 -10 379 -420 -19 -47.9 323 319 20 none | louie68 hudson elfor yakumo killa willynelson taint
+trick curved_ramp 255 1058 50 130 943 50 38 870 92 23 871 82 -137.3 350 322 4 hmg | rossi taint bagged
+trick double 419 -75 -104 348 -56 -104 296 -55 -46 261 -55 -8 179.6 299 245 14 none | joyeuse taint louie68 kore killa
+trick strafe 741 -512 104 781 -622 104 785 -822 120 756 -1031 139 -89.1 314 251 5 cooling | joyeuse casper
+trick ramp -556 -1052 120 -481 -964 121 -434 -884 178 -426 -872 179 59.0 303 292 9 armor | louie68 elfor yakumo mrdamage taint
+trick ramp 149 1321 169 220 1264 161 273 1191 220 281 1198 204 -39.9 301 240 8 armor | yakumo mrdamage joyeuse rossi homem_sancto
+trick ramp 84 -954 -29 -65 -954 45 -228 -983 150 -339 -984 120 -160.9 334 415 5 armor | g_t louie68 killa
+trick curved_ramp -64 -1088 99 -145 -927 99 -229 -801 160 -344 -629 90 116.9 342 275 2 hmg | elfor killa
+trick ramp -596 383 -101 -615 533 -104 -647 655 -47 -649 668 -47 103.6 300 243 12 none | n_m kuba18i titan joyeuse rossi willynelson louie68 mrdamage
+trick strafe 251 -898 -72 64 -814 -72 5 -761 -9 -104 -652 -69 128.5 300 260 3 hmg | fredz louie68 joyeuse
+trick ramp -34 -482 -72 -176 -454 -67 -302 -421 -11 -312 -412 -11 166.7 311 253 3 hmg | turnip centurion112 willynelson
+trick curved_ramp -623 445 -104 -616 548 -104 -633 703 -28 -732 850 -104 96.4 301 260 6 tommy | kore taint joyeuse willynelson
+trick curved_ramp 31 -597 -72 -49 -512 -72 -87 -445 -31 -121 -429 -28 118.1 308 255 7 shotgun | elfor centurion112 yakumo joyeuse killa taint
+trick ramp -167 -1131 123 -290 -1000 123 -383 -903 176 -386 -893 176 133.1 302 256 3 armor | taint louie68
+trick strafe -763 795 -104 -662 738 -104 -573 611 -1 -450 463 -102 -49.4 306 315 20 none | n_m taint kore louie68 elfor joyeuse saintrat bagged
+trick ramp 293 437 -104 480 334 -31 638 280 52 691 233 50 -32.5 308 388 9 none | hudson rossi elfor itzslayr joyeuse taint mrdamage fredz

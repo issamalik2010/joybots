@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: bm_marbles (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 64 400 280 177 260 280 169 227 312 139 158 344 -51.0 220 253 2 cooling | joyeuse
+trick curved_ramp 551 429 312 616 337 312 629 253 355 592 222 350 -76.0 316 257 7 bazooka | joyeuse elfor centurion112
+trick curved_ramp -1957 -1574 312 -2006 -1491 312 -2020 -1414 353 -1989 -1379 352 109.7 312 254 6 bazooka | joyeuse yakumo louie68
+trick curved_ramp -1729 -1862 312 -1611 -1909 315 -1496 -1832 368 -1482 -1789 376 23.5 310 240 6 bazooka | centurion112 louie68 yakumo
+trick curved_ramp 279 690 312 191 759 312 123 752 353 105 713 350 170.2 318 257 5 bazooka | joyeuse mrdamage elfor
+trick double 233 306 280 345 304 280 496 313 312 641 217 344 3.2 320 258 4 bazooka | joyeuse centurion112
+trick ramp -1450 -1631 351 -1322 -1582 395 -1198 -1468 477 -1158 -1442 473 37.5 311 355 6 none | centurion112 titan
+trick ramp -1178 -528 705 -1063 -441 761 -940 -360 853 -931 -352 853 32.9 338 408 6 none | yakumo titan
+trick strafe 309 -121 413 339 -231 467 421 -346 552 484 -429 504 -60.4 306 355 2 cooling | joyeuse
+trick ramp -1518 -1084 544 -1369 -983 544 -1255 -896 621 -1227 -873 600 34.3 320 342 4 none | louie68 yakumo
+trick ramp -1736 -1277 386 -1642 -1140 434 -1485 -1032 514 -1430 -997 501 34.4 306 317 4 none | louie68 centurion112 yakumo
+trick ramp -1172 -1420 503 -1110 -1270 518 -1044 -1134 606 -1030 -1112 601 65.2 312 332 4 none | centurion112 titan yakumo
+trick double -1541 -1811 353 -1406 -1689 377 -1301 -1604 425 -1218 -1484 448 39.6 316 278 3 none | centurion112 louie68
+trick curved_ramp -1955 -1617 312 -2045 -1467 312 -2102 -1392 344 -2113 -1360 344 121.5 258 279 2 bazooka | -
+trick curved_ramp -365 -113 609 -485 -223 662 -573 -300 747 -669 -427 736 -142.1 228 297 2 cashspawn | taint willynelson
+trick curved_ramp -397 -234 661 -533 -436 719 -583 -480 760 -649 -582 728 -124.5 309 310 2 cashspawn | centurion112 willynelson
+trick ramp -781 -53 683 -848 -190 751 -915 -329 853 -915 -329 853 -115.0 332 395 3 none | elfor
+trick ramp -1133 -1239 518 -1071 -1175 581 -983 -1068 672 -976 -1055 670 50.9 303 374 3 none | centurion112 louie68
+trick ramp -982 -1149 629 -883 -941 676 -833 -810 731 -792 -741 727 68.2 380 364 3 none | centurion112
+trick ramp -1251 -1576 428 -1197 -1456 458 -1150 -1322 545 -1133 -1256 530 70.3 323 371 3 none | titan louie68
+trick ramp 344 263 290 286 87 374 209 -60 458 170 -108 462 -117.7 341 365 3 none | taint centurion112
+trick curved_ramp -1013 -1144 621 -890 -963 651 -747 -822 787 -660 -809 728 40.1 316 361 2 none | yakumo centurion112
+trick curved_ramp -704 -935 712 -614 -907 726 -573 -904 802 -547 -915 781 29.4 220 438 2 none | centurion112 elfor
+trick curved_ramp -1218 -644 664 -1146 -521 679 -1034 -475 751 -952 -495 734 44.7 351 275 2 none | louie68

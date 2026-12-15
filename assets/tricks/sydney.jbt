@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: sydney (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp -1580 118 24 -1520 -6 27 -1472 -26 89 -1458 -23 89 -22.8 336 245 1 armor | savagekurtai
+trick double -677 1938 32 -763 1957 32 -808 1949 83 -851 1872 112 178.8 322 254 2 none | joyeuse kuba18i

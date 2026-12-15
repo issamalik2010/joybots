@@ -1,0 +1,8 @@
+# Joybots Demo-Mined Trick-Jump Hints: fragndie7 (6 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick strafe -106 -188 142 -98 -8 142 -85 139 197 -60 259 188 87.5 333 309 3 cooling | kore elfor louie68
+trick double 104 702 83 152 529 83 143 380 176 -90 304 168 -74.5 319 285 1 cooling | titan
+trick double -221 146 40 -222 30 40 -126 -65 96 -44 165 168 -92.2 330 288 1 armor | joyeuse
+trick double 308 672 40 389 642 42 462 617 88 480 573 104 -24.2 299 340 2 shotgun | elfor mrdamage
+trick double 168 651 129 161 471 129 156 379 176 93 218 209 -92.3 316 292 1 armor | titan
+trick strafe 161 491 110 167 353 171 153 237 222 127 95 168 -86.2 349 281 2 bazooka | savagekurtai titan

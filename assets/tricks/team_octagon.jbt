@@ -1,0 +1,4 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_octagon (2 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick double 435 876 88 396 983 88 375 1055 131 339 1110 179 106.5 300 288 2 none | joyeuse
+trick double 68 851 88 100 960 88 131 1069 146 179 1078 147 74.7 300 254 2 none | joyeuse

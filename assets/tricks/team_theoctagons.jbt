@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_theoctagons (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick curved_ramp 1089 -358 301 1028 -195 298 984 14 306 915 154 296 92.0 320 264 3 cooling | elfor louie68
+trick curved_ramp 5 -292 568 -69 -205 568 -113 -109 611 -103 33 568 125.2 322 240 2 cooling | rossi titan
+trick curved_ramp 1066 -403 568 1058 -237 570 1108 -135 606 1214 -43 568 68.1 336 251 10 shotgun | elfor titan n_m centurion112
+trick curved_ramp -314 -295 568 -123 -364 573 -55 -297 611 -11 -138 568 30.5 324 245 3 safebag | rossi g_t
+trick curved_ramp 1333 41 24 1238 -6 26 1074 -49 105 897 -12 26 -163.5 306 250 10 none | elfor louie68 n_m casper
+trick curved_ramp 749 6 24 957 29 24 1168 56 115 1343 11 41 7.1 316 240 2 safebag | louie68
+trick curved_ramp 1528 260 24 1500 124 27 1386 0 90 1272 -73 25 -95.6 332 246 3 safebag | elfor killa
+trick strafe 1537 -386 568 1501 -246 571 1453 -147 611 1373 -31 568 115.4 328 240 16 shotgun | elfor titan
+trick strafe 1517 401 568 1512 235 569 1457 127 611 1374 34 568 -117.0 315 240 13 shotgun | titan elfor centurion112
+trick strafe 1377 101 299 1209 52 299 1121 25 340 976 -19 296 -163.4 294 248 2 cooling | louie68 titan
+trick curved_ramp 1073 243 24 1115 122 24 1111 40 124 1126 46 96 -82.0 296 384 2 safebag | n_m
+trick strafe -283 -300 568 -266 -213 570 -197 -142 611 -110 -26 568 40.3 339 249 2 cooling | rossi
+trick curved_ramp 1225 83 25 1311 4 29 1488 -52 127 1643 -156 24 -24.2 311 247 3 tommy | elfor casper
+trick strafe 1047 389 568 1068 260 570 1102 159 611 1173 39 568 -71.9 314 240 7 shotgun | elfor titan yakumo
+trick strafe 1238 -203 24 1056 -151 25 961 -116 64 832 -57 24 156.8 306 242 7 bazooka | elfor louie68 titan mrdamage
+trick curved_ramp 1101 25 25 1276 6 26 1545 -31 113 1678 29 24 -10.0 304 240 2 tommy | louie68 elfor
+trick strafe 1144 356 296 1019 205 300 1001 119 340 978 -29 300 -101.8 283 241 2 cooling | titan louie68
+trick strafe 1219 58 31 1029 88 28 934 65 68 795 28 24 -167.7 303 240 6 bazooka | willynelson louie68 elfor casper
+trick curved_ramp 1577 -286 568 1625 -89 574 1462 14 581 1281 21 582 95.6 314 244 2 shotgun | killa n_m
+trick ramp 262 -191 26 115 -136 27 -12 -148 97 -30 -154 101 165.0 341 302 3 shotgun | louie68 elfor n_m
+trick strafe 263 -392 24 194 -282 25 134 -184 68 73 -68 24 120.8 315 240 3 armor | louie68 rossi
+trick curved_ramp 1094 -358 573 958 -233 573 844 -63 573 652 -3 568 123.3 353 271 2 bazooka | n_m
+trick curved_ramp 1418 -359 24 1426 -155 27 1436 -39 72 1683 3 24 85.1 324 249 2 tommy | elfor yakumo
+trick curved_ramp 1409 -131 24 1249 6 25 1148 72 70 1073 75 48 145.5 291 240 2 none | elfor louie68

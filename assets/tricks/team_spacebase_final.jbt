@@ -1,0 +1,26 @@
+# Joybots Demo-Mined Trick-Jump Hints: team_spacebase_final (24 shortcuts)
+# trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
+trick ramp 347 54 24 219 174 27 107 284 83 111 321 88 131.6 327 241 3 cooling | taint willynelson
+trick ramp 368 -11 65 486 128 27 524 313 88 529 322 88 74.5 382 296 3 cooling | louie68 centurion112
+trick curved_ramp 256 409 56 362 466 30 449 484 78 476 482 77 41.3 312 243 2 cooling | titan taint
+trick ramp 637 98 24 578 214 56 512 305 117 508 351 90 133.7 380 360 2 cooling | rossi elfor
+trick double 631 -986 123 762 -967 167 830 -921 218 839 -744 225 26.2 316 370 4 safebag | louie68 elfor socratez centurion112
+trick double -12 1398 25 47 1555 26 40 1700 67 -6 1731 92 84.2 333 330 12 none | louie68 yakumo elfor hudson
+trick ramp 197 196 34 129 285 82 170 449 176 170 449 176 86.4 401 458 1 cooling | rossi
+trick double 453 -841 29 623 -919 73 637 -955 99 703 -938 129 -6.1 311 350 6 none | taint louie68 rossi cleopatra elfor
+trick strafe 363 -985 24 544 -969 24 590 -944 56 765 -699 24 19.3 352 340 2 hmg | rossi willynelson
+trick ramp 428 564 24 428 384 24 428 290 81 428 290 81 -90.0 358 260 1 cooling | joyeuse
+trick curved_ramp -28 1757 104 -172 1707 200 -221 1607 252 -222 1488 216 -151.5 293 340 2 safebag | louie68 turnip
+trick ramp 57 600 24 27 497 71 6 364 161 6 364 161 -98.7 298 380 1 cooling | bagged
+trick ramp -33 824 28 22 652 28 53 450 88 53 450 88 -72.4 364 282 1 cooling | centurion112
+trick double 618 -566 24 618 -740 26 591 -906 65 617 -934 73 -101.1 341 340 3 none | louie68 kore
+trick strafe 199 1771 32 45 1656 32 -40 1571 84 -140 1465 24 -135.1 335 296 2 hmg | louie68 yakumo
+trick curved_ramp 311 -363 216 308 -220 216 315 -105 259 316 -82 256 86.2 335 266 2 none | taint
+trick double 667 -691 33 572 -832 34 602 -955 71 658 -978 97 -115.1 319 349 3 none | rossi centurion112
+trick curved_ramp 380 1024 216 461 946 216 620 764 300 728 756 216 -48.5 300 260 2 none | joyeuse yakumo
+trick double 270 1631 24 145 1678 26 1 1717 95 -30 1719 109 153.4 330 329 3 none | louie68 yakumo titan
+trick curved_ramp 221 -304 218 123 -146 222 79 -49 267 -123 35 216 117.2 314 262 2 none | louie68 elfor
+trick double 315 1424 155 495 1424 155 512 1430 194 564 1439 216 0.0 220 460 2 bazooka | yakumo
+trick curved_ramp 241 1144 216 306 1025 219 348 863 252 396 844 259 -75.5 300 256 2 none | louie68 elfor
+trick strafe 902 -892 216 880 -700 216 789 -633 260 681 -566 216 140.5 333 240 2 safebag | rossi
+trick double 58 1499 48 34 1681 64 -9 1725 109 -110 1748 160 130.0 284 460 2 none | centurion112 taint
