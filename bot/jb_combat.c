@@ -16,6 +16,8 @@
 
 static qboolean jb_combat_is_bagman(void)
 {
+    if (JB_MOD_IS_CRASH())
+        return false;
     if (!teamplay || teamplay->value <= 0)
         return false;
     if ((int)teamplay->value == TM_GANGBANG)
@@ -27,11 +29,9 @@ static qboolean jb_is_enemy(const edict_t *self, const edict_t *other)
 {
     if (!self || !other || self == other)
         return false;
-    if (!other->inuse || !other->client || other->deadflag || other->health <= 0)
+    if (!JB_ModIsPlayerAlive(other))
         return false;
-    if (other->solid == SOLID_NOT || (other->svflags & SVF_NOCLIENT))
-        return false;
-    if (other->client->pers.spectator != PLAYING)
+    if (other->svflags & SVF_NOCLIENT)
         return false;
     if (!JB_IsBot(other) && !JB_BehavEnabled(JB_BEHAV_TARGET_HUMANS))
         return false;
@@ -40,21 +40,61 @@ static qboolean jb_is_enemy(const edict_t *self, const edict_t *other)
     return true;
 }
 
-static qboolean jb_can_see(edict_t *self, edict_t *other)
+static qboolean jb_find_visible_target_z(edict_t *self, edict_t *other, float *out_z_off)
 {
     vec3_t start, end;
-    trace_t tr;
+    float probes[3];
+    int i, num_probes = 0;
+    qboolean ducked = (other->client && (other->client->ps.pmove.pm_flags & PMF_DUCKED)) ? true : false;
 
     VectorCopy(self->s.origin, start);
-    start[2] += self->viewheight;
-    VectorCopy(other->s.origin, end);
-    end[2] += 18.0f;
+    start[2] += (self->viewheight > 4) ? (float)self->viewheight : 18.0f;
 
+    if (other->waterlevel >= 3)
+    {
+        probes[num_probes++] = (other->viewheight > 4) ? (float)other->viewheight : 18.0f;
+        probes[num_probes++] = 8.0f;
+    }
+    else if (ducked)
+    {
+        /* Crouched target (e.g. Crash bomb defuser/planter: maxs[2]=24, viewheight<=16):
+         * probe crouched chest (+8), crouched crown (+15), and crouched torso (0) so low crates/props
+         * blocking standing chest height (+18) never blind bots to a crouched defuser! */
+        probes[num_probes++] = 8.0f;
+        probes[num_probes++] = 15.0f;
+        probes[num_probes++] = 0.0f;
+    }
+    else
+    {
+        float head_z = (other->viewheight > 4) ? (float)other->viewheight : 22.0f;
+        probes[num_probes++] = 18.0f;
+        if (head_z > 19.0f)
+            probes[num_probes++] = head_z;
+        probes[num_probes++] = 6.0f;
+    }
+
+    VectorCopy(other->s.origin, end);
+    end[2] += probes[0];
     if (!gi.inPVS(start, end))
         return false;
 
-    tr = gi.trace(start, vec3_origin, vec3_origin, end, self, MASK_OPAQUE);
-    return (tr.fraction == 1.0f || tr.ent == other) ? true : false;
+    for (i = 0; i < num_probes; i++)
+    {
+        VectorCopy(other->s.origin, end);
+        end[2] += probes[i];
+        if (JB_NavHasVisionLOS(start, end, self, other))
+        {
+            if (out_z_off)
+                *out_z_off = probes[i];
+            return true;
+        }
+    }
+    return false;
+}
+
+static qboolean jb_can_see(edict_t *self, edict_t *other)
+{
+    return jb_find_visible_target_z(self, other, NULL);
 }
 
 static qboolean jb_in_fov(edict_t *self, jb_bot_t *b, vec3_t target_pos, float half_fov_deg)
@@ -75,7 +115,7 @@ static int jb_count_alive_players(void)
     for (i = 0; i < mc; i++)
     {
         edict_t *e = g_edicts + 1 + i;
-        if (e->inuse && e->client && !e->deadflag && e->health > 0 && e->client->pers.spectator == PLAYING)
+        if (JB_ModIsPlayerAlive(e))
             cnt++;
     }
     return cnt;
@@ -138,6 +178,13 @@ void JB_CombatUpdateTarget(edict_t *bot_ent, jb_bot_t *b, float dt)
     qboolean allow_hearing = JB_BehavEnabled(JB_BEHAV_HEARING);
     float listen_sens = 1.0f;
     (void)dt;
+
+    if (JB_IsExplorePacifist())
+    {
+        b->enemy = NULL;
+        b->enemy_lost_time = 0.0f;
+        return;
+    }
 
     /* Validate existing enemy */
     if (b->enemy && !jb_is_enemy(bot_ent, b->enemy))
@@ -218,8 +265,12 @@ void JB_CombatUpdateTarget(edict_t *bot_ent, jb_bot_t *b, float dt)
             }
         }
 
-        /* Honest perception cone: front ~130 deg FOV, OR heard above noise floor, OR recently hurt us, OR current target */
-        in_cone = jb_in_fov(bot_ent, b, cand->s.origin, 65.0f);
+        /* Honest perception cone: front ~130 deg FOV (widened at close quarters so bots never walk past
+         * an enemy beside them in tight corridors!), OR heard above noise floor, OR recently hurt us, OR current target */
+        {
+            float half_fov = (dist < 110.0f) ? 125.0f : ((dist < 240.0f) ? 90.0f : 65.0f);
+            in_cone = jb_in_fov(bot_ent, b, cand->s.origin, half_fov);
+        }
         if (!in_cone && !heard_now && cand != b->enemy &&
             !(cand == b->last_attacker && (level.time - b->last_hurt_time) < 2.2f))
         {
@@ -233,13 +284,13 @@ void JB_CombatUpdateTarget(edict_t *bot_ent, jb_bot_t *b, float dt)
             saw_current = true;
 
         sc = 1200.0f - dist;
-        if (cand == b->enemy)
-            sc += 210.0f; /* Target stickiness prevents frantic flickering */
+        if (cand == b->enemy && b->enemy_lost_time <= 0.0f)
+            sc += 275.0f; /* Strong target stickiness prevents 2v2 defuser/attacker oscillation! */
         if (cand == b->last_attacker && (level.time - b->last_hurt_time) < 2.0f)
             sc += 260.0f;
 
         /* Demo-mined Bagman bag-carrier focus (bm_carrier_focus scales priority on bag holders!) */
-        if (teamplay && teamplay->value)
+        if (jb_combat_is_bagman())
         {
             float cf = 0.45f + 1.05f * b->profile.bm_carrier_focus;
             if (cand->client->pers.bagcash > 0)
@@ -247,6 +298,9 @@ void JB_CombatUpdateTarget(edict_t *bot_ent, jb_bot_t *b, float dt)
             else if (cand->client->pers.currentcash >= 60)
                 sc += 140.0f * cf;
         }
+        /* Phase 2 Crash Squad priority targets (VIP, Bomb Carrier, active defuser, VIP attacker) */
+        if (JB_MOD_IS_CRASH())
+            sc += JB_CrashGetTargetBonus(bot_ent, b, cand);
 
         /* Demo-mined personal rivalry target tie-break (non-suicidal +25..+145) */
         {
@@ -286,20 +340,21 @@ void JB_CombatUpdateTarget(edict_t *bot_ent, jb_bot_t *b, float dt)
             float snap_dyaw;
 
             b->enemy = best;
-            b->enemy_first_seen = level.time;
+            /* When already actively fighting and switching to a second visible target, don't reset
+             * full fresh-contact reaction delay on top of target_switch_until! */
+            b->enemy_first_seen = was_in_fight ? (level.time - 0.14f) : level.time;
             VectorCopy(best->velocity, b->enemy_prev_strafe_vel);
 
-            /* Brief natural target-switch pause (0.18..0.32s) when acquiring a 2nd enemy right after a kill/switch */
-            if (was_in_fight)
-            {
-                float sw = 0.30f - (eff_sk - 0.65f) * 0.14f;
-                if (sw < 0.14f) sw = 0.14f;
-                if (sw > 0.32f) sw = 0.32f;
-                b->target_switch_until = level.time + sw;
-            }
-            /* Subtle flick overshoot on wide snaps (> 42 deg) */
+            /* Subtle flick overshoot & brief target-switch settle ONLY on wide snaps (> 22 deg) */
             VectorSubtract(best->s.origin, bot_ent->s.origin, to_e);
             snap_dyaw = JB_AngleDiff(vectoyaw(to_e), b->cur_angles[YAW]);
+            if (was_in_fight && fabsf(snap_dyaw) > 22.0f)
+            {
+                float sw = 0.20f - (eff_sk - 0.65f) * 0.08f;
+                if (sw < 0.08f) sw = 0.08f;
+                if (sw > 0.18f) sw = 0.18f;
+                b->target_switch_until = level.time + sw;
+            }
             if (fabsf(snap_dyaw) > 42.0f)
             {
                 float ov = (2.0f + b->profile.flick_bias * 3.5f) / (0.6f + eff_sk * 0.5f);
@@ -392,6 +447,66 @@ static const jb_weap_desc_t jb_weap_table[] = {
     { JB_W_PIPE,    "Pipe",              22.0f }
 };
 
+static int jb_weapon_max_clip(const char *wn)
+{
+    if (!wn || !wn[0])
+        return 0;
+    if (!Q_stricmp(wn, "Heavy machinegun")) return 30;
+    if (!Q_stricmp(wn, "Tommygun"))         return 50;
+    if (!Q_stricmp(wn, "Shotgun"))          return 8;
+    if (!Q_stricmp(wn, "Bazooka"))          return 5;
+    if (!Q_stricmp(wn, "Grenade Launcher")) return 3;
+    if (!Q_stricmp(wn, "Pistol") || !Q_stricmp(wn, "SPistol")) return 10;
+    if (!Q_stricmp(wn, "m4a1") || !Q_stricmp(wn, "dragunov"))  return 24;
+    if (!Q_stricmp(wn, "mp5") || !Q_stricmp(wn, "uzi"))        return 36;
+    if (!Q_stricmp(wn, "awsm") || !Q_stricmp(wn, "msg90"))     return 5;
+    if (!Q_stricmp(wn, "desert"))           return 7;
+    return 0;
+}
+
+/* Safe reload-request guard: prevents infinite reload animation loops by ONLY requesting
+ * reload_weapon when WEAPON_READY, not switching weapons, holding a reloadable firearm
+ * below clip capacity, and holding real reserve ammo for that exact weapon! */
+qboolean JB_BotShouldRequestReload(const edict_t *bot_ent, qboolean in_combat)
+{
+    gitem_t *cur_w, *ammo_it;
+    const char *wn;
+    int ci, ai, cur_clip, max_clip;
+
+    if (!bot_ent || !bot_ent->client)
+        return false;
+    cur_w = bot_ent->client->pers.weapon;
+    if (!cur_w || !cur_w->pickup_name || !cur_w->ammo || !cur_w->ammo[0])
+        return false;
+    if (bot_ent->client->newweapon)
+        return false;
+    if (bot_ent->client->weaponstate != WEAPON_READY)
+        return false;
+
+    wn = cur_w->pickup_name;
+    max_clip = jb_weapon_max_clip(wn);
+    if (max_clip <= 0)
+        return false;
+
+    ci = QweryClipIndex(cur_w);
+    if (ci == CLIP_NONE || ci < 0 || ci >= MAX_WEAPONS)
+        return false;
+
+    cur_clip = bot_ent->client->pers.weapon_clip[ci];
+    if (cur_clip >= max_clip)
+        return false;
+
+    ammo_it = FindItem(cur_w->ammo);
+    ai = ammo_it ? ITEM_INDEX(ammo_it) : bot_ent->client->ammo_index;
+    if (ai <= 0 || bot_ent->client->pers.inventory[ai] <= 0)
+        return false;
+
+    if (in_combat)
+        return (cur_clip <= 0) ? true : false;
+
+    return (cur_clip <= 0 || (max_clip >= 4 && cur_clip * 100 < max_clip * 45)) ? true : false;
+}
+
 static qboolean jb_weapon_has_ammo(const edict_t *ent, gitem_t *item)
 {
     int ci, ai;
@@ -412,6 +527,21 @@ static qboolean jb_weapon_has_ammo(const edict_t *ent, gitem_t *item)
 
 qboolean JB_BotHasRealWeapon(const edict_t *ent)
 {
+#ifdef JB_MOD_CRASH
+    static const char *cr_weaps[] = {
+        "m4a1", "dragunov", "mp5", "uzi", "awsm", "msg90", "Shotgun", "desert", "pistol"
+    };
+    int i;
+    if (!ent || !ent->client)
+        return false;
+    for (i = 0; i < 9; i++)
+    {
+        gitem_t *it = FindItem((char *)cr_weaps[i]);
+        if (it && ent->client->pers.inventory[ITEM_INDEX(it)] > 0 && jb_weapon_has_ammo(ent, it))
+            return true;
+    }
+    return false;
+#else
     static const char *real_weaps[] = {
         "Heavy machinegun", "Tommygun", "Shotgun", "Bazooka", "FlameThrower", "Grenade Launcher"
     };
@@ -425,6 +555,7 @@ qboolean JB_BotHasRealWeapon(const edict_t *ent)
             return true;
     }
     return false;
+#endif
 }
 
 static qboolean jb_holding_weak_weapon(const edict_t *ent)
@@ -433,8 +564,13 @@ static qboolean jb_holding_weak_weapon(const edict_t *ent)
     if (!ent || !ent->client || !ent->client->pers.weapon || !ent->client->pers.weapon->pickup_name)
         return true;
     wn = ent->client->pers.weapon->pickup_name;
+#ifdef JB_MOD_CRASH
+    return (!strcmp(wn, "Pipe") || !strcmp(wn, "Crowbar") ||
+            !strcmp(wn, "bomb") || !strcmp(wn, "defuse")) ? true : false;
+#else
     return (!strcmp(wn, "Pistol") || !strcmp(wn, "SPistol") ||
             !strcmp(wn, "Pipe") || !strcmp(wn, "Crowbar")) ? true : false;
+#endif
 }
 
 void JB_CombatSelectWeapon(edict_t *bot_ent, jb_bot_t *b, float enemy_dist)
@@ -443,6 +579,12 @@ void JB_CombatSelectWeapon(edict_t *bot_ent, jb_bot_t *b, float enemy_dist)
     gitem_t *best_item = NULL;
     float best_sc = -1.0f;
     int i, n;
+
+    if (JB_MOD_IS_CRASH())
+    {
+        JB_CrashSelectWeapon(bot_ent, b, enemy_dist);
+        return;
+    }
 
     if (level.time < b->next_weap_switch)
         return;
@@ -657,9 +799,21 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
     float dyaw, dpitch;
     qboolean is_bazooka = false, is_grenade = false, is_hmg = false, is_pipe = false;
     qboolean is_shotgun = false, is_tommy = false;
+    qboolean is_cr_sniper = false, is_cr_deagle = false, is_cr_auto = false, is_cr_throw = false;
     qboolean visible_now;
+    float vis_z_off = 12.0f;
+    qboolean enemy_ducked = false;
     qboolean corner_bank_shot = false;
     qboolean bagman = jb_combat_is_bagman();
+
+    if (JB_IsExplorePacifist())
+    {
+        ucmd->buttons &= ~BUTTON_ATTACK;
+        return;
+    }
+
+    if (b->cr_planting || b->cr_defusing)
+        return;
 
     if (!b->enemy || !jb_is_enemy(bot_ent, b->enemy))
         return;
@@ -673,12 +827,19 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
     if (bot_ent->client->pers.weapon && bot_ent->client->pers.weapon->pickup_name)
     {
         const char *wn = bot_ent->client->pers.weapon->pickup_name;
+        if (!strcmp(wn, "bomb") || !strcmp(wn, "defuse"))
+            return;
         if (!strcmp(wn, "Bazooka"))               { is_bazooka = true; weap_mastery = b->profile.m_rocket; }
         else if (!strcmp(wn, "Grenade Launcher")) { is_grenade = true; weap_mastery = b->profile.m_grenade; }
         else if (!strcmp(wn, "Heavy machinegun")) { is_hmg = true;     weap_mastery = b->profile.m_hmg; }
         else if (!strcmp(wn, "Shotgun"))          { is_shotgun = true; weap_mastery = b->profile.m_shotgun; }
         else if (!strcmp(wn, "Tommygun"))         { is_tommy = true;   weap_mastery = b->profile.m_tommy; }
         else if (!strcmp(wn, "Pipe") || !strcmp(wn, "Crowbar")) is_pipe = true;
+        else if (!strcmp(wn, "awsm") || !strcmp(wn, "msg90"))   is_cr_sniper = true;
+        else if (!strcmp(wn, "desert"))                         is_cr_deagle = true;
+        else if (!strcmp(wn, "m4a1") || !strcmp(wn, "dragunov") ||
+                 !strcmp(wn, "mp5") || !strcmp(wn, "uzi"))      is_cr_auto = true;
+        else if (!strcmp(wn, "grenade") || !strcmp(wn, "molotov")) { is_cr_throw = true; is_grenade = true; }
     }
     if (weap_mastery < 0.85f || weap_mastery > 1.15f)
         weap_mastery = 1.0f;
@@ -688,10 +849,14 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
     if (eff_skill < 0.25f) eff_skill = 0.25f;
     if (eff_skill > 4.0f)  eff_skill = 4.0f;
 
-    VectorCopy(bot_ent->s.origin, eye);
-    eye[2] += bot_ent->viewheight;
+    if (b->water_escape_active && b->water_escape_phase >= JB_WESC_SUBMERGED)
+        return;
 
-    visible_now = (b->enemy_lost_time <= 0.0f) && jb_can_see(bot_ent, b->enemy);
+    VectorCopy(bot_ent->s.origin, eye);
+    eye[2] += (bot_ent->viewheight > 4) ? (float)bot_ent->viewheight : 18.0f;
+
+    enemy_ducked = (b->enemy->client && (b->enemy->client->ps.pmove.pm_flags & PMF_DUCKED)) ? true : false;
+    visible_now = (b->enemy_lost_time <= 0.0f) && jb_find_visible_target_z(bot_ent, b->enemy, &vis_z_off);
     if (visible_now)
     {
         VectorCopy(b->enemy->s.origin, aim_pos);
@@ -721,7 +886,7 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
         VectorCopy(ext_vel, track_vel);
 
         tr_eye = gi.trace(eye, vec3_origin, vec3_origin, aim_pos, bot_ent, MASK_OPAQUE);
-        if (tr_eye.fraction < 0.90f)
+        if (tr_eye.fraction < 0.90f || JB_NavLineBlockedByOpaqueWater(eye, aim_pos, bot_ent))
             VectorCopy(b->enemy_last_pos, aim_pos);
 
         /* Corner-banking grenades & splash rockets around doorframes when enemy just ducked behind cover! */
@@ -740,17 +905,35 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
     if (JB_BotShouldStealthHoldFire(bot_ent, b, b->enemy, dist))
         return;
 
-    /* Flee-to-weapon discipline when underarmed */
-    if (jb_holding_weak_weapon(bot_ent) && !JB_BotHasRealWeapon(bot_ent) &&
-        b->enemy->health >= 35 && dist > 460.0f &&
-        (level.time - b->last_hurt_time) > 1.0f)
+    /* Flee-to-weapon discipline when underarmed:
+     * If a nearby primary weapon is our active goal, sprint straight to it instead of
+     * stopping/slowing down to plink with a Pistol (only fire defensively point-blank or vs <30 HP). */
+    if (jb_holding_weak_weapon(bot_ent) && !JB_BotHasRealWeapon(bot_ent))
     {
-        return;
+        qboolean rushing_weap = (JB_BotGoalIsRealWeapon(b) &&
+                                 VectorDistance(bot_ent->s.origin, b->goal_pos) < 820.0f) ? true : false;
+        if (rushing_weap && b->enemy->health >= 30 && dist > 175.0f)
+            return;
+        if (b->enemy->health >= 35 && dist > 420.0f &&
+            (level.time - b->last_hurt_time) > 1.0f)
+            return;
     }
 
     /* High-cash carrier extraction disengage */
     if (JB_BotShouldCarrierDisengage(bot_ent, b, dist, true))
         return;
+
+#ifdef JB_MOD_CRASH
+    /* Cautious VIP skips duels when alive teammates can shield him (only fires close/cornered or when hurt/alone!) */
+    if (bot_ent->crashType == CRASH_VIP && (level.time - b->last_hurt_time) > 1.8f)
+    {
+        int allies_near = JB_CrashCountCoveringTeammates(bot_ent, bot_ent->s.origin, 1400.0f);
+        if (allies_near > 0 && dist > 280.0f)
+            return;
+        if (dist > 420.0f && b->profile.cr_vip_caution > 0.50f && b->profile.cr_vip_aggression < 0.55f)
+            return;
+    }
+#endif
 
     /* Predictive leading scaled subtly by per-weapon mastery */
     if (is_bazooka)
@@ -769,7 +952,22 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
     }
     else
     {
-        aim_pos[2] += (eff_skill > 1.25f) ? 16.0f : 8.0f;
+        /* Respect crouched defusers/players & low-cover head-peeks instead of firing over crouched heads! */
+        if (enemy_ducked)
+        {
+            float z_aim = visible_now ? vis_z_off : 8.0f;
+            if (z_aim < -2.0f) z_aim = -2.0f;
+            if (z_aim > 13.0f) z_aim = 13.0f;
+            aim_pos[2] += z_aim;
+        }
+        else if (visible_now && vis_z_off != 18.0f)
+        {
+            aim_pos[2] += vis_z_off;
+        }
+        else
+        {
+            aim_pos[2] += (eff_skill > 1.25f) ? 16.0f : 8.0f;
+        }
         VectorMA(aim_pos, 0.04f, track_vel, aim_pos);
     }
 
@@ -832,12 +1030,20 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
         vec3_t fwd, check;
         trace_t tr;
         if (dist < 165.0f)
+        {
+            if (is_cr_throw && bot_ent->client->weaponstate == WEAPON_READY)
+                b->next_weap_switch = 0.0f;
             return;
+        }
         AngleVectors(b->cur_angles, fwd, NULL, NULL);
         VectorMA(eye, 144.0f, fwd, check);
         tr = gi.trace(eye, vec3_origin, vec3_origin, check, bot_ent, MASK_SOLID);
         if (tr.fraction < 1.0f)
+        {
+            if (is_cr_throw && bot_ent->client->weaponstate == WEAPON_READY)
+                b->next_weap_switch = 0.0f;
             return;
+        }
     }
 
     if (teamplay && teamplay->value && !((int)dmflags->value & DF_NO_FRIENDLY_FIRE))
@@ -847,17 +1053,84 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
         AngleVectors(b->cur_angles, fwd, NULL, NULL);
         VectorMA(eye, dist, fwd, check);
         tr = gi.trace(eye, vec3_origin, vec3_origin, check, bot_ent, MASK_SHOT);
-        if (tr.ent && tr.ent->client && tr.ent->client->pers.team == bot_ent->client->pers.team)
+        if (tr.fraction < 0.98f && tr.ent && tr.ent->client && tr.ent != b->enemy &&
+            JB_ModIsPlayerAlive(tr.ent) && tr.ent->client->pers.team == bot_ent->client->pers.team)
+        {
+            b->ff_blocked_time = level.time;
             return;
+        }
+    }
+
+    /* Release BUTTON_ATTACK cleanly when clip is dry with reserve ammo so Shotgun/Desert/Pistol auto-reload,
+     * while NEVER spamming reload_weapon during active reload/drop/activate states! */
+    if (bot_ent->client->pers.weapon && !is_pipe && !is_cr_throw)
+    {
+        int ci = QweryClipIndex(bot_ent->client->pers.weapon);
+        if (ci != CLIP_NONE && bot_ent->client->pers.weapon_clip[ci] <= 0)
+        {
+            if (JB_BotShouldRequestReload(bot_ent, true))
+                bot_ent->client->reload_weapon = true;
+            else if (bot_ent->client->weaponstate == WEAPON_READY &&
+                     !jb_weapon_has_ammo(bot_ent, bot_ent->client->pers.weapon))
+                b->next_weap_switch = 0.0f; /* Completely out of ammo -> swap immediately! */
+            return;
+        }
     }
 
     {
-        float yaw_tol = (dist < 220.0f) ? 22.0f : 14.0f;
-        float pitch_tol = (dist < 220.0f) ? 24.0f : 16.0f;
-        if (dyaw < yaw_tol && dpitch < pitch_tol)
+        float yaw_tol = (dist < 260.0f) ? 24.0f : (is_cr_sniper ? 9.5f : 15.0f);
+        float pitch_tol = (dist < 260.0f) ? 26.0f : (is_cr_sniper ? 10.5f : 18.0f);
+        qboolean ducking_behind_cover = false;
+
+        /* Crash Squad exact accuracy & low-obstacle cover discipline (never crouch when throwing molotov/grenade!) */
+#ifdef JB_MOD_CRASH
+        if (!is_cr_throw && bot_ent->groundentity && visible_now)
+        {
+            b->cr_low_cover_state = JB_CrashClassifyLowCover(bot_ent, b->enemy);
+            if (b->cr_low_cover_state == 1)
+            {
+                /* Low obstacle immediately in front clears crouched eye -> crouch-fire! */
+                ucmd->upmove = -400;
+            }
+            else if (b->cr_low_cover_state == 2)
+            {
+                /* Waist-high cover blocks crouch, clears standing -> peek-shoot briefly, duck to recover/pause! */
+                qboolean hurt_or_low = (bot_ent->health < 55 || (level.time - b->last_hurt_time) < 0.7f);
+                if (level.time < b->cr_cover_duck_hold_until)
+                {
+                    ucmd->upmove = -400;
+                    ducking_behind_cover = true;
+                }
+                else if (hurt_or_low && level.time >= b->cr_cover_peek_until)
+                {
+                    b->cr_cover_duck_hold_until = level.time + 0.75f + random() * 0.45f;
+                    ucmd->upmove = -400;
+                    ducking_behind_cover = true;
+                }
+                else if (level.time >= b->cr_cover_peek_until)
+                {
+                    b->cr_cover_peek_until = level.time + 0.65f + random() * 0.35f;
+                }
+            }
+        }
+        else
+        {
+            b->cr_low_cover_state = 0;
+        }
+#endif
+
+        if ((is_cr_sniper || (is_cr_deagle && dist >= 240.0f)) && bot_ent->groundentity && dyaw < 16.0f)
+        {
+            ucmd->upmove = -400;
+            ucmd->forwardmove = 0;
+            ucmd->sidemove = 0;
+        }
+
+        if (!ducking_behind_cover && dyaw < yaw_tol && dpitch < pitch_tol)
         {
             qboolean burst_pause = false;
-            if (!is_hmg && b->profile.burst_discipline > 0.50f && dist > 420.0f)
+            if ((is_cr_auto && dist > 340.0f) || (!is_hmg && !is_cr_sniper && !is_cr_throw &&
+                b->profile.burst_discipline > 0.50f && dist > 420.0f))
             {
                 if (level.time > b->burst_on_until)
                 {
@@ -865,11 +1138,15 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
                         burst_pause = true;
                     else
                     {
-                        b->burst_on_until = level.time + 0.35f + (1.0f - b->profile.burst_discipline) * 0.55f;
-                        b->burst_off_until = b->burst_on_until + 0.14f + b->profile.burst_discipline * 0.16f;
+                        float bd = is_cr_auto ? (0.45f + 0.35f * b->profile.cr_patience) : b->profile.burst_discipline;
+                        b->burst_on_until = level.time + 0.35f + (1.0f - bd) * 0.45f;
+                        b->burst_off_until = b->burst_on_until + 0.14f + bd * 0.16f;
                     }
                 }
             }
+
+            if (burst_pause && b->cr_low_cover_state == 2 && bot_ent->groundentity)
+                ucmd->upmove = -400; /* Duck behind waist-high cover during burst pause! */
 
             if (!burst_pause)
                 ucmd->buttons |= BUTTON_ATTACK;
@@ -877,15 +1154,27 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
     }
     (void)is_shotgun;
     (void)is_tommy;
+    (void)is_cr_throw;
 }
 
 /* =========================================================================
  * Persona Combat Movement: Active Grenade Evasion, Post-Damage Cover Duck,
  * Wounded/Reloading Push, Firefight Crouch-Taps vs. Sustained Crouch-Hold
  * ========================================================================= */
-static qboolean jb_goal_is_real_weapon(const jb_bot_t *b)
+qboolean JB_BotGoalIsRealWeapon(const jb_bot_t *b)
 {
-    if (!b || b->goal_type != JB_GOAL_ITEM || !b->goal_ent || !b->goal_ent->inuse || !b->goal_ent->classname)
+    if (!b || b->goal_type != JB_GOAL_ITEM)
+        return false;
+    if (b->goal_item_idx >= 0 && b->goal_item_idx < jb_nav.num_items)
+    {
+        const jb_known_item_t *it = &jb_nav.items[b->goal_item_idx];
+        if (it->kind == JB_ITEM_HMG)
+            return true;
+        if (it->kind == JB_ITEM_WEAPON &&
+            it->weapon_slot != JB_W_PISTOL && it->weapon_slot != JB_W_PIPE)
+            return true;
+    }
+    if (!b->goal_ent || !b->goal_ent->inuse || !b->goal_ent->classname)
         return false;
     if (strncmp(b->goal_ent->classname, "weapon_", 7) != 0)
         return false;
@@ -946,16 +1235,40 @@ static qboolean jb_evade_enemy_grenade(edict_t *bot_ent, jb_bot_t *b, usercmd_t 
     return false;
 }
 
+static qboolean jb_combat_dir_hits_water(edict_t *bot_ent, const vec3_t end_pos)
+{
+    vec3_t down;
+    trace_t dtr;
+    if (!bot_ent || bot_ent->waterlevel > 0)
+        return false;
+    if (gi.pointcontents((vec_t *)end_pos) & MASK_WATER)
+        return true;
+    VectorSet(down, end_pos[0], end_pos[1], end_pos[2] - 140.0f);
+    dtr = gi.trace((vec_t *)end_pos, tv(-10.0f, -10.0f, -2.0f), tv(10.0f, 10.0f, 2.0f),
+                   down, bot_ent, MASK_SOLID | MASK_WATER);
+    if ((dtr.contents & MASK_WATER) || (gi.pointcontents(dtr.endpos) & MASK_WATER))
+        return true;
+    return false;
+}
+
 void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
 {
     float dist, pref_dist, agg;
     qboolean evasive_flee = false;
     qboolean underarmed = false;
     qboolean grabbing_weapon = false;
+    qboolean is_cr_throw = false;
     (void)dt;
 
-    if (!JB_BehavEnabled(JB_BEHAV_MOVE))
+    if (JB_IsExplorePacifist() || !JB_BehavEnabled(JB_BEHAV_MOVE) || !JB_BehavEnabled(JB_BEHAV_FIRE) || b->cr_planting || b->cr_defusing)
         return;
+
+    if (bot_ent->client && bot_ent->client->pers.weapon && bot_ent->client->pers.weapon->pickup_name)
+    {
+        const char *wn = bot_ent->client->pers.weapon->pickup_name;
+        if (!Q_stricmp(wn, "grenade") || !Q_stricmp(wn, "molotov"))
+            is_cr_throw = true;
+    }
 
     /* Active enemy grenade / molotov evasion overrides normal strafe (<= 260u)! */
     if (JB_BehavEnabled(JB_BEHAV_DODGE) && jb_evade_enemy_grenade(bot_ent, b, ucmd))
@@ -964,21 +1277,71 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
     if (!b->enemy || b->enemy_lost_time > 0.0f)
         return;
 
+#ifdef JB_MOD_CRASH
+    /* Keep sniper settled & crouched while lining up a mid/long shot */
+    if (bot_ent->client->pers.weapon && bot_ent->client->pers.weapon->pickup_name &&
+        (!strcmp(bot_ent->client->pers.weapon->pickup_name, "awsm") ||
+         !strcmp(bot_ent->client->pers.weapon->pickup_name, "msg90")) &&
+        VectorDistance(bot_ent->s.origin, b->enemy->s.origin) >= 280.0f && bot_ent->groundentity)
+    {
+        return;
+    }
+#endif
+
     if (!JB_BehavEnabled(JB_BEHAV_DODGE))
         return;
 
     if (b->escape_until > level.time || b->stuck_accum > 0.30f || b->air_jumping ||
         b->trick_phase != JB_TPHASE_NONE ||
-        (b->ladder_time > 0.0f && (level.time - b->ladder_time) <= 0.15f))
+        b->water_escape_active ||
+        bot_ent->waterlevel >= 1 ||
+        (b->ladder_time > 0.0f && (level.time - b->ladder_time) <= 0.15f) ||
+        (b->waterjump_time > 0.0f && (level.time - b->waterjump_time) <= 0.15f))
         return;
 
-    /* Post-damage cover duck-and-repeek (after >= 45 burst dmg in < 0.5s -> briefly slip behind <= 96u cover!) */
-    if (level.time < b->cover_duck_until)
+    /* Post-damage / Crash reload / hurt cover retreat (duck behind cover when reloading or hurt,
+     * but NEVER crouch just because a molotov/grenade is selected!) */
+#ifdef JB_MOD_CRASH
+    if (!is_cr_throw)
+    {
+        qboolean reloading_now = (bot_ent->client->weaponstate == WEAPON_RELOADING ||
+                                  bot_ent->client->weaponstate == WEAPON_RELOAD_CYCLE ||
+                                  bot_ent->client->weaponstate == WEAPON_RELOADING_SPISTOL) ? true : false;
+        qboolean armor_stripped = (JB_BotArmorTotal(bot_ent) < 35 && bot_ent->health < 80) ? true : false;
+        qboolean hurt_caution = (bot_ent->health < 55 || armor_stripped) ? true : false;
+
+        if ((reloading_now || hurt_caution) && bot_ent->groundentity)
+        {
+            /* Behind waist-high cover already -> duck cleanly behind it while reloading/recovering! */
+            if (b->cr_low_cover_state == 2)
+            {
+                ucmd->forwardmove = 0;
+                ucmd->sidemove = 0;
+                ucmd->upmove = -400;
+                return;
+            }
+            if (level.time >= b->cover_duck_until)
+            {
+                vec3_t cov;
+                if (JB_CrashFindNearbyCover(bot_ent, b->enemy, cov))
+                {
+                    VectorCopy(cov, b->cover_duck_pos);
+                    b->cover_duck_until = level.time + (reloading_now ? 1.25f : 1.00f);
+                    b->cr_cautious_until = level.time + 1.8f;
+                }
+            }
+        }
+    }
+#endif
+
+    if (!is_cr_throw && level.time < b->cover_duck_until)
     {
         vec3_t to_cov, fwd, right;
+        float cov_d;
         VectorSubtract(b->cover_duck_pos, bot_ent->s.origin, to_cov);
         to_cov[2] = 0.0f;
-        if (VectorLength(to_cov) > 20.0f)
+        cov_d = VectorLength(to_cov);
+        if (cov_d > 20.0f)
         {
             VectorNormalize(to_cov);
             AngleVectors(b->cur_angles, fwd, right, NULL);
@@ -986,22 +1349,67 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
             right[2] = 0.0f; VectorNormalize(right);
             ucmd->forwardmove = (short)(DotProduct(to_cov, fwd) * 340.0f);
             ucmd->sidemove = (short)(DotProduct(to_cov, right) * 340.0f);
+#ifdef JB_MOD_CRASH
+            if (cov_d < 52.0f && bot_ent->groundentity)
+                ucmd->upmove = -400;
+#endif
             return;
         }
+#ifdef JB_MOD_CRASH
+        else if (bot_ent->groundentity)
+        {
+            /* Reached cover corner -> stay crouched behind it while reloading / hurt! */
+            ucmd->forwardmove = 0;
+            ucmd->sidemove = 0;
+            ucmd->upmove = -400;
+            return;
+        }
+#endif
     }
+
+#ifdef JB_MOD_CRASH
+    /* Behind low cover where crouched eye clears obstacle -> hold position crouched & fire! */
+    if (!is_cr_throw && b->cr_low_cover_state == 1 && bot_ent->groundentity && (level.time - b->ff_blocked_time) > 0.45f)
+    {
+        ucmd->forwardmove = 0;
+        ucmd->sidemove = (short)(ucmd->sidemove * 0.25f);
+        ucmd->upmove = -400;
+        return;
+    }
+
+    /* Friendly-fire lane blocked by a teammate -> brisk lateral sidestep to open clear shot! */
+    if ((level.time - b->ff_blocked_time) <= 0.45f && bot_ent->groundentity)
+    {
+        ucmd->sidemove = (short)(b->strafe_dir * 270.0f);
+        return;
+    }
+#endif
 
     dist = VectorDistance(bot_ent->s.origin, b->enemy->s.origin);
     underarmed = !JB_BotHasRealWeapon(bot_ent);
-    grabbing_weapon = (underarmed && jb_goal_is_real_weapon(b) &&
-                       VectorDistance(bot_ent->s.origin, b->goal_pos) < 520.0f) ? true : false;
+    grabbing_weapon = (underarmed && JB_BotGoalIsRealWeapon(b) &&
+                       VectorDistance(bot_ent->s.origin, b->goal_pos) < 900.0f) ? true : false;
 
     if (grabbing_weapon)
-        evasive_flee = true;
-    else if (underarmed && b->enemy->health >= 35 && dist > 150.0f)
+    {
+        /* Keep 100% of JB_NavSteer's full-speed velocity straight onto the nearby weapon —
+         * never stall, backpedal, or strafe-duel with a Pistol while a real gun is right there! */
+        return;
+    }
+    if (underarmed && b->enemy->health >= 35 && dist > 150.0f)
         evasive_flee = true;
 
     if (JB_BotShouldCarrierDisengage(bot_ent, b, dist, false))
         evasive_flee = true;
+#ifdef JB_MOD_CRASH
+    /* VIP moves evasively behind cover/allies rather than strafe-dueling riflemen in the open */
+    if (bot_ent->crashType == CRASH_VIP && dist > 160.0f)
+        evasive_flee = true;
+    else if (b->goal_type == JB_GOAL_CR_DEFUSE && VectorDistance(bot_ent->s.origin, b->goal_pos) < 480.0f && dist > 200.0f)
+        evasive_flee = true;
+    else if (b->goal_type == JB_GOAL_CR_PLANT && VectorDistance(bot_ent->s.origin, b->goal_pos) < 420.0f && dist > 220.0f)
+        evasive_flee = true;
+#endif
     if (bot_ent->health < (int)b->profile.retreat_hp && b->goal_type == JB_GOAL_ITEM)
         evasive_flee = true;
 
@@ -1024,6 +1432,8 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
 
         VectorMA(bot_ent->s.origin, b->strafe_dir * 52.0f, right, check_end);
         str = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, check_end, bot_ent, MASK_PLAYERSOLID);
+        if (jb_combat_dir_hits_water(bot_ent, str.endpos))
+            str.fraction = 0.0f;
 
         if (grabbing_weapon)
         {
@@ -1043,6 +1453,8 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
                 trace_t btr;
                 VectorMA(bot_ent->s.origin, -56.0f, fwd, back_end);
                 btr = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, back_end, bot_ent, MASK_PLAYERSOLID);
+                if (jb_combat_dir_hits_water(bot_ent, btr.endpos))
+                    btr.fraction = 0.0f;
                 ucmd->forwardmove = (btr.fraction > 0.65f) ? (short)(-240.0f * b->profile.move_pace) : 0;
                 if (str.fraction > 0.65f)
                     ucmd->sidemove = (short)(b->strafe_dir * 250.0f * b->profile.move_pace);
@@ -1054,7 +1466,11 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
         return;
     }
 
+#ifdef JB_MOD_CRASH
+    agg = (bot_ent->crashType == CRASH_VIP) ? b->profile.cr_vip_aggression : b->profile.cr_aggression;
+#else
     agg = (teamplay && teamplay->value) ? b->profile.aggression : b->profile.dm_aggression;
+#endif
     pref_dist = b->profile.engage_dist;
     if (bot_ent->client->pers.weapon && bot_ent->client->pers.weapon->pickup_name)
     {
@@ -1065,6 +1481,10 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
         else if (!strcmp(wn, "Bazooka")) pref_dist = b->profile.dist_bazooka;
         else if (!strcmp(wn, "Heavy machinegun")) pref_dist = b->profile.dist_hmg;
         else if (!strcmp(wn, "Tommygun")) pref_dist = b->profile.dist_tommy;
+        else if (!strcmp(wn, "awsm") || !strcmp(wn, "msg90")) pref_dist = 760.0f;
+        else if (!strcmp(wn, "m4a1") || !strcmp(wn, "dragunov")) pref_dist = 520.0f;
+        else if (!strcmp(wn, "mp5") || !strcmp(wn, "uzi")) pref_dist = 340.0f;
+        else if (!strcmp(wn, "desert")) pref_dist = 360.0f;
     }
     pref_dist *= (1.20f - agg * 0.42f);
 
@@ -1082,11 +1502,11 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
 
         VectorMA(bot_ent->s.origin, b->strafe_dir * 64.0f, right, check_end);
         tr = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, check_end, bot_ent, MASK_PLAYERSOLID);
-        cur_f = tr.fraction;
+        cur_f = jb_combat_dir_hits_water(bot_ent, tr.endpos) ? 0.0f : tr.fraction;
 
         VectorMA(bot_ent->s.origin, -b->strafe_dir * 64.0f, right, opp_end);
         tr_opp = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, opp_end, bot_ent, MASK_PLAYERSOLID);
-        opp_f = tr_opp.fraction;
+        opp_f = jb_combat_dir_hits_water(bot_ent, tr_opp.endpos) ? 0.0f : tr_opp.fraction;
 
         strafe_amp = 185.0f + b->profile.strafe_freq * 80.0f;
         if (strafe_amp > 320.0f) strafe_amp = 320.0f;
@@ -1117,7 +1537,8 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
         {
             VectorMA(bot_ent->s.origin, -56.0f, fwd, check_end);
             tr = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, check_end, bot_ent, MASK_PLAYERSOLID);
-            ucmd->forwardmove = (tr.fraction > 0.65f) ? (short)(-220.0f * b->profile.move_pace) : 0;
+            ucmd->forwardmove = (tr.fraction > 0.65f && !jb_combat_dir_hits_water(bot_ent, tr.endpos))
+                ? (short)(-220.0f * b->profile.move_pace) : 0;
         }
         else if (dist > pref_dist * 1.22f)
         {
@@ -1137,13 +1558,21 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
             {
                 VectorMA(bot_ent->s.origin, 56.0f, fwd, check_end);
                 tr = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, check_end, bot_ent, MASK_PLAYERSOLID);
-                ucmd->forwardmove = (tr.fraction > 0.65f) ? (short)((230.0f + agg * 90.0f) * b->profile.move_pace) : 0;
+                ucmd->forwardmove = (tr.fraction > 0.65f && !jb_combat_dir_hits_water(bot_ent, tr.endpos))
+                    ? (short)((230.0f + agg * 90.0f) * b->profile.move_pace) : 0;
             }
         }
     }
 
+    /* Never crouch just because a grenade/molotov is selected in Crash! */
+    if (is_cr_throw)
+    {
+        b->crouch_tap_until = 0.0f;
+        if (ucmd->upmove < 0)
+            ucmd->upmove = 0;
+    }
     /* 1. Firefight crouch-tapping (crouch_tap_rate: quick 0.18..0.34s mid-duel taps, e.g. Joyeuse/willy/ItzSlayR/Rossi!) */
-    if (b->profile.crouch_tap_rate >= 0.18f && dist > 140.0f && dist < 800.0f &&
+    else if (b->profile.crouch_tap_rate >= 0.18f && dist > 140.0f && dist < 800.0f &&
         bot_ent->groundentity && level.time >= b->next_crouch_tap_time && b->crouch_until < level.time)
     {
         float tap_p = b->profile.crouch_tap_rate * 0.13f;
@@ -1154,20 +1583,29 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
             b->next_crouch_tap_time = level.time + dur + 0.85f + random() * 0.75f;
         }
     }
-    /* 2. Sustained crouch-holding (crouch_rate: longer 0.55..1.10s holds, e.g. SaintRat 0.62!) */
-    else if (b->profile.crouch_rate >= 0.22f && dist > 190.0f && dist < 850.0f &&
+    /* 2. Sustained crouch-holding (crouch_rate; demo-tuned higher in single-life Crash: 21.9% crouch-fire, 19.4% low-HP!) */
+    else if (dist > 190.0f && dist < 900.0f &&
              bot_ent->groundentity && b->crouch_until < level.time && b->crouch_tap_until < level.time)
     {
-        float crouch_p = (b->profile.crouch_rate - 0.12f) * 0.12f;
-        if (random() < crouch_p)
-            b->crouch_until = level.time + 0.55f + random() * 0.55f;
+        float eff_cr = b->profile.crouch_rate;
+#ifdef JB_MOD_CRASH
+        if (eff_cr < 0.28f) eff_cr = 0.28f;
+        if (bot_ent->health < 60) eff_cr += 0.16f;
+        if (dist > 340.0f) eff_cr += 0.08f;
+#endif
+        if (eff_cr >= 0.22f)
+        {
+            float crouch_p = (eff_cr - 0.12f) * 0.13f;
+            if (random() < crouch_p)
+                b->crouch_until = level.time + 0.70f + random() * 0.75f;
+        }
     }
 
-    if (b->crouch_tap_until > level.time || b->crouch_until > level.time)
-        ucmd->upmove = -200;
+    if (!is_cr_throw && (b->crouch_tap_until > level.time || b->crouch_until > level.time))
+        ucmd->upmove = JB_MOD_IS_CRASH() ? -400 : -200;
 
-    /* Persona combat jump signature */
-    if (JB_BehavEnabled(JB_BEHAV_JUMPPADS) && b->profile.jump_rate >= 0.18f && dist > 150.0f && dist < 540.0f &&
+    /* Persona combat jump signature (heavily restrained in single-life tactical Crash!) */
+    if (JB_BehavEnabled(JB_BEHAV_JUMPPADS) && !JB_MOD_IS_CRASH() && b->profile.jump_rate >= 0.18f && dist > 150.0f && dist < 540.0f &&
         bot_ent->groundentity && b->stuck_accum < 0.15f &&
         b->jump_cooldown < level.time && b->crouch_until < level.time && b->crouch_tap_until < level.time)
     {

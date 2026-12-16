@@ -5,14 +5,35 @@
  */
 
 #include "jb_bot.h"
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 #include <math.h>
 
+#ifdef JB_MOD_CRASH
+void cprintf(edict_t *ent, int printlevel, char *fmt, ...)
+{
+    va_list argptr;
+    char text[2048];
+    if (ent && JB_IsBot(ent))
+        return;
+    va_start(argptr, fmt);
+#ifdef _WIN32
+    _vsnprintf(text, sizeof(text) - 1, fmt, argptr);
+#else
+    vsnprintf(text, sizeof(text) - 1, fmt, argptr);
+#endif
+    va_end(argptr);
+    text[sizeof(text) - 1] = '\0';
+    gi.cprintf(ent, printlevel, "%s", text);
+}
+#endif
+
 /* Cvars */
 cvar_t *jb_enable;
+cvar_t *jb_bot_mode_cv;
 cvar_t *jb_skill;
 cvar_t *jb_autofill;
 cvar_t *jb_min_players;
@@ -26,7 +47,7 @@ cvar_t *jb_pregame_time;
 cvar_t *jb_allow_doppelganger;
 cvar_t *jb_debug_menu;
 cvar_t *jb_behav_mask;
-cvar_t *sv_reload_cancel;
+cvar_t *jb_explore_pacifist;
 
 jb_bot_t jb_bots[MAX_CLIENTS];
 jb_player_track_t jb_player_track[MAX_CLIENTS];
@@ -46,8 +67,9 @@ extern qboolean ClientConnect(edict_t *ent, char *userinfo);
 extern void ClientDisconnect(edict_t *ent);
 extern void ClientUserinfoChanged(edict_t *ent, char *userinfo);
 extern void ClientThink(edict_t *ent, usercmd_t *ucmd);
+#ifndef JB_MOD_CRASH
 extern void playerskin(int playernum, char *s);
-extern void InitClientPersistant(gclient_t *client);
+#endif
 extern void InitClientResp(gclient_t *client);
 extern void Cmd_Reload_f(edict_t *ent);
 extern void Use_Weapon(edict_t *ent, gitem_t *item);
@@ -258,9 +280,12 @@ void JB_FormatBotName(const char *base, char *out, size_t outsize)
 
 void JB_Say(edict_t *bot_ent, const char *msg)
 {
+    char line[256];
     if (!bot_ent || !bot_ent->inuse || !bot_ent->client || !msg || !msg[0])
         return;
-    gi.bprintf(PRINT_CHAT, ":%s: %s\n", bot_ent->client->pers.netname, msg);
+    JB_FormatSayLine(bot_ent, msg, line, sizeof(line));
+    if (line[0])
+        gi.bprintf(PRINT_CHAT, "%s", line);
 }
 
 static int jb_max_clients_clamped(void)
@@ -311,6 +336,8 @@ static void jb_purge_bot_slot_memory(int slot)
     }
 
     memset(&jb_bots[slot], 0, sizeof(jb_bots[slot]));
+    jb_bots[slot].water_exit_idx = -1;
+    jb_bots[slot].water_escape_exit_idx = -1;
     memset(&jb_trails[slot], 0, sizeof(jb_trails[slot]));
     memset(&jb_player_track[slot], 0, sizeof(jb_player_track[slot]));
     jb_trails[slot].last_node = -1;
@@ -356,7 +383,7 @@ int JB_CountActiveHumans(int team_filter)
             continue;
         if (!e->inuse || !e->client || e->client->pers.connected <= 0)
             continue;
-        if (e->client->pers.spectator != PLAYING)
+        if (!JB_ModIsPlayerActiveOnTeam(e))
             continue;
         if (teamplay && teamplay->value)
         {
@@ -397,8 +424,9 @@ int JB_CountConnectedHumans(void)
  * ========================================================================= */
 void JB_InitGame(void)
 {
-    jb_enable            = gi.cvar("jb_enable", "1", CVAR_SERVERINFO);
-    jb_skill             = gi.cvar("jb_skill", "1.0", CVAR_SERVERINFO);
+    jb_enable            = gi.cvar("jb_enable", "1", 0);
+    jb_bot_mode_cv       = gi.cvar("jb_bot_mode", "autofill", 0);
+    jb_skill             = gi.cvar("jb_skill", "1.0", 0);
     jb_autofill          = gi.cvar("jb_autofill", "1", 0);
     jb_min_players       = gi.cvar("jb_min_players", "0", 0);
     jb_max_players       = gi.cvar("jb_max_players", "0", 0);
@@ -410,8 +438,8 @@ void JB_InitGame(void)
     jb_pregame_time      = gi.cvar("jb_pregame_time", "5", 0);
     jb_allow_doppelganger = gi.cvar("jb_allow_doppelganger", "0", 0);
     jb_debug_menu        = gi.cvar("jb_debug_menu", "0", 0);
-    jb_behav_mask        = gi.cvar("jb_behav_mask", "4095", 0);
-    sv_reload_cancel     = gi.cvar("sv_reload_cancel", "0", CVAR_SERVERINFO);
+    jb_behav_mask        = gi.cvar("jb_behav_mask", "16383", 0);
+    jb_explore_pacifist  = gi.cvar("jb_explore_pacifist", "0", 0);
 
     memset(jb_bots, 0, sizeof(jb_bots));
     memset(jb_player_track, 0, sizeof(jb_player_track));
@@ -499,14 +527,15 @@ static void jb_dedupe_name(char *formatted, size_t cap)
 {
     int mc = jb_max_clients_clamped();
     int attempt, i;
+    qboolean allow_dop = (jb_allow_doppelganger && jb_allow_doppelganger->value > 0);
     char orig[24];
     strncpy(orig, formatted, sizeof(orig) - 1);
     orig[sizeof(orig) - 1] = '\0';
 
     for (attempt = 0; attempt < 9; attempt++)
     {
-        qboolean clash = false;
-        for (i = 0; i < mc; i++)
+        qboolean clash = (!allow_dop && JB_NameMatchesConnectedHuman(formatted)) ? true : false;
+        for (i = 0; !clash && i < mc; i++)
         {
             edict_t *e = g_edicts + 1 + i;
             if (e->inuse && e->client && Q_stricmp(e->client->pers.netname, formatted) == 0)
@@ -520,6 +549,29 @@ static void jb_dedupe_name(char *formatted, size_t cap)
         Com_sprintf(formatted, (int)cap, "%.12s%d", orig, attempt + 2);
     }
 }
+
+#ifdef JB_MOD_CRASH
+/* Match Crash bots' weapon animation table (`kpx_chyp`) to connected KPX humans so
+ * eyecam spectators never see mismatched stock-0.6 idle frames looping Hypov8 reload/throw frames! */
+static qboolean jb_crash_desired_hypov8_weapons(void)
+{
+    int i, mc = jb_max_clients_clamped();
+    qboolean any_human = false;
+
+    for (i = 0; i < mc; i++)
+    {
+        edict_t *e = g_edicts + 1 + i;
+        if (!e->inuse || !e->client || e->jb_is_bot || jb_bots[i].active)
+            continue;
+        if (e->client->pers.connected <= 0)
+            continue;
+        any_human = true;
+        if (e->client->pers.kpx_chyp || e->client->pers.pakversion >= CRASH_CLIENT_VERSION)
+            return true;
+    }
+    return any_human ? false : true;
+}
+#endif
 
 edict_t *JB_SpawnBot(const char *name_or_generic, int team, float skill_mult, qboolean pinned)
 {
@@ -571,6 +623,14 @@ edict_t *JB_SpawnBot(const char *name_or_generic, int team, float skill_mult, qb
         }
     }
 
+    if (!pinned && (!jb_allow_doppelganger || jb_allow_doppelganger->value <= 0) &&
+        JB_NameMatchesConnectedHuman(base_name))
+    {
+        pidx = -1;
+        is_generic = true;
+        JB_InitGenericProfile(&b->profile, base_name, sizeof(base_name), jb_generic_seed++);
+    }
+
     if (teamplay && teamplay->value)
     {
         if (team != 1 && team != 2)
@@ -602,6 +662,9 @@ edict_t *JB_SpawnBot(const char *name_or_generic, int team, float skill_mult, qb
     Info_SetValueForKey(userinfo, "fov", "90");
     Info_SetValueForKey(userinfo, "hand", "0");
     Info_SetValueForKey(userinfo, "msg", "0");
+#ifdef JB_MOD_CRASH
+    Info_SetValueForKey(userinfo, "chyp", jb_crash_desired_hypov8_weapons() ? "1" : "0");
+#endif
     if (password && password->string[0])
         Info_SetValueForKey(userinfo, "password", password->string);
 
@@ -618,6 +681,9 @@ edict_t *JB_SpawnBot(const char *name_or_generic, int team, float skill_mult, qb
     b->switch_safe_idx = -1;
     b->switch_opener_idx = -1;
     b->gate_idx = -1;
+    b->flank_partner = -1;
+    JB_NavResetWaterState(b);
+    b->water_escape_cooldown = 0.0f;
     b->strafe_dir = (rand() & 1) ? 1.0f : -1.0f;
     b->spawn_time = level.time;
     b->last_think_time = level.time;
@@ -641,9 +707,11 @@ edict_t *JB_SpawnBot(const char *name_or_generic, int team, float skill_mult, qb
 
     ent->client->pers.connected = 1;
     ent->client->pers.team = team;
-    ent->client->team = team;
+    JB_ModSetClientTeamMirror(ent, team);
     ent->client->pers.spectator = PLAYING;
+#ifdef JB_MOD_CRASH
     ent->client->pers.noantilag = true;
+#endif
     ent->client->showscores = NO_SCOREBOARD;
 
     ClientBegin(ent);
@@ -652,22 +720,47 @@ edict_t *JB_SpawnBot(const char *name_or_generic, int team, float skill_mult, qb
     ent->inuse = true;
     strcpy(ent->client->pers.netname, b->bot_netname);
     ent->client->pers.team = team;
-    ent->client->team = team;
-    ent->client->pers.spectator = PLAYING;
+    JB_ModSetClientTeamMirror(ent, team);
     ent->client->showscores = NO_SCOREBOARD;
 
+#ifdef JB_MOD_CRASH
+    ent->radio_power = 1;
+    if (level.modeset == PRE_MATCH || (level.modeset == MATCH && level.startframe + 150 > level.framenum))
+    {
+        ent->playing_ingame = TRUE;
+        ent->client->pers.spectator = PLAYING;
+        ClientBeginDeathmatch(ent);
+        ent->client->resp.is_spawn = true;
+        ent->jb_is_bot = true;
+        strcpy(ent->client->pers.netname, b->bot_netname);
+        ent->client->pers.team = team;
+        ent->client->showscores = NO_SCOREBOARD;
+    }
+    else
+    {
+        ent->playing_ingame = FALSE;
+        ent->client->pers.spectator = SPECTATING;
+    }
+    /* Clear any pre-team cached ent->skins from ClientConnect(team==0) and re-assert team-matched skin */
+    ent->skins[0] = '\0';
+    Info_SetValueForKey(userinfo, "skin", (char *)skin);
+    ClientUserinfoChanged(ent, userinfo);
+    strcpy(ent->client->pers.netname, b->bot_netname);
+#else
+    ent->client->pers.spectator = PLAYING;
     if (ent->solid == SOLID_NOT && (level.modeset == PUBLIC || level.modeset == MATCH))
     {
         PutClientInServer(ent);
         ent->jb_is_bot = true;
         strcpy(ent->client->pers.netname, b->bot_netname);
         ent->client->pers.team = team;
-        ent->client->team = team;
+        JB_ModSetClientTeamMirror(ent, team);
         ent->client->pers.spectator = PLAYING;
         ent->client->showscores = NO_SCOREBOARD;
     }
 
     playerskin(slot, va("%s\\%s 0000", b->bot_netname, skin));
+#endif
 
     VectorCopy(ent->s.angles, b->cur_angles);
     VectorCopy(ent->s.angles, b->ideal_angles);
@@ -701,7 +794,11 @@ static void jb_disconnect_bot_slot_ex(int slot, qboolean announce)
     if (announce && ent && ent->client && ent->client->pers.connected)
     {
         ClientDisconnect(ent);
+#ifdef JB_MOD_CRASH
+        gi.configstring(KPX_CS_PLAYERSKINS() + slot, "");
+#else
         playerskin(slot, "");
+#endif
     }
     else if (ent)
     {
@@ -712,11 +809,19 @@ static void jb_disconnect_bot_slot_ex(int slot, qboolean announce)
                 if (!g_edicts[i].inuse || !g_edicts[i].client)
                     continue;
                 if (g_edicts[i].client->chase_target == ent)
+#ifdef JB_MOD_CRASH
+                    ChaseNext(&g_edicts[i], 0);
+#else
                     ChaseStop(&g_edicts[i]);
+#endif
             }
             gi.unlinkentity(ent);
         }
+#ifdef JB_MOD_CRASH
+        gi.configstring(KPX_CS_PLAYERSKINS() + slot, "");
+#else
         playerskin(slot, "");
+#endif
     }
 
     if (ent && ent->inuse)
@@ -857,18 +962,43 @@ qboolean JB_SetBotTeam(const char *botname, int team)
 
             skin = JB_GetPersonaSkin(&b->profile, team);
             b->desired_team = team;
+#ifndef JB_MOD_CRASH
             if (e->solid != SOLID_NOT)
                 DropCash(e);
+#endif
             e->client->pers.team = team;
-            e->client->team = team;
+            JB_ModSetClientTeamMirror(e, team);
             Info_SetValueForKey(e->client->pers.userinfo, "skin", (char *)skin);
+#ifdef JB_MOD_CRASH
+            if (e->playing_ingame)
+            {
+                e->playing_ingame = FALSE;
+                ClientBeginDeathmatch(e);
+            }
+            if (level.modeset == PRE_MATCH || (level.modeset == MATCH && level.startframe + 150 > level.framenum))
+            {
+                e->playing_ingame = TRUE;
+                e->client->pers.spectator = PLAYING;
+                ClientBeginDeathmatch(e);
+                e->client->resp.is_spawn = true;
+            }
+            e->jb_is_bot = true;
+            strcpy(e->client->pers.netname, b->bot_netname);
+            e->client->pers.team = team;
+            e->client->showscores = NO_SCOREBOARD;
+            /* Clear cached ent->skins so ClientUserinfoChanged's move_frame+10 guard never restores old team skin! */
+            e->skins[0] = '\0';
+            Info_SetValueForKey(e->client->pers.userinfo, "skin", (char *)skin);
+            ClientUserinfoChanged(e, e->client->pers.userinfo);
+            strcpy(e->client->pers.netname, b->bot_netname);
+#else
             if (level.modeset == PUBLIC || level.modeset == MATCH)
             {
                 PutClientInServer(e);
                 e->jb_is_bot = true;
                 strcpy(e->client->pers.netname, b->bot_netname);
                 e->client->pers.team = team;
-                e->client->team = team;
+                JB_ModSetClientTeamMirror(e, team);
                 e->client->pers.spectator = PLAYING;
                 e->client->showscores = NO_SCOREBOARD;
 
@@ -895,6 +1025,8 @@ qboolean JB_SetBotTeam(const char *botname, int team)
                 b->denial_target = NULL;
                 b->denial_until = 0.0f;
                 b->push_pad_time = 0.0f;
+                JB_NavResetWaterState(b);
+                b->water_escape_cooldown = 0.0f;
                 VectorCopy(e->s.angles, b->cur_angles);
                 VectorCopy(e->s.angles, b->ideal_angles);
                 VectorCopy(e->s.origin, b->stuck_ref_pos);
@@ -903,6 +1035,7 @@ qboolean JB_SetBotTeam(const char *botname, int team)
                 jb_trails[i].last_node = -1;
             }
             playerskin(i, va("%s\\%s 0000", b->bot_netname, skin));
+#endif
             gi.bprintf(PRINT_HIGH, "%s joined %s\n", e->client->pers.netname, team_names[team]);
             return true;
         }
@@ -1142,14 +1275,24 @@ static qboolean jb_probe_cover_duck(edict_t *bot_ent, edict_t *attacker, vec3_t 
         if (move_tr.fraction < 0.55f)
             continue;
         VectorCopy(move_tr.endpos, cand);
+        if (bot_ent->waterlevel == 0)
+        {
+            vec3_t down;
+            trace_t dtr;
+            VectorSet(down, cand[0], cand[1], cand[2] - 140.0f);
+            dtr = gi.trace(cand, tv(-10.0f, -10.0f, -2.0f), tv(10.0f, 10.0f, 2.0f),
+                           down, bot_ent, MASK_SOLID | MASK_WATER);
+            if ((dtr.contents & MASK_WATER) || (gi.pointcontents(dtr.endpos) & MASK_WATER))
+                continue;
+        }
         VectorCopy(cand, cand_eye);
         cand_eye[2] += 20.0f;
-        los_tr = gi.trace(cand_eye, vec3_origin, vec3_origin, att_eye, bot_ent, MASK_OPAQUE);
-        if (los_tr.fraction < 0.96f)
+        if (!JB_NavHasVisionLOS(cand_eye, att_eye, bot_ent, attacker))
         {
             VectorCopy(cand, out_pos);
             return true;
         }
+        (void)los_tr;
     }
     return false;
 }
@@ -1164,6 +1307,8 @@ void JB_OnPlayerDamage(edict_t *targ, edict_t *attacker, vec3_t dir, int damage)
         return;
     if (teamplay && teamplay->value && targ->client && targ->client->pers.team == attacker->client->pers.team)
         return;
+
+    JB_CrashNoteVipHurt(targ, attacker);
 
     /* Track exchange damage & TTK for ALL players (humans and bots) for [melted] / [ambush_camp] */
     if (att_slot >= 0 && att_slot < MAX_CLIENTS && targ_slot >= 0 && targ_slot < MAX_CLIENTS)
@@ -1180,7 +1325,7 @@ void JB_OnPlayerDamage(edict_t *targ, edict_t *attacker, vec3_t dir, int damage)
             pt_targ->first_hurt_by_time[att_slot] = level.time;
     }
 
-    if (!b)
+    if (!b || JB_IsExplorePacifist())
         return;
 
     b->last_hurt_time = level.time;
@@ -1194,13 +1339,28 @@ void JB_OnPlayerDamage(edict_t *targ, edict_t *attacker, vec3_t dir, int damage)
     if (b->local_noise_level < 0.75f)
         b->local_noise_level = 0.75f;
 
-    /* Post-damage burst cover duck: heavy hit (>= 45 dmg in 0.5s) -> quick sidestep into nearby cover */
+    /* Post-damage burst cover duck: slip behind nearby cover (more proactive in single-life Crash!) */
     if (level.time > b->burst_dmg_window_end)
     {
         b->burst_dmg_accum = 0.0f;
         b->burst_dmg_window_end = level.time + 0.55f;
     }
     b->burst_dmg_accum += (float)damage;
+#ifdef JB_MOD_CRASH
+    if (b->cr_cautious_until < level.time + 1.8f)
+        b->cr_cautious_until = level.time + 1.8f;
+    if ((b->burst_dmg_accum >= 25.0f || targ->health < 55) && level.time >= b->cover_duck_until &&
+        JB_BehavEnabled(JB_BEHAV_DODGE) && targ->health > 0 && targ->health < 88)
+    {
+        vec3_t cov;
+        if (JB_CrashFindNearbyCover(targ, attacker, cov) || jb_probe_cover_duck(targ, attacker, cov))
+        {
+            VectorCopy(cov, b->cover_duck_pos);
+            b->cover_duck_until = level.time + 1.05f;
+        }
+        b->burst_dmg_accum = 0.0f;
+    }
+#else
     if (b->burst_dmg_accum >= 45.0f && level.time >= b->cover_duck_until &&
         JB_BehavEnabled(JB_BEHAV_DODGE) && targ->health > 0 && targ->health < 80)
     {
@@ -1212,6 +1372,7 @@ void JB_OnPlayerDamage(edict_t *targ, edict_t *attacker, vec3_t dir, int damage)
         }
         b->burst_dmg_accum = 0.0f;
     }
+#endif
 
     if (damage >= 20 || targ->health < (int)b->profile.retreat_hp)
         b->next_goal_time = 0.0f;
@@ -1257,18 +1418,28 @@ static void jb_play_voice_taunt(edict_t *ent)
 
     if (!ent || !ent->inuse || !ent->client || ent->deadflag || ent->health <= 0)
         return;
-    if (disable_curse)
-        return;
+#if defined(JB_MOD_CRASH) || !defined(JB_MOD_MMOD21)
     if (level.speaktime > level.time)
         return;
+#else
+    if (disable_curse)
+        return;
+    if (level.last_talk_time > level.time - 7.0f)
+        return;
+#endif
 
     wav = (ent->gender == GENDER_FEMALE) ? female_curses[rand() % 6] : male_curses[rand() % 6];
     sidx = gi.soundindex((char *)wav);
     if (sidx > 0)
     {
         gi.sound(ent, CHAN_VOICE, sidx, 1.0f, ATTN_NORM, 0);
+#if defined(JB_MOD_CRASH) || !defined(JB_MOD_MMOD21)
         ent->client->last_wave = level.time;
         level.speaktime = level.time + 7.0f;
+#else
+        ent->last_talk_time = level.time;
+        level.last_talk_time = level.time;
+#endif
     }
 }
 
@@ -1394,6 +1565,8 @@ void JB_OnPlayerKilled(edict_t *targ, edict_t *attacker, int mod)
         bt->denial_target = NULL;
         bt->denial_until = 0.0f;
         bt->push_pad_time = 0.0f;
+        JB_NavResetWaterState(bt);
+        bt->water_escape_cooldown = 0.0f;
 
         /* Anti-feed death position memory + revenge targeting */
         VectorCopy(targ->s.origin, bt->last_death_pos);
@@ -1663,12 +1836,38 @@ static void jb_give_test_weapon(edict_t *bot_ent, const char *wname)
     if (!bot_ent || !bot_ent->client || !wname)
         return;
 
-    if (!Q_stricmp(wname, "pipe") || !Q_stricmp(wname, "crowbar"))
+    if (!Q_stricmp(wname, "pipe"))
         it = FindItem("Pipe");
+    else if (!Q_stricmp(wname, "crowbar"))
+        it = FindItem("Crowbar");
     else if (!Q_stricmp(wname, "pistol"))
-        { it = FindItem("Pistol"); ammo = FindItem("Bullets"); }
+        { it = FindItem("pistol"); ammo = FindItem("Bullets"); }
     else if (!Q_stricmp(wname, "shotgun"))
         { it = FindItem("Shotgun"); ammo = FindItem("Shells"); }
+#ifdef JB_MOD_CRASH
+    else if (!Q_stricmp(wname, "m4a1"))
+        { it = FindItem("m4a1"); ammo = FindItem("m4a1Ammo"); }
+    else if (!Q_stricmp(wname, "dragunov") || !Q_stricmp(wname, "drag"))
+        { it = FindItem("dragunov"); ammo = FindItem("dragAmmo"); }
+    else if (!Q_stricmp(wname, "mp5"))
+        { it = FindItem("mp5"); ammo = FindItem("mp5Ammo"); }
+    else if (!Q_stricmp(wname, "uzi"))
+        { it = FindItem("uzi"); ammo = FindItem("uziAmmo"); }
+    else if (!Q_stricmp(wname, "awsm") || !Q_stricmp(wname, "awp"))
+        { it = FindItem("awsm"); ammo = FindItem("awsmAmmo"); }
+    else if (!Q_stricmp(wname, "msg90"))
+        { it = FindItem("msg90"); ammo = FindItem("msg90Ammo"); }
+    else if (!Q_stricmp(wname, "desert") || !Q_stricmp(wname, "deagle"))
+        { it = FindItem("desert"); ammo = FindItem("desertAmmo"); }
+    else if (!Q_stricmp(wname, "grenade"))
+        it = FindItem("grenade");
+    else if (!Q_stricmp(wname, "molotov"))
+        it = FindItem("molotov");
+    else if (!Q_stricmp(wname, "bomb"))
+        it = FindItem("bomb");
+    else if (!Q_stricmp(wname, "defuse"))
+        it = FindItem("defuse");
+#else
     else if (!Q_stricmp(wname, "tommy") || !Q_stricmp(wname, "tommygun"))
         { it = FindItem("Tommygun"); ammo = FindItem("Bullets"); }
     else if (!Q_stricmp(wname, "hmg"))
@@ -1687,6 +1886,7 @@ static void jb_give_test_weapon(edict_t *bot_ent, const char *wname)
         { it = FindItem("Grenade Launcher"); ammo = FindItem("Grenades"); }
     else if (!Q_stricmp(wname, "flame") || !Q_stricmp(wname, "flamethrower"))
         { it = FindItem("FlameThrower"); ammo = FindItem("Gas"); }
+#endif
     else if (!Q_stricmp(wname, "next"))
     {
         static const char *cycle[] = { "pistol", "shotgun", "tommy", "hmg", "bazooka", "grenade", "flame", "pipe" };
@@ -1917,14 +2117,31 @@ static qboolean jb_handle_test_cmd(edict_t *caller, const char *sub, const char 
 
     if (!Q_stricmp(sub, "toggle") && a1 && a1[0])
     {
-        int bit = atoi(a1);
-        if (bit >= 0 && bit <= 11)
+        int bit = -1;
+        if (a1[0] >= '0' && a1[0] <= '9')
+            bit = atoi(a1);
+        else if (!Q_stricmp(a1, "move")) bit = 0;
+        else if (!Q_stricmp(a1, "fire")) bit = 1;
+        else if (!Q_stricmp(a1, "target_humans") || !Q_stricmp(a1, "humans")) bit = 2;
+        else if (!Q_stricmp(a1, "aim")) bit = 3;
+        else if (!Q_stricmp(a1, "dodge")) bit = 4;
+        else if (!Q_stricmp(a1, "jumppads")) bit = 5;
+        else if (!Q_stricmp(a1, "doors")) bit = 6;
+        else if (!Q_stricmp(a1, "loot")) bit = 7;
+        else if (!Q_stricmp(a1, "bagman")) bit = 8;
+        else if (!Q_stricmp(a1, "anchor")) bit = 9;
+        else if (!Q_stricmp(a1, "hearing")) bit = 10;
+        else if (!Q_stricmp(a1, "chat")) bit = 11;
+        else if (!Q_stricmp(a1, "cr_bomb") || !Q_stricmp(a1, "bomb")) bit = 12;
+        else if (!Q_stricmp(a1, "cr_vip") || !Q_stricmp(a1, "vip")) bit = 13;
+
+        if (bit >= 0 && bit <= 13)
         {
             mask ^= (1u << bit);
             Com_sprintf(buf, sizeof(buf), "%u", mask & JB_BEHAV_ALL);
             gi.cvar_set("jb_behav_mask", buf);
             JB_SyncDebugStateAll();
-            if (caller) cprintf(caller, PRINT_HIGH, "jb_test: toggled bit %d -> mask 0x%03X\n", bit, JB_GetBehavMask());
+            if (caller) cprintf(caller, PRINT_HIGH, "jb_test: toggled bit %d -> mask 0x%04X\n", bit, JB_GetBehavMask());
         }
         return true;
     }
@@ -1935,11 +2152,21 @@ static qboolean jb_handle_test_cmd(edict_t *caller, const char *sub, const char 
         if (!Q_stricmp(a1, "none") || !Q_stricmp(a1, "off"))
             nm = 0;
         else if (!Q_stricmp(a1, "showcase") || !Q_stricmp(a1, "peaceful"))
-            nm = JB_BEHAV_MOVE | JB_BEHAV_JUMPPADS | JB_BEHAV_DOORS | JB_BEHAV_BAGMAN | JB_BEHAV_LOOT;
+            nm = JB_BEHAV_MOVE | JB_BEHAV_JUMPPADS | JB_BEHAV_DOORS | JB_BEHAV_BAGMAN | JB_BEHAV_LOOT |
+                 JB_BEHAV_CR_BOMB | JB_BEHAV_CR_VIP;
         Com_sprintf(buf, sizeof(buf), "%u", nm);
         gi.cvar_set("jb_behav_mask", buf);
         JB_SyncDebugStateAll();
-        if (caller) cprintf(caller, PRINT_HIGH, "jb_test: preset '%s' -> mask 0x%03X\n", a1, nm);
+        if (caller) cprintf(caller, PRINT_HIGH, "jb_test: preset '%s' -> mask 0x%04X\n", a1, nm);
+        return true;
+    }
+
+    if (!Q_stricmp(sub, "reset"))
+    {
+        Com_sprintf(buf, sizeof(buf), "%u", (unsigned int)JB_BEHAV_ALL);
+        gi.cvar_set("jb_behav_mask", buf);
+        JB_SyncDebugStateAll();
+        if (caller) cprintf(caller, PRINT_HIGH, "jb_test: reset -> mask 0x%04X\n", JB_GetBehavMask());
         return true;
     }
 
@@ -1988,6 +2215,12 @@ qboolean JB_ClientCommand(edict_t *ent, const char *cmd)
 {
     if (!ent || !cmd)
         return false;
+
+    if (!Q_stricmp(cmd, "jb_botlist"))
+    {
+        JB_PopSendBotList(ent);
+        return true;
+    }
 
     if (!Q_stricmp(cmd, "jb_test"))
     {
@@ -2041,7 +2274,7 @@ void JB_RunFrame(void)
             JB_SyncDebugStateToClient(e);
         }
 
-        if (!e->deadflag && e->client->pers.spectator == PLAYING)
+        if (JB_ModIsPlayerAlive(e))
         {
             jb_player_track_t *pt = &jb_player_track[i];
             float dt_t = level.time - pt->last_update_time;
@@ -2116,8 +2349,9 @@ void JB_RunFrame(void)
         }
     }
 
-    /* 4. Periodic safe persistence of learned map knowledge (every 90s if dirty) */
-    if (jb_nav.loaded && jb_nav.dirty && (level.time - jb_nav.last_save_time) > 90.0f)
+    /* 4. Periodic safe persistence of learned map knowledge (every 90s, or 25s in pacifist exploration) */
+    if (jb_nav.loaded && jb_nav.dirty &&
+        (level.time - jb_nav.last_save_time) > (JB_IsExplorePacifist() ? 25.0f : 90.0f))
         JB_NavSaveKnowledge();
 
     /* 5. Step every active bot through MonkeyMod's real ClientThink */
@@ -2155,12 +2389,45 @@ void JB_RunFrame(void)
             continue;
         }
 
-        if (level.modeset != PUBLIC && level.modeset != MATCH)
+        if (!JB_MOD_IS_MATCH_LIVE())
         {
             ClientThink(ent, &ucmd);
             continue;
         }
 
+#ifdef JB_MOD_CRASH
+        /* Keep Crash bot weapon-pack frame tables aligned with connected KPX humans so eyecam never
+         * plays stock-0.6 idle frames on Hypov8 weapon models (which look like reload/waving loops)! */
+        {
+            qboolean want_hypo = jb_crash_desired_hypov8_weapons();
+            if (ent->client->pers.kpx_chyp != want_hypo)
+            {
+                ent->client->pers.kpx_chyp = want_hypo;
+                Info_SetValueForKey(ent->client->pers.userinfo, "chyp", want_hypo ? "1" : "0");
+                if (ent->playing_ingame && ent->client->pers.weapon &&
+                    ent->client->weaponstate == WEAPON_READY)
+                {
+                    ent->client->weaponstate = WEAPON_ACTIVATING;
+                    ent->client->ps.gunframe = 0;
+                }
+            }
+        }
+        /* Crash Squad 0.6: one-life round discipline!
+         * Bots that are dead / spectating waiting for next round stay silent & still. */
+        if (!ent->playing_ingame || ent->solid == SOLID_NOT)
+        {
+            JB_PumpChat(ent, b);
+            ClientThink(ent, &ucmd);
+            continue;
+        }
+        if (JB_MOD_IS_FREEZE_TIME() || level.roundover)
+        {
+            if (level.roundover)
+                JB_PumpChat(ent, b);
+            ClientThink(ent, &ucmd);
+            continue;
+        }
+#else
         if (ent->solid == SOLID_NOT && !ent->deadflag)
         {
             ent->client->pers.spectator = PLAYING;
@@ -2173,7 +2440,7 @@ void JB_RunFrame(void)
             PutClientInServer(ent);
             ent->jb_is_bot = true;
             strcpy(ent->client->pers.netname, b->bot_netname);
-            ent->client->team = ent->client->pers.team;
+            JB_ModSetClientTeamMirror(ent, ent->client->pers.team);
             ent->client->showscores = NO_SCOREBOARD;
             b->goal_start_time = 0.0f;
             b->goal_lock_until = 0.0f;
@@ -2190,7 +2457,10 @@ void JB_RunFrame(void)
             b->breakable_until = 0.0f;
             b->denial_target = NULL;
             b->denial_until = 0.0f;
+            JB_ClearFlankState(b);
             b->push_pad_time = 0.0f;
+            JB_NavResetWaterState(b);
+            b->water_escape_cooldown = 0.0f;
             VectorCopy(ent->s.angles, b->cur_angles);
             VectorCopy(ent->s.angles, b->ideal_angles);
             VectorCopy(ent->s.origin, b->stuck_ref_pos);
@@ -2198,6 +2468,7 @@ void JB_RunFrame(void)
             b->stuck_ref_time = level.time;
             continue;
         }
+#endif
 
         if (ent->deadflag)
         {
@@ -2291,6 +2562,28 @@ qboolean JB_ServerCommand(void)
         return true;
     }
 
+    if (!Q_stricmp(cmd, "jb_explore_pacifist"))
+    {
+        int i, mc;
+        if (gi.argc() >= 3)
+            gi.cvar_set("jb_explore_pacifist", gi.argv(2));
+        mc = jb_max_clients_clamped();
+        for (i = 0; i < mc; i++)
+        {
+            if (jb_bots[i].active)
+            {
+                jb_bots[i].enemy = NULL;
+                jb_bots[i].next_goal_time = 0.0f;
+                jb_bots[i].goal_lock_until = 0.0f;
+                jb_bots[i].path_len = 0;
+                JB_ClearFlankState(&jb_bots[i]);
+            }
+        }
+        gi.dprintf("Joybots: jb_explore_pacifist = %s\n",
+                   jb_explore_pacifist ? jb_explore_pacifist->string : "0");
+        return true;
+    }
+
     if (!Q_stricmp(cmd, "jb_test"))
     {
         return jb_handle_test_cmd(NULL, gi.argv(2), gi.argv(3), gi.argv(4), gi.argv(5));
@@ -2324,6 +2617,40 @@ qboolean JB_ServerCommand(void)
         JB_NavSaveKnowledge();
         return true;
     }
+
+#ifdef JB_MOD_CRASH
+    if (!Q_stricmp(cmd, "jb_crash_radio") && gi.argc() >= 4)
+    {
+        /* Host test helper: trigger a human-style radio order on team 1 or 2 */
+        int tm = jb_parse_team_arg(gi.argv(2));
+        const char *ch = gi.argv(3);
+        int i, mc = jb_max_clients_clamped();
+        edict_t *sender = NULL;
+        for (i = 0; i < mc; i++)
+        {
+            edict_t *e = g_edicts + 1 + i;
+            if (JB_ModIsPlayerAlive(e) && e->client->pers.team == tm)
+            {
+                if (!JB_IsBot(e) || !sender)
+                    sender = e;
+                if (!JB_IsBot(e))
+                    break;
+            }
+        }
+        if (sender)
+        {
+            int slot = (int)(sender - g_edicts - 1);
+            qboolean was_active = (slot >= 0 && slot < MAX_CLIENTS) ? jb_bots[slot].active : false;
+            if (slot >= 0 && slot < MAX_CLIENTS)
+                jb_bots[slot].active = false;
+            JB_CrashOnRadio(sender, ch);
+            if (slot >= 0 && slot < MAX_CLIENTS)
+                jb_bots[slot].active = was_active;
+            gi.dprintf("Joybots Crash: injected radio '%s' for team %d via %s\n", ch, tm, sender->client->pers.netname);
+        }
+        return true;
+    }
+#endif
 
     return false;
 }

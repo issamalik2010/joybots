@@ -90,6 +90,11 @@ static __inline int KPX_FloatToCoord32 (float v)
 	return (int)(v * 8.0f);
 }
 
+static __inline float KPX_Coord32ToFloat (int v)
+{
+	return (float)v * 0.125f;
+}
+
 static __inline int KPX_MAX_EDICTS (void)
 {
 	return kpx_active ? kpx_limits.max_edicts : MAX_EDICTS;

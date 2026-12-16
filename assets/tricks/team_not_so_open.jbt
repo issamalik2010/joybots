@@ -17,8 +17,8 @@ trick curved_ramp 82 -1026 139 190 -1090 167 180 -1172 205 -35 -1233 192 -72.6 3
 trick double -105 1370 32 -123 1493 34 -134 1592 82 -137 1624 97 93.1 305 339 10 none | rossi willynelson kore casper taint titan
 trick curved_ramp 93 1562 160 146 1734 160 167 1782 205 74 1883 192 72.8 336 258 4 armor | kore joyeuse
 trick curved_ramp -575 -1154 192 -598 -1043 192 -666 -868 209 -565 -691 192 105.5 311 258 11 none | joyeuse louie68
-trick curved_ramp 160 -1208 191 274 -1099 184 334 -1027 212 407 -846 192 46.7 355 288 7 none | louie68 socratez elfor krypto fredz
-trick double -403 1456 32 -250 1527 35 -188 1622 107 -208 1675 114 34.4 339 324 8 none | kore casper mrdamage willynelson taint elfor yakumo
+trick curved_ramp 167 -1211 192 276 -1101 185 336 -1024 212 407 -846 192 48.2 356 286 7 none | louie68 socratez elfor krypto
+trick double -403 1456 32 -250 1527 35 -188 1622 107 -208 1675 114 34.4 339 324 8 none | kore casper mrdamage willynelson taint yakumo elfor
 trick double -125 -939 123 37 -1008 128 68 -1034 144 97 -1170 189 -23.4 318 340 6 tommy | elfor louie68 centurion112 titan
 trick curved_ramp -270 1672 128 -423 1738 165 -485 1786 213 -468 1814 207 143.1 256 286 4 tommy | taint rossi kore
 trick curved_ramp -44 -1039 112 60 -1081 144 88 -1168 194 -78 -1280 192 -49.7 312 260 2 safebag | louie68 joyeuse

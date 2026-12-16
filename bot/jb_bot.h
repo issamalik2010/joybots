@@ -9,8 +9,16 @@
 #define JB_BOT_H
 
 #ifndef GAME_INCLUDE
+#ifdef JB_MOD_CRASH
+#include "g_local.h"
+#else
 #include "../g_local.h"
 #endif
+#endif
+
+#include "jb_adapter.h"
+
+void cprintf(edict_t *ent, int printlevel, char *fmt, ...);
 
 /* =========================================================================
  * Constants & Limits
@@ -22,6 +30,10 @@
 #define JB_MAX_RIVAL_TARGETS    8
 #define JB_MAX_TAUNT_LEN        96
 #define JB_MAX_MAP_ZONES        96
+#define JB_MAX_CR_MAP_ZONES     48
+#define JB_MAX_CR_SITES         8
+#define JB_MAX_CR_UNLOCKS       24
+#define JB_CR_RADIO_RING        16
 
 #define JB_NODE_INIT_CAP        512
 #define JB_NODE_HARD_CAP        262144
@@ -30,7 +42,8 @@
 #define JB_MAX_ITEMS_KNOWN      256
 #define JB_MAX_TABOO            16
 #define JB_MAX_BAD_GOALS        8
-#define JB_BOX_HIST_LEN         16
+#define JB_BOX_HIST_LEN         30
+#define JB_RECENT_NODES_LEN     12
 #define JB_GRID_DIM             64
 #define JB_MAX_SAFES            8
 #define JB_MAX_SAFE_DOORS       8
@@ -43,6 +56,7 @@
 #define JB_MAX_TRICK_PERFORMERS 8
 #define JB_RUNUP_RING_LEN       16
 #define JB_MAX_TRICK_TRACK      8
+#define JB_MAX_WATER_EXITS      48
 
 #define JB_JBK_MAGIC            0x314B424Au /* "JBK1" */
 #define JB_JBK_VERSION          7
@@ -60,6 +74,21 @@ enum {
     JB_W_COUNT
 };
 
+/* Crash Squad 0.6 weapon slots matching demo miner cr_w_* order */
+enum {
+    JB_CR_W_M4A1 = 0,
+    JB_CR_W_DRAGUNOV,
+    JB_CR_W_MP5,
+    JB_CR_W_UZI,
+    JB_CR_W_AWSM,
+    JB_CR_W_MSG90,
+    JB_CR_W_SHOTGUN,
+    JB_CR_W_PISTOL,
+    JB_CR_W_GRENADE,
+    JB_CR_W_MOLOTOV,
+    JB_CR_W_COUNT
+};
+
 /* Taunt context categories (strictly situational — no random banter!) */
 enum {
     JB_T_KILL = 0,
@@ -71,6 +100,10 @@ enum {
     JB_T_JOIN,
     JB_T_GG,
     JB_T_TEAMS,
+    JB_T_CR_PLANT,
+    JB_T_CR_DEFUSE,
+    JB_T_CR_VIP,
+    JB_T_CR_ROUNDWIN,
     JB_T_COUNT
 };
 
@@ -104,7 +137,9 @@ enum {
 #define JB_BEHAV_ANCHOR         (1u << 9)
 #define JB_BEHAV_HEARING        (1u << 10)
 #define JB_BEHAV_CHAT           (1u << 11)
-#define JB_BEHAV_ALL            0x0FFFu
+#define JB_BEHAV_CR_BOMB        (1u << 12)
+#define JB_BEHAV_CR_VIP         (1u << 13)
+#define JB_BEHAV_ALL            0x3FFFu
 
 /* Test sandbox puppet pace modes */
 enum {
@@ -146,7 +181,8 @@ enum {
     JB_EDGE_DROP,
     JB_EDGE_LADDER,
     JB_EDGE_TELEPORT,
-    JB_EDGE_TRICK
+    JB_EDGE_TRICK,
+    JB_EDGE_CROUCH
 };
 
 #define JB_EF_PROTECTED (1u << 0)   /* Never pruned on failed bot attempts (human-recorded / .jbt demo-seeded) */
@@ -196,7 +232,19 @@ enum {
     JB_GOAL_BM_INTERCEPT,
     JB_GOAL_MAP_ZONE,
     JB_GOAL_BM_ESCORT,
-    JB_GOAL_BM_ANCHOR
+    JB_GOAL_BM_ANCHOR,
+    /* Phase 2 Crash Squad tactical goals */
+    JB_GOAL_CR_PLANT,
+    JB_GOAL_CR_ESCORT_BOMBER,
+    JB_GOAL_CR_GUARD_BOMB,
+    JB_GOAL_CR_DEFUSE,
+    JB_GOAL_CR_COVER_DEFUSE,
+    JB_GOAL_CR_RETRIEVE_BOMB,
+    JB_GOAL_CR_VIP_ESCAPE,
+    JB_GOAL_CR_ESCORT_VIP,
+    JB_GOAL_CR_ASSASSINATE_VIP,
+    JB_GOAL_CR_HOLD_SITE,
+    JB_GOAL_FLANK
 };
 
 /* Gaze controller modes (calm cruise vs tactical alert vs combat tracking) */
@@ -204,6 +252,14 @@ enum {
     JB_GAZE_CRUISE = 0,
     JB_GAZE_ALERT,
     JB_GAZE_COMBAT
+};
+
+/* Opaque-water tactical escape phases */
+enum {
+    JB_WESC_NONE = 0,
+    JB_WESC_ENTERING,
+    JB_WESC_SUBMERGED,
+    JB_WESC_EXITING
 };
 
 /* =========================================================================
@@ -236,6 +292,7 @@ typedef struct {
 typedef struct {
     qboolean    loaded;
     qboolean    is_generic;
+    qboolean    auto_spawn;     /* false => omitted from automatic backfill; still summonable by name */
     char        name[24];
     char        nickname[24];
     char        slug[32];
@@ -322,7 +379,62 @@ typedef struct {
 
     jb_map_zone_t zones[JB_MAX_MAP_ZONES];
     int           num_zones;
+
+    /* Phase 2: Strictly isolated Crash Squad 0.6 personality section */
+    qboolean      has_crash_stats;
+    int           cr_matches;
+    float         cr_skill;
+    float         cr_aggression;
+    float         cr_patience;
+    float         cr_w[JB_CR_W_COUNT];
+    float         cr_plant_drive;
+    float         cr_defuse_drive;
+    float         cr_vip_caution;
+    float         cr_vip_pace;
+    float         cr_vip_aggression;
+    jb_map_zone_t cr_zones[JB_MAX_CR_MAP_ZONES];
+    int           cr_num_zones;
 } jb_persona_t;
+
+/* Crash Squad live round sitrep (scans ALL alive humans + bots) */
+enum {
+    JB_CR_RADIO_NONE = 0,
+    JB_CR_RADIO_FOLLOW,
+    JB_CR_RADIO_COVER,
+    JB_CR_RADIO_HOLD,
+    JB_CR_RADIO_ICENEMY,
+    JB_CR_RADIO_LETSGO,
+    JB_CR_RADIO_CLEAR,
+    JB_CR_RADIO_YES,
+    JB_CR_RADIO_NO,
+    JB_CR_RADIO_BOMB_PLANTED
+};
+
+typedef struct {
+    int         gametype;           /* DM_MAP / VIP_MAP / BOMB_MAP */
+    int         alive_my;
+    int         alive_enemy;
+    int         total_my;
+    int         total_enemy;
+    edict_t     *bomb_carrier;      /* live Mafia bomber (human or bot) */
+    qboolean    bomb_carrier_human;
+    edict_t     *dropped_bomb;      /* un-armed dropped weapon_bomb */
+    edict_t     *planted_bomb;      /* armed weapon_bomb ticking down */
+    vec3_t      bomb_pos;
+    float       bomb_fuse_rem;      /* seconds left before detonation */
+    int         mates_defusing;
+    edict_t     *defuser_ent;
+    edict_t     *vip_ent;           /* live VIP (human or bot) */
+    qboolean    vip_is_human;
+    vec3_t      vip_pos;
+    float       vip_dist_to_escape;
+    int         mates_at_site[JB_MAX_CR_SITES];
+    int         mates_escorting;
+    int         radio_order;
+    edict_t     *radio_sender;
+    vec3_t      radio_pos;
+    float       radio_expire;
+} jb_crash_sitrep_t;
 
 /* =========================================================================
  * Live Team & Match-State Sitrep (scans ALL alive teammates: humans + bots)
@@ -429,6 +541,20 @@ typedef struct {
 } jb_switch_gate_t;
 
 typedef struct {
+    qboolean    is_ladder;      /* true = vertical canal ladder; false = low water-jump bank/crate */
+    qboolean    is_opaque;      /* true = water at entry has opaque surface (!(SURF_TRANS33|SURF_TRANS66)) */
+    vec3_t      approach_pos;   /* open-water centerline alignment spot 36u out from ladder/lip */
+    vec3_t      entry_pos;      /* exact centered rung contact or bank lip water-jump origin */
+    vec3_t      top_pos;        /* ladder top lip (or dry_pos for bank exits) */
+    vec3_t      dry_pos;        /* verified dry standing origin past the lip/top */
+    vec3_t      inward_dir;     /* unit XY vector pointing FROM water INTO ladder/bank */
+    float       water_z;        /* exact water surface Z at this exit */
+    float       half_width;     /* ladder alcove half-width in units */
+    int         entry_node;     /* graph node at ladder bottom / water entry (-1 if none) */
+    int         dry_node;       /* graph node on dry bank (-1 if none) */
+} jb_water_exit_t;
+
+typedef struct {
     qboolean        loaded;
     qboolean        dirty;
     qboolean        loaded_nod; /* true if map has a .nod hint graph; false on day-0 nav-less maps */
@@ -521,10 +647,43 @@ typedef struct {
     int              num_tricks;
     jb_trick_meta_t  tricks[JB_MAX_TRICKS];
 
+    /* Phase 2: Crash Squad objective landmarks (rebuilt fresh on every map load) */
+    int             num_cr_bomb_sites;
+    struct {
+        edict_t     *ent;
+        vec3_t      center;
+        vec3_t      absmin;
+        vec3_t      absmax;
+        int         node;
+    } cr_bomb_sites[JB_MAX_CR_SITES];
+
+    int             num_cr_vip_zones;
+    struct {
+        edict_t     *ent;
+        vec3_t      center;
+        vec3_t      absmin;
+        vec3_t      absmax;
+        int         node;
+    } cr_vip_zones[JB_MAX_CR_SITES];
+
+    int             num_cr_unlocks;
+    struct {
+        edict_t     *trig_ent;
+        edict_t     *door_ent;
+        vec3_t      trig_center;
+        vec3_t      door_center;
+    } cr_unlocks[JB_MAX_CR_UNLOCKS];
+
     /* Team-wide safe-raid alert state */
     float           safe_raid_time[3];
     vec3_t          safe_raid_pos[3];
     edict_t         *safe_raider[3];
+
+    /* Runtime BSP-verified water exits & opaque-water map classification (rebuilt every map load) */
+    qboolean        has_opaque_water;
+    int             num_water_exits;
+    jb_water_exit_t water_exits[JB_MAX_WATER_EXITS];
+    byte            *node_in_water; /* parallel to nodes[] (1 = JB_NODE_WATER or pointcontents & MASK_WATER) */
 
     /* Spatial grid hash for fast O(1) node queries (dynamically linked via grid_next) */
     int             grid_head[JB_GRID_DIM * JB_GRID_DIM];
@@ -691,6 +850,23 @@ typedef struct {
     float           crouch_tap_until;
     float           next_crouch_tap_time;
     float           ladder_time;
+    float           waterjump_time;
+
+    /* Water-exit commitment & demo-verified opaque-water sneaky escape state */
+    int             water_exit_idx;         /* active jb_nav.water_exits[] index (-1 if none) */
+    float           water_exit_lock_until;
+    float           water_exit_start_time;
+    float           water_exit_start_z;
+    float           water_exit_taboo_until[JB_MAX_WATER_EXITS];
+    qboolean        water_escape_active;
+    int             water_escape_phase;     /* JB_WESC_* */
+    float           water_escape_start;
+    float           water_escape_until;     /* hard cap <= 3.8s underwater matching human demos */
+    float           water_escape_cooldown;  /* cooldown after completing/aborting escape */
+    float           water_escape_water_z;
+    vec3_t          water_escape_entry;
+    vec3_t          water_escape_exit;
+    int             water_escape_exit_idx;
 
     /* Anti-stuck, anti-spin, rolling box-trap detector & unreachable-goal blacklist */
     vec3_t          stuck_ref_pos;
@@ -710,6 +886,10 @@ typedef struct {
     int             box_hist_count;
     float           box_hist_time;
     vec3_t          box_last_pos;
+    int             recent_nodes[JB_RECENT_NODES_LEN];
+    float           recent_node_times[JB_RECENT_NODES_LEN];
+    int             recent_node_head;
+    int             recent_node_count;
     float           cash_spot_cooldown_until;
     vec3_t          cash_spot_cooldown_pos;
 
@@ -760,6 +940,7 @@ typedef struct {
     float           aim_err_pitch;
     float           next_aim_err_time;
     float           next_weap_switch;
+    float           ff_blocked_time;    /* recent friendly-fire hold so movement sidesteps clear */
     int             recent_kills;
     float           last_kill_time;
     float           kill_linger_until;
@@ -826,6 +1007,36 @@ typedef struct {
     int             tricks_attempted;
     int             tricks_landed;
     int             trick_whiffs;
+
+    /* Phase 2 Crash Squad per-bot tactical state */
+    int             cr_target_site;
+    qboolean        cr_planting;
+    qboolean        cr_defusing;
+    qboolean        cr_is_wanderer;
+    int             cr_low_cover_state; /* 0=none, 1=crouch-fire clears low cover, 2=peek-over low cover */
+    float           cr_cautious_until;
+    float           cr_cover_peek_until;
+    float           cr_cover_duck_hold_until;
+    float           cr_site_sweep_until;
+    float           cr_next_radio_time;
+    float           cr_scope_until;
+    float           cr_grenade_cooldown;
+    float           cr_unlock_until;
+    vec3_t          cr_unlock_pos;
+    int             cr_plants_done;
+    int             cr_defuses_done;
+    int             cr_vip_escapes;
+    int             cr_radio_sent;
+    int             cr_radio_obeyed;
+    float           cr_vip_progress_dist;
+    float           cr_vip_progress_time;
+
+    /* Partnered flanking & roaming duo state (Crash + Teamplay) */
+    int             flank_partner;      /* client slot (0..MAX_CLIENTS-1) of paired flank buddy, or -1 */
+    vec3_t          flank_wp;           /* alternate-route flank waypoint off main team axis */
+    vec3_t          flank_target;       /* final pinch/objective destination after flank_wp */
+    qboolean        flank_reached_wp;   /* true once duo reached flank_wp and pivots into flank_target */
+    float           flank_until;        /* flank commitment expiry timestamp */
 } jb_bot_t;
 
 /* =========================================================================
@@ -849,6 +1060,7 @@ typedef struct {
  * Global State & Cvars
  * ========================================================================= */
 extern cvar_t *jb_enable;
+extern cvar_t *jb_bot_mode_cv;
 extern cvar_t *jb_skill;
 extern cvar_t *jb_autofill;
 extern cvar_t *jb_min_players;
@@ -862,7 +1074,13 @@ extern cvar_t *jb_pregame_time;
 extern cvar_t *jb_allow_doppelganger;
 extern cvar_t *jb_debug_menu;
 extern cvar_t *jb_behav_mask;
+extern cvar_t *jb_explore_pacifist;
 extern cvar_t *sv_reload_cancel;
+
+static __inline qboolean JB_IsExplorePacifist(void)
+{
+    return (jb_explore_pacifist && jb_explore_pacifist->value != 0.0f) ? true : false;
+}
 
 extern jb_persona_t         jb_personas[JB_MAX_PERSONAS];
 extern int                  jb_num_personas;
@@ -877,10 +1095,37 @@ extern jb_map_cfg_t         jb_map_cfg;
  * Public Entrypoints Called From MonkeyMod Hooks
  * ========================================================================= */
 
-/* MonkeyMod weapon clip, +activate & voice-taunt helpers */
+/* Mod weapon clip & +activate helpers */
 extern int  QweryClipIndex(gitem_t *item);
 extern void Cmd_Activate_f(edict_t *ent);
-extern void Cmd_Wave_f(edict_t *ent, edict_t *other, int who);
+
+/* jb_crash.c (Phase 2 Crash Squad 0.6 tactical AI; safe stubs on MonkeyMod) */
+void        JB_CrashLevelInit(void);
+void        JB_CrashOnRoundStart(void);
+void        JB_CrashOnRoundEnd(int roundover_type);
+void        JB_CrashOnBombPlanted(edict_t *planter, edict_t *bomb_ent);
+void        JB_CrashOnBombDefused(edict_t *defuser);
+void        JB_CrashOnRadio(edict_t *sender, const char *channel);
+qboolean    JB_CrashRadioShouldSuppress(edict_t *bot_ent, const char *channel);
+qboolean    JB_CrashIsMapUnfamiliar(void);
+qboolean    JB_CrashHasNearbyEnemyThreat(const edict_t *bot_ent, const jb_bot_t *b, const vec3_t point, float radius, float *closest_dist_out, qboolean *visible_out);
+int         JB_CrashCountCoveringTeammates(const edict_t *bot_ent, const vec3_t point, float radius);
+qboolean    JB_CrashShouldDeferPlant(edict_t *bot_ent, jb_bot_t *b, const jb_crash_sitrep_t *sr, const vec3_t site_pos);
+qboolean    JB_CrashShouldDeferDefuse(edict_t *bot_ent, jb_bot_t *b, const jb_crash_sitrep_t *sr, const vec3_t bomb_pos);
+int         JB_CrashClassifyLowCover(edict_t *bot_ent, const edict_t *enemy);
+qboolean    JB_CrashFindNearbyCover(edict_t *bot_ent, const edict_t *enemy, vec3_t out_pos);
+void        JB_CrashBuildSitrep(edict_t *bot_ent, jb_bot_t *b, jb_crash_sitrep_t *out);
+qboolean    JB_CrashSelectGoal(edict_t *bot_ent, jb_bot_t *b, const jb_crash_sitrep_t *sr);
+qboolean    JB_CrashApplyObjectiveControls(edict_t *bot_ent, jb_bot_t *b, const jb_crash_sitrep_t *sr, float dt, usercmd_t *ucmd);
+qboolean    JB_CrashSelectWeapon(edict_t *bot_ent, jb_bot_t *b, float enemy_dist);
+float       JB_CrashGetTargetBonus(const edict_t *bot_ent, const jb_bot_t *b, const edict_t *cand);
+qboolean    JB_CrashCheckLockedDoor(edict_t *bot_ent, jb_bot_t *b, edict_t *door_ent);
+void        JB_CrashUpdateRadioEmit(edict_t *bot_ent, jb_bot_t *b, const jb_crash_sitrep_t *sr);
+void        JB_CrashNoteVipHurt(edict_t *vip, edict_t *attacker);
+void        JB_CrashGetStats(int *plants, int *defuses, int *vip_escapes, int *radio_sent, int *radio_obeyed);
+void        JB_ClearFlankState(jb_bot_t *b);
+qboolean    JB_TryAssignFlankDuo(edict_t *bot_ent, jb_bot_t *b, const vec3_t primary_target, float duration);
+qboolean    JB_StepFlankGoal(edict_t *bot_ent, jb_bot_t *b);
 
 /* jb_main.c */
 void        JB_InitGame(void);
@@ -939,6 +1184,8 @@ void        JB_QueueGreetingReply(edict_t *bot_ent, float delay_sec);
 void        JB_ResetChatTimers(void);
 void        JB_PumpChat(edict_t *bot_ent, jb_bot_t *b);
 const char  *JB_GetPersonaSkin(const jb_persona_t *p, int team);
+void        JB_FormatSayLine(const edict_t *bot_ent, const char *msg, char *out, size_t out_cap);
+qboolean    JB_NameMatchesConnectedHuman(const char *bot_base_name);
 
 /* jb_nav.c */
 void        JB_NavLevelInit(const char *mapname);
@@ -951,10 +1198,19 @@ int         JB_NavFindNearestNode(vec3_t pos, float max_dist, qboolean require_l
 int         JB_NavFindPath(jb_bot_t *b, int start_node, int goal_node, int *out_path, int max_path);
 int         JB_NavSmoothPath(edict_t *bot_ent, int *path, int path_len);
 qboolean    JB_NavCanWalkDirect(edict_t *ent, const vec3_t from, const vec3_t to);
+qboolean    JB_NavCanWaterJumpBetween(const vec3_t a, const vec3_t b, float max_d2d);
+qboolean    JB_NavLineBlockedByOpaqueWater(const vec3_t start, const vec3_t end, edict_t *passent);
+qboolean    JB_NavHasVisionLOS(const vec3_t start, const vec3_t end, edict_t *passent, const edict_t *target_ent);
+qboolean    JB_NavPointWaterOpaque(const vec3_t pos, float *water_z_out);
+qboolean    JB_NavNodeIsWater(int node_idx);
+int         JB_NavPickBestWaterExit(const edict_t *bot_ent, const jb_bot_t *b, const vec3_t goal_pos, qboolean require_opaque);
+qboolean    JB_NavTryPlanOpaqueWaterEscape(edict_t *bot_ent, jb_bot_t *b, const vec3_t threat_pos, const vec3_t dest_hint);
+void        JB_NavResetWaterState(jb_bot_t *b);
 qboolean    JB_NavComputeLookAhead(edict_t *bot_ent, const jb_bot_t *b, vec3_t fallback_pos, qboolean has_target, vec3_t look_pos_out, qboolean *corner_peek_out);
 qboolean    JB_NavGetEdgeInfo(int from_node, int to_node, byte *move_type_out, float *launch_yaw_out, float *launch_speed_out);
 int         JB_NavPickExplorationNode(edict_t *bot_ent, jb_bot_t *b);
 void        JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qboolean has_target, usercmd_t *ucmd, vec3_t wish_move_out);
+qboolean    JB_NavAvoidCrusher(edict_t *bot_ent, jb_bot_t *b, vec3_t wish_dir, float *base_speed_io);
 void        JB_NavAddTaboo(jb_bot_t *b, int node, float duration);
 qboolean    JB_NavIsTaboo(const jb_bot_t *b, int node);
 void        JB_NavBlacklistGoal(jb_bot_t *b, int item_idx, edict_t *ent, const vec3_t pos, float duration);
@@ -975,6 +1231,7 @@ int         JB_NavFindSafeOpener(const vec3_t pos, int safe_idx, qboolean inside
 qboolean    JB_NavFindBlockingDoor(edict_t *bot_ent, const jb_bot_t *b, const vec3_t steer_dir, const vec3_t wish_dir, edict_t **out_door, vec3_t out_center, int *out_safe_idx);
 int         JB_NavFindBlockingSwitchGate(edict_t *bot_ent, const vec3_t steer_dir, const vec3_t wish_dir);
 qboolean    JB_NavFindBlockingBreakable(edict_t *bot_ent, const vec3_t steer_dir, edict_t **out_ent, vec3_t out_center);
+qboolean    JB_NavFindBlockingBreakableEx(edict_t *bot_ent, const jb_bot_t *b, const vec3_t steer_dir, const vec3_t wish_dir, edict_t **out_ent, vec3_t out_center);
 float       JB_NavSampleAmbientNoise(const vec3_t pos);
 qboolean    JB_NavPointInHazardPush(const vec3_t pos);
 int         JB_NavFindJumpPadForGoal(const vec3_t origin, const vec3_t goal_pos, float max_dist);
@@ -991,6 +1248,7 @@ int         JB_BotDominantStyleIndex(const jb_persona_t *p);
 qboolean    JB_BotHasHMG(const edict_t *ent);
 qboolean    JB_BotHasHMGCooling(const edict_t *ent);
 qboolean    JB_BotHasRealWeapon(const edict_t *ent);
+qboolean    JB_BotGoalIsRealWeapon(const jb_bot_t *b);
 int         JB_BotArmorTotal(const edict_t *ent);
 int         JB_BotArmorSlotValue(const edict_t *ent, int slot);
 int         JB_BotTotalCash(const edict_t *ent);
@@ -1007,6 +1265,7 @@ void        JB_CombatUpdateTarget(edict_t *bot_ent, jb_bot_t *b, float dt);
 void        JB_CombatSelectWeapon(edict_t *bot_ent, jb_bot_t *b, float enemy_dist);
 void        JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd);
 void        JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd);
+qboolean    JB_BotShouldRequestReload(const edict_t *bot_ent, qboolean in_combat);
 void        JB_SmoothAngles(jb_bot_t *b, float dt, float max_turn_deg_per_sec);
 void        JB_SmoothAnglesEx(jb_bot_t *b, float dt, int gaze_mode, float max_turn_deg_per_sec);
 
@@ -1026,5 +1285,6 @@ void        JB_VoteAnnounceFailed(qboolean timed_out);
 void        JB_VoteClear(void);
 void        JB_PopSyncBotState(edict_t *ent);
 void        JB_PopSyncBotStateAll(void);
+void        JB_PopSendBotList(edict_t *ent);
 
 #endif /* JB_BOT_H */

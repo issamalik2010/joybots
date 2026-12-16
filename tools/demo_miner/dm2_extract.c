@@ -146,6 +146,40 @@ static int mz_to_weap(int mz) {
     }
 }
 
+/* Crash Squad 0.6 exact 1-to-1 MZ mapping (verified in crash06/p_weapon.c) */
+#define CR_W_NONE     0
+#define CR_W_MSG90    1
+#define CR_W_SHOTGUN  2
+#define CR_W_AWSM     3
+#define CR_W_DESERT   4
+#define CR_W_UZI      5
+#define CR_W_MP5      6
+#define CR_W_MELEE    7
+#define CR_W_M4A1     8
+#define CR_W_PISTOL   9
+#define CR_W_DRAGUNOV 10
+#define CR_W_MAX      11
+
+static const char *CR_W_NAMES[CR_W_MAX] = {
+    "none", "msg90", "shotgun", "awsm", "desert", "uzi", "mp5", "melee", "m4a1", "pistol", "dragunov"
+};
+
+static int cr_mz_to_weap(int mz) {
+    switch (mz) {
+        case 1:  return CR_W_MSG90;
+        case 2:  return CR_W_SHOTGUN;
+        case 7:  return CR_W_AWSM;
+        case 13: return CR_W_DESERT;
+        case 14: return CR_W_UZI;
+        case 19: return CR_W_MP5;
+        case 20: case 21: case 24: case 25: return CR_W_MELEE;
+        case 22: return CR_W_M4A1;
+        case 23: return CR_W_PISTOL;
+        case 26: case 27: return CR_W_DRAGUNOV;
+        default: return CR_W_NONE;
+    }
+}
+
 typedef struct {
     const uint8_t *data;
     int pos;
@@ -349,6 +383,21 @@ typedef struct {
     double engage_dist_sum[W_MAX];
     int engage_dist_n[W_MAX];
 
+    /* Crash Squad 0.6 isolated telemetry (only emitted for Crash matches) */
+    int cr_flashes[CR_W_MAX];
+    double cr_dist_sum[CR_W_MAX];
+    int cr_dist_n[CR_W_MAX];
+    int cr_defuse_starts;
+    double last_defuse_snd_t;
+    int vip_samples;
+    int vip_duck;
+    int vip_combat_samples;
+    int vip_deagle_flashes;
+    double vip_speed_sum;
+    int vip_speed_n;
+    double vip_escort_dist_sum;
+    int vip_escort_dist_n;
+
     double last_flash_t;
     double last_t;
     float last_pos[3];
@@ -368,6 +417,8 @@ typedef struct {
     char levelname[128];
     char gamedir[64];
     char statusbar[2048];
+    int is_crash;
+    int defuse_sound_idx;
     int has_hook_sound;
     uint8_t is_voice_sound[MAX_SOUNDS];
     int fps;
@@ -415,6 +466,8 @@ typedef struct {
     /* per-slot active player name */
     char slot_name[MAX_CLIENTS][32];
     int slot_active[MAX_CLIENTS];
+    uint8_t slot_is_vip[MAX_CLIENTS];
+    uint8_t slot_cr_team[MAX_CLIENTS];
 
     /* unique player buckets by name */
     player_track_t players[128];
@@ -480,6 +533,7 @@ static player_track_t *find_or_add_player(match_t *m, const char *name) {
     strncpy(p->name, name, sizeof(p->name) - 1);
     p->seen = 1;
     p->last_flash_t = -999.0;
+    p->last_defuse_snd_t = -999.0;
     p->last_t = -999.0;
     p->kin.last_t = -999.0;
     p->kin.last_overspeed_t = -999.0;
@@ -1009,7 +1063,25 @@ static void emit_match(FILE *out) {
         pov_name = m->slot_name[m->playernum];
 
     /* Classify mode */
-    if (strstr(m->statusbar, "bagcash") || strstr(m->statusbar, "CA$H") || strstr(m->statusbar, "ca$h")) {
+    if (m->is_crash) {
+        if (strncmp(m->mapname, "bom_", 4) == 0) {
+            mode = "crash_bomb";
+        } else if (strncmp(m->mapname, "vip_", 4) == 0) {
+            mode = "crash_vip";
+        } else {
+            mode = "crash_dm";
+            for (i = 0; i < m->num_prints; i++) {
+                if (strstr(m->prints[i].text, "has the bomb") || strstr(m->prints[i].text, "BOMB Has Been")) {
+                    mode = "crash_bomb";
+                    break;
+                }
+                if (strstr(m->prints[i].text, "is the VIP") || strstr(m->prints[i].text, "VIP Escaped") || strstr(m->prints[i].text, "VIP Was Killed")) {
+                    mode = "crash_vip";
+                    break;
+                }
+            }
+        }
+    } else if (strstr(m->statusbar, "bagcash") || strstr(m->statusbar, "CA$H") || strstr(m->statusbar, "ca$h")) {
         mode = "bagman";
     } else if (m->has_hook_sound || strstr(m->gamedir, "hitmen")) {
         mode = "hitmen";
@@ -1088,7 +1160,32 @@ static void emit_match(FILE *out) {
             if (j > 0) fputs(", ", out);
             fprintf(out, "[%d, %d, %d, %d]", p->zones[j].cx, p->zones[j].cy, p->zones[j].cz, p->zones[j].count);
         }
-        fputs("]}", out);
+        if (m->is_crash) {
+            fputs("], \"cr_flashes\": {", out);
+            first_w = 1;
+            for (w = 1; w < CR_W_MAX; w++) {
+                if (p->cr_flashes[w] > 0) {
+                    if (!first_w) fputs(", ", out);
+                    first_w = 0;
+                    fprintf(out, "\"%s\": %d", CR_W_NAMES[w], p->cr_flashes[w]);
+                }
+            }
+            fputs("}, \"cr_dists\": {", out);
+            first_w = 1;
+            for (w = 1; w < CR_W_MAX; w++) {
+                if (p->cr_dist_n[w] > 0) {
+                    if (!first_w) fputs(", ", out);
+                    first_w = 0;
+                    fprintf(out, "\"%s\": [%.1f, %d]", CR_W_NAMES[w], p->cr_dist_sum[w], p->cr_dist_n[w]);
+                }
+            }
+            fprintf(out, "}, \"cr_defuse_starts\": %d, \"vip_kin\": [%d, %.1f, %d, %d, %d, %d, %.1f, %d]}",
+                    p->cr_defuse_starts, p->vip_samples, p->vip_speed_sum, p->vip_speed_n,
+                    p->vip_duck, p->vip_combat_samples, p->vip_deagle_flashes,
+                    p->vip_escort_dist_sum, p->vip_escort_dist_n);
+        } else {
+            fputs("]}", out);
+        }
     }
     fputs("\n  ],\n  \"trick_arcs\": [\n", out);
     for (i = 0; i < m->num_trick_arcs; i++) {
@@ -1137,6 +1234,7 @@ static void emit_match(FILE *out) {
 static void start_match(void) {
     memset(&g_match, 0, sizeof(g_match));
     g_match.fps = g_session_fps;
+    g_match.defuse_sound_idx = -1;
     g_match.playernum = -1;
     g_match.first_frame = -1;
     g_match.last_frame = -1;
@@ -1441,6 +1539,31 @@ static void sample_frame(match_t *m, const frame_t *f) {
                     pp->z_n++;
                     m->all_z_sum += f->ps.origin[2];
                     m->all_z_n++;
+                    if (m->is_crash && m->slot_is_vip[m->playernum]) {
+                        pp->vip_samples++;
+                        if (spd < 650.0f) {
+                            pp->vip_speed_sum += spd;
+                            pp->vip_speed_n++;
+                        }
+                        if (pov_duck) pp->vip_duck++;
+                        if (pov_in_combat) pp->vip_combat_samples++;
+                        float best_ed = 99999.0f;
+                        for (int k = 0; k < f->num_ents; k++) {
+                            int oen = f->ents[k].number;
+                            if (oen < 1 || oen > MAX_CLIENTS) break;
+                            int oslot = oen - 1;
+                            if (oslot == m->playernum || !m->slot_active[oslot] || m->slot_cr_team[oslot] != 1) continue;
+                            float edx = f->ents[k].origin[0] - f->ps.origin[0];
+                            float edy = f->ents[k].origin[1] - f->ps.origin[1];
+                            float edz = f->ents[k].origin[2] - f->ps.origin[2];
+                            float ed = sqrtf(edx * edx + edy * edy + edz * edz);
+                            if (ed > 12.0f && ed < best_ed) best_ed = ed;
+                        }
+                        if (best_ed < 2400.0f) {
+                            pp->vip_escort_dist_sum += best_ed;
+                            pp->vip_escort_dist_n++;
+                        }
+                    }
                 }
             }
             g_prev_pov_yaw = yaw;
@@ -1535,6 +1658,39 @@ static void sample_frame(match_t *m, const frame_t *f) {
         if (in_combat) {
             p->combat_samples++;
             if (is_duck) p->duck_combat_samples++;
+        }
+        if (m->is_crash && m->slot_is_vip[slot] && (fr < 231 || is_duck)) {
+            p->vip_samples++;
+            if (p->speed_n > 0 && p->last_spd < 650.0f) {
+                p->vip_speed_sum += p->last_spd;
+                p->vip_speed_n++;
+            }
+            if (is_duck) p->vip_duck++;
+            if (in_combat) p->vip_combat_samples++;
+            float best_ed = 99999.0f;
+            for (int k = 0; k < f->num_ents; k++) {
+                int oen = f->ents[k].number;
+                if (oen < 1 || oen > MAX_CLIENTS) break;
+                int oslot = oen - 1;
+                if (oslot == slot || !m->slot_active[oslot] || m->slot_cr_team[oslot] != 1) continue;
+                float edx = f->ents[k].origin[0] - f->ents[i].origin[0];
+                float edy = f->ents[k].origin[1] - f->ents[i].origin[1];
+                float edz = f->ents[k].origin[2] - f->ents[i].origin[2];
+                float ed = sqrtf(edx * edx + edy * edy + edz * edz);
+                if (ed > 12.0f && ed < best_ed) best_ed = ed;
+            }
+            if (m->playernum >= 0 && m->playernum < MAX_CLIENTS && m->slot_active[m->playernum] &&
+                m->playernum != slot && m->slot_cr_team[m->playernum] == 1 && pov_alive) {
+                float edx = f->ps.origin[0] - f->ents[i].origin[0];
+                float edy = f->ps.origin[1] - f->ents[i].origin[1];
+                float edz = f->ps.origin[2] - f->ents[i].origin[2];
+                float ed = sqrtf(edx * edx + edy * edy + edz * edz);
+                if (ed > 12.0f && ed < best_ed) best_ed = ed;
+            }
+            if (best_ed < 2400.0f) {
+                p->vip_escort_dist_sum += best_ed;
+                p->vip_escort_dist_n++;
+            }
         }
         p->last_pos[0] = f->ents[i].origin[0];
         p->last_pos[1] = f->ents[i].origin[1];
@@ -1664,6 +1820,8 @@ static void parse_messages(reader_t *r, FILE *out, int depth) {
             (void)r_long(r); /* servercount */
             (void)r_byte(r); /* attractloop */
             r_string(r, g_match.gamedir, sizeof(g_match.gamedir));
+            if (_strnicmp(g_match.gamedir, "crash", 5) == 0)
+                g_match.is_crash = 1;
             g_match.playernum = r_short(r);
             r_string(r, g_match.levelname, sizeof(g_match.levelname));
             break;
@@ -1677,6 +1835,8 @@ static void parse_messages(reader_t *r, FILE *out, int depth) {
             if (!g_in_match) break;
             if (idx == CS_STATUSBAR) {
                 strncpy(g_match.statusbar, sbuf, sizeof(g_match.statusbar) - 1);
+                if (strstr(g_match.statusbar, "Crash Squad"))
+                    g_match.is_crash = 1;
             } else if (idx == CS_MODELS + 1 && strncmp(sbuf, "maps/", 5) == 0) {
                 char *m = sbuf + 5;
                 char *dot = strstr(m, ".bsp");
@@ -1686,6 +1846,7 @@ static void parse_messages(reader_t *r, FILE *out, int depth) {
             } else if (idx >= CS_SOUNDS && idx < CS_SOUNDS + MAX_SOUNDS) {
                 int si = idx - CS_SOUNDS;
                 if (strstr(sbuf, "hook")) g_match.has_hook_sound = 1;
+                if (strstr(sbuf, "c4_deac1")) g_match.defuse_sound_idx = si;
                 if (strncmp(sbuf, "actors/", 7) == 0 &&
                     !strstr(sbuf, "pain") && !strstr(sbuf, "death") &&
                     !strstr(sbuf, "drown") && !strstr(sbuf, "fall") &&
@@ -1709,12 +1870,21 @@ static void parse_messages(reader_t *r, FILE *out, int depth) {
                         strncpy(g_match.slot_name[slot], nm, 31);
                         g_match.slot_name[slot][31] = '\0';
                         g_match.slot_active[slot] = 1;
+                        g_match.slot_is_vip[slot] = (_strnicmp(sk, "male_vip", 8) == 0) ? 1 : 0;
+                        if (g_match.slot_is_vip[slot] || strstr(sk, " 056 057"))
+                            g_match.slot_cr_team[slot] = 1;
+                        else if (strstr(sk, " 031 031"))
+                            g_match.slot_cr_team[slot] = 2;
+                        else
+                            g_match.slot_cr_team[slot] = 0;
                         player_track_t *pt = find_or_add_player(&g_match, nm);
                         add_player_skin(pt, sk);
                     }
                 } else if (sbuf[0] == '\0') {
                     g_match.slot_active[slot] = 0;
                     g_match.slot_name[slot][0] = '\0';
+                    g_match.slot_is_vip[slot] = 0;
+                    g_match.slot_cr_team[slot] = 0;
                 }
             }
             break;
@@ -1745,13 +1915,21 @@ static void parse_messages(reader_t *r, FILE *out, int depth) {
                 ent_chan = (flags & SND_ENT32) ? r_ulong(r) : (uint32_t)r_ushort(r);
             }
             if (flags & SND_POS) r_skip(r, 6);
-            if (g_in_match && (flags & SND_ENT) && snd_num > 0 && snd_num < MAX_SOUNDS &&
-                g_match.is_voice_sound[snd_num]) {
+            if (g_in_match && (flags & SND_ENT) && snd_num > 0 && snd_num < MAX_SOUNDS) {
                 int s_ent = (int)(ent_chan >> 3);
                 int s_slot = s_ent - 1;
                 if (s_slot >= 0 && s_slot < MAX_CLIENTS && g_match.slot_active[s_slot]) {
-                    player_track_t *pt = find_or_add_player(&g_match, g_match.slot_name[s_slot]);
-                    if (pt) pt->voice_taunts++;
+                    if (g_match.is_voice_sound[snd_num]) {
+                        player_track_t *pt = find_or_add_player(&g_match, g_match.slot_name[s_slot]);
+                        if (pt) pt->voice_taunts++;
+                    }
+                    if (g_match.is_crash && g_match.defuse_sound_idx > 0 && snd_num == g_match.defuse_sound_idx) {
+                        player_track_t *pt = find_or_add_player(&g_match, g_match.slot_name[s_slot]);
+                        if (pt && (g_match.cur_time - pt->last_defuse_snd_t) >= 2.0) {
+                            pt->cr_defuse_starts++;
+                            pt->last_defuse_snd_t = g_match.cur_time;
+                        }
+                    }
                 }
             }
             break;
@@ -1773,8 +1951,10 @@ static void parse_messages(reader_t *r, FILE *out, int depth) {
 
         case SVC_MUZZLEFLASH: {
             int ent = (int)r_ushort(r);
-            int weap = mz_to_weap(r_byte(r) & ~128);
-            if (g_in_match && weap != W_NONE) {
+            int raw_mz = r_byte(r) & ~128;
+            int weap = mz_to_weap(raw_mz);
+            int cr_weap = g_match.is_crash ? cr_mz_to_weap(raw_mz) : CR_W_NONE;
+            if (g_in_match && (weap != W_NONE || cr_weap != CR_W_NONE)) {
                 int slot = ent - 1;
                 if (slot == g_match.playernum) {
                     g_last_pov_fire_t = g_match.cur_time;
@@ -1809,7 +1989,12 @@ static void parse_messages(reader_t *r, FILE *out, int depth) {
                 if (slot >= 0 && slot < MAX_CLIENTS && g_match.slot_active[slot]) {
                     player_track_t *pt = find_or_add_player(&g_match, g_match.slot_name[slot]);
                     if (pt) {
-                        pt->flashes[weap]++;
+                        if (weap != W_NONE) pt->flashes[weap]++;
+                        if (cr_weap != CR_W_NONE) {
+                            pt->cr_flashes[cr_weap]++;
+                            if (g_match.slot_is_vip[slot] && cr_weap == CR_W_DESERT)
+                                pt->vip_deagle_flashes++;
+                        }
                         double dt = g_match.cur_time - pt->last_flash_t;
                         if (dt > 0.01 && dt < 2.5) {
                             pt->burst_gap_sum += dt;
@@ -1818,7 +2003,7 @@ static void parse_messages(reader_t *r, FILE *out, int depth) {
                             else if (dt < 1.2) pt->burst_med_n++;
                         }
                         pt->last_flash_t = g_match.cur_time;
-                        if (weap == W_BAZOOKA || weap == W_GRENADE)
+                        if (!g_match.is_crash && (weap == W_BAZOOKA || weap == W_GRENADE))
                             pt->kin.last_explosive_t = g_match.cur_time;
 
                         /* Distance to nearest other visible player */
@@ -1855,8 +2040,14 @@ static void parse_messages(reader_t *r, FILE *out, int depth) {
                                 if (d > 16.0f && d < best_d) best_d = d;
                             }
                             if (best_d > 20.0f && best_d < 3000.0f) {
-                                pt->engage_dist_sum[weap] += best_d;
-                                pt->engage_dist_n[weap]++;
+                                if (weap != W_NONE) {
+                                    pt->engage_dist_sum[weap] += best_d;
+                                    pt->engage_dist_n[weap]++;
+                                }
+                                if (cr_weap != CR_W_NONE) {
+                                    pt->cr_dist_sum[cr_weap] += best_d;
+                                    pt->cr_dist_n[cr_weap]++;
+                                }
                             }
                         }
                     }

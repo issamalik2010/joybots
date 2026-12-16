@@ -19,7 +19,7 @@ OBJS = \
 	$(OBJ)\unlagged.obj $(OBJ)\vehicles.obj $(OBJ)\voice.obj $(OBJ)\voice_bitch.obj \
 	$(OBJ)\voice_punk.obj \
 	$(OBJ)\jb_main.obj $(OBJ)\jb_nav.obj $(OBJ)\jb_persona.obj \
-	$(OBJ)\jb_brain.obj $(OBJ)\jb_combat.obj $(OBJ)\jb_population.obj
+	$(OBJ)\jb_brain.obj $(OBJ)\jb_combat.obj $(OBJ)\jb_population.obj $(OBJ)\jb_crash.obj
 
 LINK_OBJS = \
 	obj\file.obj obj\g_ai.obj obj\g_cast.obj obj\g_chase.obj \
@@ -32,7 +32,7 @@ LINK_OBJS = \
 	obj\unlagged.obj obj\vehicles.obj obj\voice.obj obj\voice_bitch.obj \
 	obj\voice_punk.obj \
 	obj\jb_main.obj obj\jb_nav.obj obj\jb_persona.obj \
-	obj\jb_brain.obj obj\jb_combat.obj obj\jb_population.obj
+	obj\jb_brain.obj obj\jb_combat.obj obj\jb_population.obj obj\jb_crash.obj
 
 all: dirs $(OUT)\gamex86.dll
 
@@ -43,7 +43,7 @@ $(OUT)\gamex86.dll: $(OBJS) game.def
 	cd $(OUT) && link $(LFLAGS) /out:gamex86.dll $(LINK_OBJS) $(LIBS)
 
 $(OBJS): g_local.h game.h q_shared.h kpx_game_api.h
-$(OBJ)\jb_main.obj $(OBJ)\jb_nav.obj $(OBJ)\jb_persona.obj $(OBJ)\jb_brain.obj $(OBJ)\jb_combat.obj $(OBJ)\jb_population.obj: bot\jb_bot.h
+$(OBJ)\jb_main.obj $(OBJ)\jb_nav.obj $(OBJ)\jb_persona.obj $(OBJ)\jb_brain.obj $(OBJ)\jb_combat.obj $(OBJ)\jb_population.obj $(OBJ)\jb_crash.obj: bot\jb_bot.h bot\jb_adapter.h
 
 {.}.c{$(OBJ)}.obj::
 	cl $(CFLAGS) /Fo$(OBJ)\ /c $<

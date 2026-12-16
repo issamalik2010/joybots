@@ -544,6 +544,30 @@ static void jb_set_default_persona(jb_persona_t *p)
     p->bm_carrier_caution = 0.68f;
     p->bm_safe_defense = 0.65f;
     p->chat_rate = 0.8f;
+    p->auto_spawn = true;
+
+    /* Phase 2: Crash Squad 0.6 defaults */
+    p->has_crash_stats = false;
+    p->cr_matches = 0;
+    p->cr_skill = 1.05f;
+    p->cr_aggression = 0.52f;
+    p->cr_patience = 0.52f;
+    p->cr_w[JB_CR_W_M4A1] = 0.34f;
+    p->cr_w[JB_CR_W_DRAGUNOV] = 0.30f;
+    p->cr_w[JB_CR_W_MP5] = 0.08f;
+    p->cr_w[JB_CR_W_UZI] = 0.08f;
+    p->cr_w[JB_CR_W_AWSM] = 0.06f;
+    p->cr_w[JB_CR_W_MSG90] = 0.04f;
+    p->cr_w[JB_CR_W_SHOTGUN] = 0.05f;
+    p->cr_w[JB_CR_W_PISTOL] = 0.02f;
+    p->cr_w[JB_CR_W_GRENADE] = 0.015f;
+    p->cr_w[JB_CR_W_MOLOTOV] = 0.015f;
+    p->cr_plant_drive = 0.52f;
+    p->cr_defuse_drive = 0.52f;
+    p->cr_vip_caution = 0.58f;
+    p->cr_vip_pace = 0.94f;
+    p->cr_vip_aggression = 0.38f;
+    p->cr_num_zones = 0;
 }
 
 static void jb_add_taunt(jb_persona_t *p, int cat, const char *line)
@@ -654,6 +678,8 @@ static qboolean jb_load_jbp_file(const char *path, jb_persona_t *p)
         if (!strcmp(k, "name"))                 strncpy(p->name, v, sizeof(p->name) - 1);
         else if (!strcmp(k, "nickname"))        strncpy(p->nickname, v, sizeof(p->nickname) - 1);
         else if (!strcmp(k, "slug"))            strncpy(p->slug, v, sizeof(p->slug) - 1);
+        else if (!strcmp(k, "auto_spawn"))      p->auto_spawn = (atoi(v) != 0) ? true : false;
+        else if (!strcmp(k, "no_autofill"))     p->auto_spawn = (atoi(v) != 0) ? false : true;
         else if (!strcmp(k, "model"))           strncpy(p->model, v, sizeof(p->model) - 1);
         else if (!strcmp(k, "skin_dm"))         strncpy(p->skin_dm, v, sizeof(p->skin_dm) - 1);
         else if (!strcmp(k, "skin_dragons"))    strncpy(p->skin_dragons, v, sizeof(p->skin_dragons) - 1);
@@ -761,10 +787,42 @@ static qboolean jb_load_jbp_file(const char *path, jb_persona_t *p)
         else if (!strcmp(k, "taunt_join"))           jb_add_taunt(p, JB_T_JOIN, v);
         else if (!strcmp(k, "taunt_gg"))             jb_add_taunt(p, JB_T_GG, v);
         else if (!strcmp(k, "taunt_teams"))          jb_add_taunt(p, JB_T_TEAMS, v);
+        else if (!strcmp(k, "taunt_cr_plant"))       jb_add_taunt(p, JB_T_CR_PLANT, v);
+        else if (!strcmp(k, "taunt_cr_defuse"))      jb_add_taunt(p, JB_T_CR_DEFUSE, v);
+        else if (!strcmp(k, "taunt_cr_vip"))         jb_add_taunt(p, JB_T_CR_VIP, v);
+        else if (!strcmp(k, "taunt_cr_roundwin"))    jb_add_taunt(p, JB_T_CR_ROUNDWIN, v);
         else if (!strcmp(k, "taunt_directed_death")) jb_add_directed_taunt(p, false, v);
         else if (!strcmp(k, "taunt_directed_kill"))  jb_add_directed_taunt(p, true, v);
         else if (!strcmp(k, "taunt_rival_death"))    jb_add_rival_taunt(p, false, v);
         else if (!strcmp(k, "taunt_rival_kill"))     jb_add_rival_taunt(p, true, v);
+        else if (!strcmp(k, "cr_matches"))           { p->cr_matches = atoi(v); p->has_crash_stats = true; }
+        else if (!strcmp(k, "cr_skill"))             { p->cr_skill = jb_clampf((float)atof(v), 0.50f, 1.80f); p->has_crash_stats = true; }
+        else if (!strcmp(k, "cr_aggression"))        p->cr_aggression = jb_clampf((float)atof(v), 0.10f, 0.98f);
+        else if (!strcmp(k, "cr_patience"))          p->cr_patience = jb_clampf((float)atof(v), 0.10f, 0.98f);
+        else if (!strcmp(k, "cr_w_m4a1"))            p->cr_w[JB_CR_W_M4A1] = jb_clampf((float)atof(v), 0.0f, 1.0f);
+        else if (!strcmp(k, "cr_w_dragunov"))        p->cr_w[JB_CR_W_DRAGUNOV] = jb_clampf((float)atof(v), 0.0f, 1.0f);
+        else if (!strcmp(k, "cr_w_mp5"))             p->cr_w[JB_CR_W_MP5] = jb_clampf((float)atof(v), 0.0f, 1.0f);
+        else if (!strcmp(k, "cr_w_uzi"))             p->cr_w[JB_CR_W_UZI] = jb_clampf((float)atof(v), 0.0f, 1.0f);
+        else if (!strcmp(k, "cr_w_awsm"))            p->cr_w[JB_CR_W_AWSM] = jb_clampf((float)atof(v), 0.0f, 1.0f);
+        else if (!strcmp(k, "cr_w_msg90"))           p->cr_w[JB_CR_W_MSG90] = jb_clampf((float)atof(v), 0.0f, 1.0f);
+        else if (!strcmp(k, "cr_w_shotgun"))         p->cr_w[JB_CR_W_SHOTGUN] = jb_clampf((float)atof(v), 0.0f, 1.0f);
+        else if (!strcmp(k, "cr_w_pistol"))          p->cr_w[JB_CR_W_PISTOL] = jb_clampf((float)atof(v), 0.0f, 1.0f);
+        else if (!strcmp(k, "cr_w_grenade"))         p->cr_w[JB_CR_W_GRENADE] = jb_clampf((float)atof(v), 0.0f, 1.0f);
+        else if (!strcmp(k, "cr_w_molotov"))         p->cr_w[JB_CR_W_MOLOTOV] = jb_clampf((float)atof(v), 0.0f, 1.0f);
+        else if (!strcmp(k, "cr_plant_drive"))       p->cr_plant_drive = jb_clampf((float)atof(v), 0.10f, 0.98f);
+        else if (!strcmp(k, "cr_defuse_drive"))      p->cr_defuse_drive = jb_clampf((float)atof(v), 0.10f, 0.98f);
+        else if (!strcmp(k, "cr_vip_caution"))       p->cr_vip_caution = jb_clampf((float)atof(v), 0.15f, 0.95f);
+        else if (!strcmp(k, "cr_vip_pace"))          p->cr_vip_pace = jb_clampf((float)atof(v), 0.50f, 1.30f);
+        else if (!strcmp(k, "cr_vip_aggression"))    p->cr_vip_aggression = jb_clampf((float)atof(v), 0.08f, 0.95f);
+        else if (!strcmp(k, "cr_map_zone3d") && p->cr_num_zones < JB_MAX_CR_MAP_ZONES)
+        {
+            jb_map_zone_t *mz = &p->cr_zones[p->cr_num_zones];
+            if (sscanf(v, "%31s %f %f %f %f", mz->mapname, &mz->x, &mz->y, &mz->z, &mz->weight) == 5)
+            {
+                mz->has_z = true;
+                p->cr_num_zones++;
+            }
+        }
     }
 
     fclose(f);
@@ -772,6 +830,12 @@ static qboolean jb_load_jbp_file(const char *path, jb_persona_t *p)
     if (!has_bm_skill) p->bm_skill = p->skill;
     if (!has_bm_impact) p->bm_impact = p->bm_skill;
     if (!has_dm_skill) p->dm_skill = p->skill;
+    if (!p->has_crash_stats)
+    {
+        p->cr_skill = jb_clampf(0.55f * p->skill + 0.45f * 1.05f, 0.65f, 1.50f);
+        p->cr_aggression = jb_clampf(0.65f * p->aggression + 0.35f * 0.50f, 0.18f, 0.90f);
+        p->cr_patience = jb_clampf(0.55f * p->bm_anchor_bias + 0.45f * (1.0f - p->aggression), 0.22f, 0.88f);
+    }
 
     /* Clean fallback derivation if an older v1 .jbp without continuous affinities is loaded */
     if (!p->has_v2_affinities)
@@ -875,7 +939,10 @@ float JB_GetPersonaModeSkill(const jb_persona_t *p, qboolean is_bagman)
     float sk;
     if (!p)
         return 1.0f;
-    sk = is_bagman ? p->bm_skill : p->dm_skill;
+    if (JB_MOD_IS_CRASH())
+        sk = (p->cr_skill > 0.1f) ? p->cr_skill : p->skill;
+    else
+        sk = is_bagman ? p->bm_skill : p->dm_skill;
     if (sk <= 0.1f)
         sk = p->skill;
     if (sk < 0.40f) sk = 0.40f;
@@ -888,7 +955,10 @@ float JB_GetPersonaBalanceSkill(const jb_persona_t *p, qboolean is_bagman)
     float sk;
     if (!p)
         return 1.0f;
-    sk = is_bagman ? p->bm_impact : p->dm_skill;
+    if (JB_MOD_IS_CRASH())
+        sk = (p->cr_skill > 0.1f) ? p->cr_skill : p->skill;
+    else
+        sk = is_bagman ? p->bm_impact : p->dm_skill;
     if (sk <= 0.1f)
         sk = JB_GetPersonaModeSkill(p, is_bagman);
     if (sk < 0.40f) sk = 0.40f;
@@ -935,6 +1005,126 @@ float JB_GetPersonaRivalLift(const jb_persona_t *p, const edict_t *other_ent)
     return 1.0f;
 }
 
+static void jb_strip_name_prefix(const char *raw, char *out, size_t cap)
+{
+    const char *s = raw;
+    unsigned char pfx = JB_GetBotPrefixByte();
+    unsigned char pfx7 = (unsigned char)(pfx & 0x7Fu);
+    size_t len;
+
+    if (!out || cap == 0)
+        return;
+    out[0] = '\0';
+    if (!s)
+        return;
+
+    while (*s && ((unsigned char)*s <= ' '))
+        s++;
+    if (*s && ((unsigned char)*s == pfx || (unsigned char)*s == pfx7 ||
+               *s == '+' || (unsigned char)*s >= 128))
+    {
+        s++;
+        while (*s && ((unsigned char)*s <= ' '))
+            s++;
+    }
+
+    strncpy(out, s, cap - 1);
+    out[cap - 1] = '\0';
+    len = strlen(out);
+    while (len > 0 && (unsigned char)out[len - 1] <= ' ')
+        out[--len] = '\0';
+}
+
+/* Returns true iff bot_base_name (with or without bot prefix) matches ANY connected
+ * human player's netname (active OR spectating), case-insensitively! */
+qboolean JB_NameMatchesConnectedHuman(const char *bot_base_name)
+{
+    char cand_clean[32], cand_full[32], cand_short[24];
+    qboolean cand_has_short;
+    int i, mc;
+
+    if (!bot_base_name || !bot_base_name[0] || !g_edicts || !maxclients)
+        return false;
+
+    jb_strip_name_prefix(bot_base_name, cand_clean, sizeof(cand_clean));
+    if (!cand_clean[0])
+        return false;
+
+    JB_FormatBotName(cand_clean, cand_full, sizeof(cand_full));
+    cand_has_short = JB_MakeShortNickname(cand_clean, cand_short, sizeof(cand_short));
+
+    mc = (int)maxclients->value;
+    if (mc > MAX_CLIENTS) mc = MAX_CLIENTS;
+    if (mc < 0) mc = 0;
+
+    for (i = 0; i < mc; i++)
+    {
+        edict_t *e = g_edicts + 1 + i;
+        char h_trim[32], h_clean[32], h_short[24];
+        size_t hlen;
+
+        if (!e->inuse || !e->client)
+            continue;
+        if (e->jb_is_bot || jb_bots[i].active)
+            continue;
+        if (e->client->pers.connected <= 0 || !e->client->pers.netname[0])
+            continue;
+
+        strncpy(h_trim, e->client->pers.netname, sizeof(h_trim) - 1);
+        h_trim[sizeof(h_trim) - 1] = '\0';
+        jb_trim(h_trim);
+        if (!h_trim[0])
+            continue;
+
+        if (Q_stricmp(h_trim, cand_full) == 0 || Q_stricmp(h_trim, cand_clean) == 0)
+            return true;
+
+        jb_strip_name_prefix(h_trim, h_clean, sizeof(h_clean));
+        if (h_clean[0] && Q_stricmp(h_clean, cand_clean) == 0)
+            return true;
+
+        if (JB_MakeShortNickname(h_clean[0] ? h_clean : h_trim, h_short, sizeof(h_short)))
+        {
+            hlen = strlen(h_short);
+            if (hlen >= 3)
+            {
+                if (Q_stricmp(h_short, cand_clean) == 0)
+                    return true;
+                if (cand_has_short && strlen(cand_short) >= 3 && Q_stricmp(h_short, cand_short) == 0)
+                    return true;
+            }
+        }
+    }
+    return false;
+}
+
+/* Format bot chat line identically to Crash/Kingpin Cmd_Say_f:
+ * Under JB_MOD_CRASH, dead teamed bots (!playing_ingame || deadflag || health <= 0)
+ * get the authentic `:(dead)%s: %s\n` prefix matching human players! */
+void JB_FormatSayLine(const edict_t *bot_ent, const char *msg, char *out, size_t out_cap)
+{
+    qboolean is_dead = false;
+
+    if (!out || out_cap == 0)
+        return;
+    out[0] = '\0';
+    if (!bot_ent || !bot_ent->client || !msg || !msg[0])
+        return;
+
+#ifdef JB_MOD_CRASH
+    if (bot_ent->client->pers.team != 0 &&
+        (!bot_ent->playing_ingame || bot_ent->deadflag || bot_ent->health <= 0))
+    {
+        is_dead = true;
+    }
+#endif
+
+    if (is_dead)
+        Com_sprintf(out, (int)out_cap, ":(dead)%s: %s\n", bot_ent->client->pers.netname, msg);
+    else
+        Com_sprintf(out, (int)out_cap, ":%s: %s\n", bot_ent->client->pers.netname, msg);
+}
+
 void JB_InitGenericProfile(jb_persona_t *out, char *name_out, size_t name_cap, int seed)
 {
     int n_names = (int)(sizeof(jb_generic_names) / sizeof(jb_generic_names[0]));
@@ -954,7 +1144,9 @@ void JB_InitGenericProfile(jb_persona_t *out, char *name_out, size_t name_cap, i
             char formatted[32];
             qboolean taken = false;
             JB_FormatBotName(cand, formatted, sizeof(formatted));
-            for (i = 0; i < (int)maxclients->value; i++)
+            if (JB_NameMatchesConnectedHuman(cand))
+                taken = true;
+            for (i = 0; !taken && i < (int)maxclients->value; i++)
             {
                 edict_t *e = g_edicts + 1 + i;
                 if (e->inuse && e->client && Q_stricmp(e->client->pers.netname, formatted) == 0)
@@ -1019,6 +1211,53 @@ void JB_InitGenericProfile(jb_persona_t *out, char *name_out, size_t name_cap, i
 
 const char *JB_GetPersonaSkin(const jb_persona_t *p, int team)
 {
+#ifdef JB_MOD_CRASH
+    static char cr_skin_buf[4][64];
+    static int cr_skin_idx = 0;
+    const char *src = NULL;
+    char model[24], head[16];
+    const char *slash, *sp;
+    char *out = cr_skin_buf[cr_skin_idx++ & 3];
+
+    if (p)
+    {
+        if (team == 1 && p->skin_dragons[0]) src = p->skin_dragons;
+        else if (team == 2 && p->skin_nikki[0]) src = p->skin_nikki;
+        else if (p->skin_dm[0]) src = p->skin_dm;
+    }
+    strcpy(model, "male_thug");
+    strcpy(head, "009");
+    if (src && src[0])
+    {
+        slash = strchr(src, '/');
+        if (slash && slash > src && (size_t)(slash - src) < sizeof(model))
+        {
+            size_t mlen = (size_t)(slash - src);
+            memcpy(model, src, mlen);
+            model[mlen] = '\0';
+            slash++;
+            sp = strchr(slash, ' ');
+            if (sp && sp > slash && (size_t)(sp - slash) < sizeof(head))
+            {
+                size_t hlen = (size_t)(sp - slash);
+                memcpy(head, slash, hlen);
+                head[hlen] = '\0';
+            }
+            else if (strlen(slash) > 0 && strlen(slash) < sizeof(head))
+            {
+                strcpy(head, slash);
+            }
+        }
+    }
+    /* Match Crash Squad (056 057) vs Crenshaw Mafia (031 031) team skinsets from p_client.c! */
+    if (team == 1)
+        Com_sprintf(out, 64, "%s/%s 056 057", model, head);
+    else if (team == 2)
+        Com_sprintf(out, 64, "%s/%s 031 031", model, head);
+    else
+        Com_sprintf(out, 64, "%s/%s 019 017", model, head);
+    return out;
+#else
     if (!p)
         return "male_thug/009 019 017";
     if (teamplay && teamplay->value)
@@ -1029,6 +1268,7 @@ const char *JB_GetPersonaSkin(const jb_persona_t *p, int team)
             return p->skin_nikki;
     }
     return p->skin_dm[0] ? p->skin_dm : "male_thug/009 019 017";
+#endif
 }
 
 /* =========================================================================

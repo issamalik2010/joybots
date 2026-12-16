@@ -45,6 +45,7 @@ cvar_t	*filterban;
 
 cvar_t	*sv_maxvelocity;
 cvar_t	*sv_gravity;
+cvar_t	*sv_reload_cancel;
 
 cvar_t	*sv_rollspeed;
 cvar_t	*sv_rollangle;
@@ -627,7 +628,7 @@ void G_RunFrame (void)
 	edict_t	*ent;
 
 	if (level.framenum == 50 && wait_for_players && !allow_map_voting && !level.lastactive &&
-		!(jb_enable && jb_enable->value > 0 && jb_autofill && jb_autofill->value > 0))
+		!(jb_enable && jb_enable->value > 0 && jb_autofill && jb_autofill->value > 0 && JB_PopGetBotMode() == JB_MODE_AUTOFILL))
 	{
 		level.lastactive = -1;
 		gi.dprintf("Waiting for players\n");

@@ -46,6 +46,11 @@ DEMO_DIRS = [
     ("main", r"C:\Games\kingpin2\main\demos"),
     ("root", r"C:\Games\kingpin2\demos"),
 ]
+CRASH_DEMO_DIRS = [
+    ("crash", r"C:\Games\kingpin2\crash\demos"),
+    ("crash_xmas", r"C:\Games\kingpin2\crash_xmas\demos"),
+    ("crash_classic", r"C:\Games\kingpin2\crash_classic\demos"),
+]
 DEMO_DIR = DEMO_DIRS[0][1]
 BSP_MAP_DIRS = [
     r"C:\Games\kingpin2\main\maps",
@@ -56,6 +61,7 @@ PAK_FILES = [r"C:\Games\kingpin2\main\pak0.pak"]
 REPO_ROOT = r"C:\Repos\kingpin-joybots"
 EXTRACTOR = os.path.join(REPO_ROOT, "tools", "demo_miner", "dm2_extract.exe")
 CACHE_DIR = os.path.join(REPO_ROOT, "tools", "demo_miner", ".cache_v3")
+CRASH_CACHE_DIR = os.path.join(REPO_ROOT, "tools", "demo_miner", ".cache_crash_v1")
 PERSONA_DIR = os.path.join(REPO_ROOT, "assets", "personas")
 TRICKS_DIR = os.path.join(REPO_ROOT, "assets", "tricks")
 DOCS_DIR = os.path.join(REPO_ROOT, "docs")
@@ -64,6 +70,59 @@ RECENCY_HALF_LIFE_DAYS = 85.0
 RECENCY_FLOOR = 0.025
 
 WEAPONS = ["hmg", "tommy", "shotgun", "bazooka", "flamethrower", "pistol", "grenade", "pipe"]
+CR_WEAPONS = ["m4a1", "dragunov", "mp5", "uzi", "awsm", "msg90", "shotgun", "pistol", "grenade", "molotov"]
+
+CRASH_KILL_PATTERNS = [
+    (re.compile(r"^(.+?) bows to (.+?)'s H-K Mp5\.?$"), "mp5"),
+    (re.compile(r"^(.+?) bows to (.+?)'s UZI\.?$"), "uzi"),
+    (re.compile(r"^(.+?) bows to (.+?)'s desert eagle\.?$"), "desert"),
+    (re.compile(r"^(.+?) was sniped by (.+?)'s Arctic Warfare Super Magnum\.?$"), "awsm"),
+    (re.compile(r"^(.+?) was sniped by (.+?)'s H-K MSG90\.?$"), "msg90"),
+    (re.compile(r"^(.+?) was fatally wounded by (.+?)'s Colt m4a1 Carbine\.?$"), "m4a1"),
+    (re.compile(r"^(.+?) was fatally wounded by (.+?)'s Dragunov\.?$"), "dragunov"),
+    (re.compile(r"^(.+?) was cooked by (.+?)'s molotov cocktail\.?$"), "molotov"),
+    (re.compile(r"^(.+?) accepted (.+?)'s load\.?$"), "shotgun"),
+    (re.compile(r"^(.+?) was busted by (.+?)'s cap\.?$"), "pistol"),
+    (re.compile(r"^(.+?) was silenced by (.+?)\.?$"), "pistol"),
+    (re.compile(r"^(.+?) fumbled (.+?)'s grenade\.?$"), "grenade"),
+    (re.compile(r"^(.+?) was mortally wounded by (.+?)'s shrapnel\.?$"), "grenade"),
+    (re.compile(r"^(.+?) was mashed by (.+?)\.?$"), "melee"),
+    (re.compile(r"^(.+?) was severely dented by (.+?)\.?$"), "melee"),
+    (re.compile(r"^(.+?) couldn't co-exist with (.+?)\.?$"), "telefrag"),
+]
+
+RE_CR_ROUND_START = re.compile(r"^Round\s+(\d+)\s+has\s+started,\s+(.+?)\s+(has the bomb|is the VIP)$", re.IGNORECASE)
+RE_CR_BOMB_DROP = re.compile(r"^(.+?)\s+Dropped The Bomb!?$", re.IGNORECASE)
+RE_CR_BOMB_PICKUP = re.compile(r"^(.+?)\s+Picked Up The Bomb!?$", re.IGNORECASE)
+RE_CR_PLANTED = re.compile(r"^>?\s*The BOMB Has Been Planted!?$", re.IGNORECASE)
+RE_CR_DEFUSED = re.compile(r"^>?\s*The BOMB Has Been Defused!?$|^Bomb Successfully Defused!?$", re.IGNORECASE)
+RE_CR_BOMBED = re.compile(r"^Target Successfully Bombed!?$", re.IGNORECASE)
+RE_CR_VIP_ESCAPED = re.compile(r"^VIP Escaped!?$", re.IGNORECASE)
+RE_CR_VIP_KILLED = re.compile(r"^VIP Was Killed!?$", re.IGNORECASE)
+RE_CR_ROUND_WIN = re.compile(r"^(Crash Squad|Crenshaw Mafia)\s+Wins Round\s+(\d+)!?$", re.IGNORECASE)
+
+RE_CR_TAUNT_PLANT = re.compile(
+    r"^(?:planted|bomb\s+down|tick\s+tock|boom|kaboom|get\s+out|run|defend\s+(?:the\s+)?bomb|"
+    r"watch\s+(?:the\s+)?bomb|nice\s+plant|good\s+plant|on\s+the\s+clock|she'?s\s+gonna\s+blow)[!\.\?\s]*$",
+    re.IGNORECASE,
+)
+RE_CR_TAUNT_DEFUSE = re.compile(
+    r"^(?:defused|ninja(?:\s+defuse)?|nice\s+defuse|good\s+defuse|clutch|close\s+one|"
+    r"saved|just\s+in\s+time|phew|denied|not\s+today|too\s+late|boom)[!\.\?\s]*$",
+    re.IGNORECASE,
+)
+RE_CR_TAUNT_VIP = re.compile(
+    r"^(?:vip\s+down|got\s+(?:the\s+)?vip|save\s+(?:the\s+)?vip|protect\s+(?:the\s+)?vip|"
+    r"nice\s+escape|made\s+it|safe|escort|follow\s+me|cover\s+me|run\s+vip|go\s+vip|"
+    r"vip\s+escaped|deagle|headshot|rip\s+vip|sorry\s+vip)[!\.\?\s]*$",
+    re.IGNORECASE,
+)
+RE_CR_TAUNT_ROUNDWIN = re.compile(
+    r"^(?:nice(?:\s+round)?|good\s+round|great\s+round|wp|well\s+played|clutch|clean|"
+    r"ez|too\s+easy|rekt|owned|dominated|boom|woot|woo+|hell\s+yeah|fuck\s+yeah|"
+    r"nice\s+team|good\s+job|gj|nj|ns|n1|haha+|lol|lmao)[!\.\?\s]*$",
+    re.IGNORECASE,
+)
 
 # Filename substrings that indicate synthetic tests, benchmarks, or non-DM/BM mods
 SKIP_FILENAME_TOKENS = (
@@ -410,11 +469,12 @@ def should_skip_file(path: str) -> Optional[str]:
     return None
 
 
-def extract_one(src_tag: str, path: str) -> Tuple[str, Optional[List[dict]], Optional[str]]:
-    os.makedirs(CACHE_DIR, exist_ok=True)
+def extract_one(src_tag: str, path: str, cache_dir: Optional[str] = None) -> Tuple[str, Optional[List[dict]], Optional[str]]:
+    cdir = cache_dir or CACHE_DIR
+    os.makedirs(cdir, exist_ok=True)
     bn = os.path.basename(path)
     stat = os.stat(path)
-    cache_path = os.path.join(CACHE_DIR, f"{src_tag}.{bn}.{stat.st_size}.{int(stat.st_mtime)}.json")
+    cache_path = os.path.join(cdir, f"{src_tag}.{bn}.{stat.st_size}.{int(stat.st_mtime)}.json")
     if os.path.exists(cache_path):
         try:
             with open(cache_path, "r", encoding="utf-8") as f:
@@ -2826,7 +2886,19 @@ def main() -> None:
             "dep_per_10m": dep_per_10m,
         }
         personas_exported.append(p_obj)
-        write_jbp(os.path.join(PERSONA_DIR, f"{slug}.jbp"), p_obj)
+
+    # =========================================================================
+    # PASS 4 (STRICTLY ISOLATED): Crash Squad 0.6 Demo Mining (cr_* section)
+    # Never touches any DM/Bagman stats, skill, or taunts computed above!
+    # =========================================================================
+    crash_summary = mine_crash_profiles(
+        raw_to_canon, canon_aliases, canon_to_slug, personas_exported,
+        pick_taunts,
+    )
+
+    # Write final .jbp files (with both Phase 1 DM/Bagman + Phase 2 isolated cr_* fields)
+    for p_obj in personas_exported:
+        write_jbp(os.path.join(PERSONA_DIR, f"{p_obj['slug']}.jbp"), p_obj)
 
     # Remove stale .jbp files from personas merged out of the Top 48 (e.g. sosp.jbp -> yakumo)
     expected_jbps = {f"{p['slug']}.jbp" for p in personas_exported} | {"generic_profile.jbp"}
@@ -2924,6 +2996,28 @@ def main() -> None:
         "directed_death": ["[nice_shot] n1 {name}"],
         "directed_kill": [],
         "map_zones_3d": [],
+        # Isolated Crash Squad 0.6 medians
+        "cr_matches": 0,
+        "cr_skill": round(crash_summary.get("med_skill", 1.05), 3),
+        "cr_aggression": round(crash_summary.get("med_aggression", 0.50), 3),
+        "cr_patience": round(crash_summary.get("med_patience", 0.52), 3),
+        "cr_w": crash_summary.get("med_weaps", {
+            "m4a1": 0.22, "dragunov": 0.20, "mp5": 0.16, "uzi": 0.14,
+            "awsm": 0.08, "msg90": 0.07, "shotgun": 0.06, "pistol": 0.03,
+            "grenade": 0.02, "molotov": 0.02,
+        }),
+        "cr_plant_drive": round(crash_summary.get("med_plant_drive", 0.50), 3),
+        "cr_defuse_drive": round(crash_summary.get("med_defuse_drive", 0.50), 3),
+        "cr_vip_caution": round(crash_summary.get("med_vip_caution", 0.60), 3),
+        "cr_vip_pace": round(crash_summary.get("med_vip_pace", 0.90), 3),
+        "cr_vip_aggression": round(crash_summary.get("med_vip_aggression", 0.42), 3),
+        "cr_map_zones_3d": [],
+        "cr_taunts": {
+            "cr_plant": ["bomb down", "watch the bomb"],
+            "cr_defuse": ["defused", "just in time"],
+            "cr_vip": ["protect the vip", "vip down"],
+            "cr_roundwin": ["nice round", "wp", "clean"],
+        },
     }
     write_jbp(os.path.join(PERSONA_DIR, "generic_profile.jbp"), generic_obj)
 
@@ -2948,12 +3042,714 @@ def main() -> None:
         (spot_stat_sum, spot_stat_n, spot_mov_sum, spot_mov_n, spot_delta_ms),
         trick_summary,
         thug_merge_info,
+        crash_summary,
     )
     print(f"Exported {len(personas_exported)} named personas + generic_profile.jbp + tricks/*.jbt + docs/persona_report.md in {time.time() - t_start:.1f}s!")
 
 
 def _ang_diff(a: float, b: float) -> float:
     return ((a - b + 540.0) % 360.0) - 180.0
+
+
+def mine_crash_profiles(
+    raw_to_canon: Dict[str, str],
+    canon_aliases: Dict[str, List[str]],
+    canon_to_slug: Dict[str, str],
+    personas_exported: List[dict],
+    pick_taunts_fn,
+) -> dict:
+    """Strictly isolated Crash Squad 0.6 demo mining pass (Bomb + VIP + Crash DM).
+
+    Writes dedicated cr_* fields onto each persona dict without modifying any DM/Bagman stat.
+    """
+    t0 = time.time()
+    cr_files: List[Tuple[str, str, datetime.date]] = []
+    for tag, ddir in CRASH_DEMO_DIRS:
+        if not os.path.isdir(ddir):
+            continue
+        for p in sorted(glob.glob(os.path.join(ddir, "*.dm2"))):
+            if os.path.getsize(p) < 80_000:
+                continue
+            cr_files.append((tag, p, parse_demo_date(p)))
+
+    print(f"[Crash Miner] Found {len(cr_files)} Crash .dm2 files across {[d for _, d in CRASH_DEMO_DIRS]}")
+    extracted: List[Tuple[str, datetime.date, List[dict]]] = []
+    errors = 0
+    if cr_files:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(12, os.cpu_count() or 4)) as pool:
+            futs = {pool.submit(extract_one, tag, p, CRASH_CACHE_DIR): (p, d) for tag, p, d in cr_files}
+            done_n = 0
+            for fut in concurrent.futures.as_completed(futs):
+                p, d = futs[fut]
+                _, data, err = fut.result()
+                done_n += 1
+                if done_n % 30 == 0 or done_n == len(cr_files):
+                    print(f"  [Crash Miner] extract: {done_n}/{len(cr_files)} ({time.time() - t0:.1f}s)")
+                if err or data is None:
+                    errors += 1
+                    continue
+                extracted.append((p, d, data))
+
+    # Build Crash raw-name -> canonical persona lookup reusing confirmed Phase 1 alias clusters
+    low_to_canon: Dict[str, str] = {}
+    norm_to_canon: Dict[str, str] = {}
+    leet_to_canon: Dict[str, str] = {}
+    for rn, cn in raw_to_canon.items():
+        low_to_canon[rn.lower()] = cn
+        nh = normalize_handle(rn)
+        if nh and len(nh) >= 3 and nh not in PLACEHOLDER_NAMES:
+            norm_to_canon.setdefault(nh, cn)
+        lh = leet_fold_raw(rn)
+        if lh and len(lh) >= 3 and lh not in PLACEHOLDER_NAMES:
+            leet_to_canon.setdefault(lh, cn)
+    for cn in canon_aliases:
+        low_to_canon[cn.lower()] = cn
+        nh = normalize_handle(cn)
+        if nh:
+            norm_to_canon[nh] = cn
+        lh = leet_fold_raw(cn)
+        if lh:
+            leet_to_canon[lh] = cn
+
+    # Explicit known Crash-only handle variants of confirmed community regulars
+    crash_explicit_hints = {
+        "crashed": "Ed",
+        "ed": "Ed",
+        "rat": "SaintRat",
+        "r@": "SaintRat",
+        "beedubafk": "beedubchamp",
+        "centurion1121": "Centurion112",
+        "scrtz": "socratez",
+        "soc": "socratez",
+        "joy": "Joyeuse",
+        "sosp": "yakumo",
+        "cas": "Casper",
+        "casperuk": "Casper",
+    }
+    # Map hint targets to exact canonical spelling in canon_aliases
+    slug_to_canon = {sl: cn for cn, sl in canon_to_slug.items()}
+    resolved_hints: Dict[str, str] = {}
+    for k, targ in crash_explicit_hints.items():
+        if targ in canon_aliases:
+            resolved_hints[k] = targ
+        elif slugify(targ) in slug_to_canon:
+            resolved_hints[k] = slug_to_canon[slugify(targ)]
+
+    crash_alias_log: Dict[str, Set[str]] = defaultdict(set)
+
+    def map_crash_canon(raw: str) -> str:
+        rn = raw.strip()
+        if not rn:
+            return ""
+        lo = rn.lower()
+        if lo in low_to_canon:
+            return low_to_canon[lo]
+        if lo in resolved_hints:
+            cn = resolved_hints[lo]
+            crash_alias_log[cn].add(rn)
+            return cn
+        nh = normalize_handle(rn)
+        if nh in resolved_hints:
+            cn = resolved_hints[nh]
+            crash_alias_log[cn].add(rn)
+            return cn
+        if nh in norm_to_canon:
+            cn = norm_to_canon[nh]
+            if cn.lower() != lo:
+                crash_alias_log[cn].add(rn)
+            return cn
+        lh = leet_fold_raw(rn)
+        if lh in leet_to_canon:
+            cn = leet_to_canon[lh]
+            if cn.lower() != lo:
+                crash_alias_log[cn].add(rn)
+            return cn
+        # Strip trailing Crash/AFK/digits variants (e.g., beedubAFK, Centurion1121)
+        trimmed = re.sub(r"(?:afk|spec|crash|1+)$", "", nh)
+        if len(trimmed) >= 4 and trimmed in norm_to_canon:
+            cn = norm_to_canon[trimmed]
+            crash_alias_log[cn].add(rn)
+            return cn
+        # Keep non-top-48 Crash players under their own clean core name for Bradley-Terry SoS!
+        return strip_clan_name(rn) or rn
+
+    # Filter valid Crash matches
+    valid_cr: List[Tuple[str, datetime.date, dict]] = []
+    newest_cr_date = datetime.date(2023, 1, 1)
+    for path, fdate, matches in extracted:
+        for m in matches:
+            mode = m.get("mode", "")
+            gd = (m.get("gamedir") or "").lower()
+            if not (mode.startswith("crash_") or gd.startswith("crash")):
+                continue
+            dur = float(m.get("duration", 0.0))
+            pls = [p for p in m.get("players", []) if p.get("name") and not is_joybot_name(p.get("name", ""))]
+            prints = m.get("prints", [])
+            if dur < 45.0 or len(pls) < 2 or len(prints) < 4:
+                continue
+            if not m.get("map"):
+                continue
+            if fdate > newest_cr_date:
+                newest_cr_date = fdate
+            valid_cr.append((os.path.basename(path), fdate, m))
+
+    bomb_n = sum(1 for _, _, m in valid_cr if m.get("mode") == "crash_bomb")
+    vip_n = sum(1 for _, _, m in valid_cr if m.get("mode") == "crash_vip")
+    dm_n = sum(1 for _, _, m in valid_cr if m.get("mode") == "crash_dm")
+    print(f"[Crash Miner] Valid Crash matches: {len(valid_cr)} (bomb={bomb_n}, vip={vip_n}, dm={dm_n}; newest={newest_cr_date})")
+
+    def new_cr_player() -> dict:
+        return {
+            "weight": 0.0,
+            "matches": 0,
+            "bomb_matches": 0,
+            "vip_matches": 0,
+            "minutes": 0.0,
+            "kills": 0.0,
+            "deaths": 0.0,
+            "suicides": 0.0,
+            "early_events": 0.0,
+            "round_events": 0.0,
+            "rounds_seen": 0.0,
+            "rounds_died": 0.0,
+            "weap_kills": defaultdict(float),
+            "weap_flashes": defaultdict(float),
+            "speed_sum": 0.0,
+            "speed_w": 0.0,
+            "duck_sum": 0.0,
+            "sample_w": 0.0,
+            "zone_conc_sum": 0.0,
+            "zone_conc_w": 0.0,
+            "plants": 0.0,
+            "bomb_pickups": 0.0,
+            "bomb_assigned": 0.0,
+            "defuse_starts": 0.0,
+            "defuse_wins": 0.0,
+            "vip_rounds": 0.0,
+            "vip_escapes": 0.0,
+            "vip_deaths": 0.0,
+            "vip_deagle_kills": 0.0,
+            "vip_samples": 0.0,
+            "vip_speed_sum": 0.0,
+            "vip_speed_w": 0.0,
+            "vip_duck": 0.0,
+            "vip_combat": 0.0,
+            "vip_deagle_flashes": 0.0,
+            "vip_escort_sum": 0.0,
+            "vip_escort_w": 0.0,
+            "map_zones": defaultdict(lambda: defaultdict(float)),
+            "taunts": defaultdict(list),
+        }
+
+    cr_players: Dict[str, dict] = defaultdict(new_cr_player)
+    cr_pair_kills: Dict[Tuple[str, str], float] = defaultdict(float)
+
+    IDLE_GAP_SEC = 100.0
+    EDGE_PAD_SEC = 25.0
+    MIN_ACTIVE_SEC = 40.0
+
+    for fname, fdate, m in valid_cr:
+        age_days = max(0, (newest_cr_date - fdate).days)
+        w = max(RECENCY_FLOOR, 0.5 ** (age_days / RECENCY_HALF_LIFE_DAYS))
+        dur_sec = max(float(m.get("duration", 0.0)), 45.0)
+        dur_min = dur_sec / 60.0
+        mname = (m.get("map") or "").lower()
+        mode = m.get("mode", "crash_dm")
+        if mode == "crash_dm" and mname.startswith("bom_"):
+            mode = "crash_bomb"
+        elif mode == "crash_dm" and mname.startswith("vip_"):
+            mode = "crash_vip"
+
+        match_canons: Set[str] = set()
+        match_flashes: Counter = Counter()
+        match_ev_times: Dict[str, List[float]] = defaultdict(list)
+
+        for pl in m.get("players", []):
+            rn = pl.get("name", "")
+            if not rn or is_joybot_name(rn):
+                continue
+            cn = map_crash_canon(rn)
+            if not cn:
+                continue
+            match_canons.add(cn)
+            cp = cr_players[cn]
+
+            # Crash weapon flashes
+            cfl = pl.get("cr_flashes", {})
+            tot_fl = 0
+            for wn, cnt in cfl.items():
+                if cnt > 0:
+                    tot_fl += cnt
+                    cp["weap_flashes"][wn] += cnt * w
+            match_flashes[cn] += tot_fl
+
+            # Defuse kit sound starts (world/c4_deac1.wav)
+            dst = int(pl.get("cr_defuse_starts", 0))
+            if dst > 0:
+                cp["defuse_starts"] += dst * w
+                match_ev_times[cn].append(dur_sec * 0.5)
+
+            # General Crash movement/crouch/zones
+            samp = int(pl.get("samples", 0))
+            if samp > 0:
+                cp["sample_w"] += samp * w
+                cp["duck_sum"] += int(pl.get("duck", 0)) * w
+            sn = int(pl.get("speed_n", 0))
+            if sn > 0:
+                cp["speed_sum"] += float(pl.get("speed_sum", 0.0)) * w
+                cp["speed_w"] += sn * w
+
+            zones = pl.get("zones", [])
+            if zones and (mname.startswith("bom_") or mname.startswith("vip_")):
+                tot_zh = sum(z[3] for z in zones)
+                if tot_zh >= 8:
+                    top2 = sum(z[3] for z in zones[:2])
+                    cp["zone_conc_sum"] += (top2 / tot_zh) * w
+                    cp["zone_conc_w"] += w
+                for cx, cy, cz, zc in zones[:10]:
+                    cp["map_zones"][mname][(cx, cy, cz)] += zc * w
+
+            # VIP kinematics from male_vip/ skin tracking
+            vk = pl.get("vip_kin")
+            if vk and len(vk) >= 8 and vk[0] > 0:
+                cp["vip_samples"] += vk[0] * w
+                cp["vip_speed_sum"] += float(vk[1]) * w
+                cp["vip_speed_w"] += vk[2] * w
+                cp["vip_duck"] += vk[3] * w
+                cp["vip_combat"] += vk[4] * w
+                cp["vip_deagle_flashes"] += vk[5] * w
+                cp["vip_escort_sum"] += float(vk[6]) * w
+                cp["vip_escort_w"] += vk[7] * w
+
+        # Parse Crash prints chronologically (rounds, kills, bomb, VIP, Crash taunts)
+        round_start_t = -999.0
+        round_num = 0
+        cur_bomber: Optional[str] = None
+        cur_vip: Optional[str] = None
+        last_plant_t = -999.0
+        last_defuse_t = -999.0
+        last_vip_ev_t = -999.0
+        last_roundwin_t = -999.0
+        died_this_round: Set[str] = set()
+        rounds_in_match = 0
+
+        for ev in m.get("prints", []):
+            if not isinstance(ev, list) or len(ev) < 3:
+                continue
+            t_ev, lvl, raw_txt = float(ev[0]), int(ev[1]), str(ev[2]).strip()
+            if not raw_txt:
+                continue
+
+            # Chat lines (PRINT_CHAT == 3)
+            if lvl == 3 and not raw_txt.startswith(">"):
+                mc = RE_CHAT_COLON.match(raw_txt)
+                if mc:
+                    sp_raw, msg_raw = mc.group(1).strip(), mc.group(2).strip()
+                    if sp_raw.endswith(")") and (raw_txt.startswith("(") or raw_txt.startswith(":(")):
+                        sp_raw = sp_raw[:-1].strip()
+                    if not is_joybot_name(sp_raw):
+                        sp_c = map_crash_canon(sp_raw)
+                        cl = clean_chat_line(msg_raw)
+                        if sp_c and cl and not META_EXCLUDE_PATTERNS.search(cl):
+                            cp = cr_players[sp_c]
+                            if (t_ev - last_plant_t) <= 9.0 and RE_CR_TAUNT_PLANT.match(cl):
+                                cp["taunts"]["cr_plant"].append((w, cl))
+                            elif (t_ev - last_defuse_t) <= 9.0 and RE_CR_TAUNT_DEFUSE.match(cl):
+                                cp["taunts"]["cr_defuse"].append((w, cl))
+                            elif (t_ev - last_vip_ev_t) <= 9.0 and RE_CR_TAUNT_VIP.match(cl):
+                                cp["taunts"]["cr_vip"].append((w, cl))
+                            elif (t_ev - last_roundwin_t) <= 9.0 and RE_CR_TAUNT_ROUNDWIN.match(cl):
+                                cp["taunts"]["cr_roundwin"].append((w, cl))
+                continue
+
+            # Round start / VIP / Bomb assignment
+            mrs = RE_CR_ROUND_START.match(raw_txt)
+            if mrs:
+                round_num = int(mrs.group(1))
+                who_raw = mrs.group(2).strip()
+                role_txt = mrs.group(3).lower()
+                round_start_t = t_ev
+                died_this_round = set()
+                rounds_in_match += 1
+                if not is_joybot_name(who_raw):
+                    who_c = map_crash_canon(who_raw)
+                    if "bomb" in role_txt:
+                        cur_bomber = who_c
+                        cur_vip = None
+                        cr_players[who_c]["bomb_assigned"] += w
+                        match_ev_times[who_c].append(t_ev)
+                    else:
+                        cur_vip = who_c
+                        cur_bomber = None
+                        cr_players[who_c]["vip_rounds"] += w
+                        match_ev_times[who_c].append(t_ev)
+                continue
+
+            mbp = RE_CR_BOMB_PICKUP.match(raw_txt)
+            if mbp:
+                who_raw = mbp.group(1).strip()
+                if not is_joybot_name(who_raw):
+                    who_c = map_crash_canon(who_raw)
+                    cur_bomber = who_c
+                    cr_players[who_c]["bomb_pickups"] += w
+                    match_ev_times[who_c].append(t_ev)
+                continue
+
+            mbd = RE_CR_BOMB_DROP.match(raw_txt)
+            if mbd:
+                cur_bomber = None
+                continue
+
+            if RE_CR_PLANTED.match(raw_txt):
+                last_plant_t = t_ev
+                if cur_bomber:
+                    cr_players[cur_bomber]["plants"] += w
+                    match_ev_times[cur_bomber].append(t_ev)
+                continue
+
+            if RE_CR_DEFUSED.match(raw_txt):
+                last_defuse_t = t_ev
+                continue
+
+            if RE_CR_BOMBED.match(raw_txt):
+                last_plant_t = t_ev
+                continue
+
+            if RE_CR_VIP_ESCAPED.match(raw_txt):
+                last_vip_ev_t = t_ev
+                if cur_vip:
+                    cr_players[cur_vip]["vip_escapes"] += w
+                    match_ev_times[cur_vip].append(t_ev)
+                continue
+
+            if RE_CR_VIP_KILLED.match(raw_txt):
+                last_vip_ev_t = t_ev
+                if cur_vip:
+                    cr_players[cur_vip]["vip_deaths"] += w
+                continue
+
+            if RE_CR_ROUND_WIN.match(raw_txt):
+                last_roundwin_t = t_ev
+                continue
+
+            # Crash kill obituaries
+            matched_kill = False
+            for kpat, kweap in CRASH_KILL_PATTERNS:
+                mk = kpat.match(raw_txt)
+                if mk:
+                    v_raw, a_raw = mk.group(1).strip(), mk.group(2).strip()
+                    if not is_joybot_name(v_raw) and not is_joybot_name(a_raw):
+                        v_c = map_crash_canon(v_raw)
+                        a_c = map_crash_canon(a_raw)
+                        if v_c and a_c and v_c != a_c:
+                            cr_players[a_c]["kills"] += w
+                            cr_players[v_c]["deaths"] += w
+                            cr_players[a_c]["weap_kills"][kweap] += w
+                            if cur_vip and a_c == cur_vip and kweap == "desert":
+                                cr_players[a_c]["vip_deagle_kills"] += w
+                            cr_pair_kills[(a_c, v_c)] += w
+                            match_ev_times[a_c].append(t_ev)
+                            match_ev_times[v_c].append(t_ev)
+                            if round_start_t >= 0.0:
+                                dt_r = t_ev - round_start_t
+                                cr_players[a_c]["round_events"] += w
+                                cr_players[v_c]["round_events"] += w
+                                if 0.0 <= dt_r <= 24.0:
+                                    cr_players[a_c]["early_events"] += w
+                                    cr_players[v_c]["early_events"] += w
+                                if v_c not in died_this_round:
+                                    died_this_round.add(v_c)
+                                    cr_players[v_c]["rounds_died"] += w
+                    matched_kill = True
+                    break
+            if matched_kill:
+                continue
+
+            # Suicides
+            for suf in SUICIDE_SUFFIXES:
+                if raw_txt.endswith(suf):
+                    v_raw = raw_txt[:-len(suf)].strip()
+                    if v_raw and not is_joybot_name(v_raw):
+                        v_c = map_crash_canon(v_raw)
+                        if v_c:
+                            cr_players[v_c]["deaths"] += w
+                            cr_players[v_c]["suicides"] += w
+                            match_ev_times[v_c].append(t_ev)
+                    break
+
+        # Credit active Crash playtime & round counts per active player
+        for cn in match_canons:
+            cp = cr_players[cn]
+            evs = sorted(match_ev_times.get(cn, []))
+            is_act = False
+            act_min = 0.0
+            if evs:
+                inner = sum(min(max(0.0, t1 - t0), IDLE_GAP_SEC) for t0, t1 in zip(evs, evs[1:]))
+                spad = min(EDGE_PAD_SEC, max(0.0, evs[0]))
+                epad = min(EDGE_PAD_SEC, max(0.0, dur_sec - evs[-1]))
+                asec = max(min(dur_sec, inner + spad + epad), min(dur_sec, MIN_ACTIVE_SEC))
+                act_min = asec / 60.0
+                is_act = True
+            elif match_flashes.get(cn, 0) >= 15:
+                act_min = min(dur_sec, max(MIN_ACTIVE_SEC, min(180.0, match_flashes[cn] * 2.5))) / 60.0
+                is_act = True
+
+            if is_act:
+                act_frac = min(1.0, act_min / dur_min)
+                cp["weight"] += w * act_frac
+                cp["matches"] += 1
+                cp["minutes"] += act_min * w
+                if mode == "crash_bomb":
+                    cp["bomb_matches"] += 1
+                elif mode == "crash_vip":
+                    cp["vip_matches"] += 1
+                if rounds_in_match > 0:
+                    cp["rounds_seen"] += rounds_in_match * act_frac * w
+
+    # Isolated Crash Bradley-Terry Strength-of-Schedule solver
+    cr_all_canons = sorted(cr_players.keys())
+    out_e: Dict[str, List[Tuple[str, float]]] = defaultdict(list)
+    in_e: Dict[str, List[Tuple[str, float]]] = defaultdict(list)
+    ev_w: Dict[str, float] = defaultdict(float)
+    for (a_c, v_c), wk in cr_pair_kills.items():
+        out_e[a_c].append((v_c, wk))
+        in_e[v_c].append((a_c, wk))
+        ev_w[a_c] += wk
+        ev_w[v_c] += wk
+    R: Dict[str, float] = {c: 1.0 for c in cr_all_canons}
+    pool = [c for c in cr_all_canons if ev_w[c] >= 5.0]
+    pool_w = sum(ev_w[c] for c in pool)
+    for _ in range(15):
+        nr: Dict[str, float] = {}
+        for c in cr_all_canons:
+            sk = sum(wk * R[v] for v, wk in out_e[c])
+            sd = sum(wk / R[a] for a, wk in in_e[c]) + cr_players[c]["suicides"] * 0.5
+            akd = (sk + 8.0) / (sd + 8.0)
+            nr[c] = 0.70 * clamp(math.sqrt(akd), 0.55, 1.55) + 0.30 * R[c]
+        wmean = (sum(nr[c] * ev_w[c] for c in pool) / pool_w) if pool_w > 0.0 else 1.0
+        for c in cr_all_canons:
+            R[c] = clamp(nr[c] / wmean, 0.55, 1.55)
+
+    cr_adj_kd: Dict[str, float] = {}
+    for c in cr_all_canons:
+        sk = sum(wk * R[v] for v, wk in out_e[c])
+        sd = sum(wk / R[a] for a, wk in in_e[c]) + cr_players[c]["suicides"] * 0.5
+        cr_adj_kd[c] = (sk + 8.0) / (sd + 8.0)
+
+    # Community Crash medians (from active Crash players with >= 3 matches)
+    act_cr_list = [c for c in cr_all_canons if cr_players[c]["matches"] >= 3 and cr_players[c]["minutes"] >= 4.0]
+    vip_spds = [
+        cr_players[c]["vip_speed_sum"] / cr_players[c]["vip_speed_w"]
+        for c in cr_all_canons if cr_players[c]["vip_speed_w"] >= 25.0
+    ]
+    med_vip_spd = statistics.median(vip_spds) if vip_spds else 185.0
+    vip_escorts = [
+        cr_players[c]["vip_escort_sum"] / cr_players[c]["vip_escort_w"]
+        for c in cr_all_canons if cr_players[c]["vip_escort_w"] >= 20.0
+    ]
+    med_vip_escort = statistics.median(vip_escorts) if vip_escorts else 380.0
+    cr_spds = [
+        cr_players[c]["speed_sum"] / cr_players[c]["speed_w"]
+        for c in act_cr_list if cr_players[c]["speed_w"] >= 30.0
+    ]
+    med_cr_spd = statistics.median(cr_spds) if cr_spds else 175.0
+
+    # Compute community Crash weapon distribution
+    comm_cr_w: Dict[str, float] = {wn: 0.0 for wn in CR_WEAPONS}
+    for c in act_cr_list:
+        cp = cr_players[c]
+        for wn in CR_WEAPONS:
+            comm_cr_w[wn] += cp["weap_kills"].get(wn, 0.0) * 3.5 + cp["weap_flashes"].get(wn, 0.0) * 0.08
+    comm_cr_wtot = sum(comm_cr_w.values())
+    if comm_cr_wtot > 1.0:
+        med_weaps = {wn: round(comm_cr_w[wn] / comm_cr_wtot, 3) for wn in CR_WEAPONS}
+    else:
+        med_weaps = {
+            "m4a1": 0.22, "dragunov": 0.20, "mp5": 0.16, "uzi": 0.14,
+            "awsm": 0.08, "msg90": 0.07, "shotgun": 0.06, "pistol": 0.03,
+            "grenade": 0.02, "molotov": 0.02,
+        }
+
+    # Compute per-player raw Crash VIP signals to establish community VIP medians
+    raw_vip_caut_vals: List[float] = []
+    raw_vip_agg_vals: List[float] = []
+    for c in cr_all_canons:
+        cp = cr_players[c]
+        if cp["vip_samples"] >= 25.0 or cp["vip_rounds"] >= 2.0:
+            esc_d = (cp["vip_escort_sum"] / cp["vip_escort_w"]) if cp["vip_escort_w"] >= 10.0 else med_vip_escort
+            v_duck = (cp["vip_duck"] / cp["vip_samples"]) if cp["vip_samples"] > 0 else 0.08
+            v_surv = (cp["vip_escapes"] + 1.0) / (cp["vip_escapes"] + cp["vip_deaths"] + 2.0)
+            caut = clamp(0.24 + 0.34 * clamp(1.0 - (esc_d - 220.0) / 560.0, 0.0, 1.0) + 0.24 * clamp(v_duck / 0.28, 0.0, 1.0) + 0.28 * v_surv, 0.22, 0.92)
+            raw_vip_caut_vals.append(caut)
+            d_fl_rate = (cp["vip_deagle_flashes"] / max(cp["vip_samples"], 1.0)) * 20.0
+            d_k_rate = cp["vip_deagle_kills"] / max(cp["vip_rounds"], 1.0)
+            vagg = clamp(0.14 + 0.48 * clamp(d_fl_rate / 2.2, 0.0, 1.0) + 0.36 * clamp(d_k_rate / 0.75, 0.0, 1.0), 0.14, 0.90)
+            raw_vip_agg_vals.append(vagg)
+    med_vip_caut = statistics.median(raw_vip_caut_vals) if raw_vip_caut_vals else 0.56
+    med_vip_agg = statistics.median(raw_vip_agg_vals) if raw_vip_agg_vals else 0.38
+
+    # Populate cr_* fields onto every exported persona (with clean fallbacks for personas with 0 Crash demos)
+    cr_skills_seen: List[float] = []
+    cr_aggs_seen: List[float] = []
+    cr_pats_seen: List[float] = []
+    cr_plants_seen: List[float] = []
+    cr_defs_seen: List[float] = []
+
+    for p_obj in personas_exported:
+        cn = p_obj["core_name"]
+        cp = cr_players.get(cn)
+        has_cr = bool(cp and cp["matches"] >= 1 and (cp["minutes"] >= 1.5 or (cp["kills"] + cp["deaths"]) >= 4.0))
+
+        if not has_cr:
+            # Smooth fallback from persona's general DM/BM habits + community Crash weapon/VIP medians
+            p_obj["cr_matches"] = 0
+            p_obj["cr_minutes"] = 0.0
+            p_obj["cr_kd"] = 1.0
+            p_obj["cr_adj_kd"] = 1.0
+            p_obj["cr_skill"] = round(clamp(0.50 * p_obj["skill"] + 0.50 * 1.05, 0.65, 1.45), 3)
+            p_obj["cr_aggression"] = round(clamp(0.65 * p_obj["aggression"] + 0.35 * 0.50, 0.18, 0.90), 3)
+            p_obj["cr_patience"] = round(clamp(0.55 * p_obj["bm_anchor_bias"] + 0.45 * (1.0 - p_obj["aggression"]), 0.20, 0.90), 3)
+            p_obj["cr_w"] = dict(med_weaps)
+            p_obj["cr_plant_drive"] = round(clamp(0.50 * p_obj["bm_raid_drive"] + 0.50 * 0.50, 0.25, 0.85), 3)
+            p_obj["cr_defuse_drive"] = round(clamp(0.50 * p_obj["bm_safe_defense"] + 0.50 * 0.50, 0.25, 0.85), 3)
+            p_obj["cr_vip_rounds"] = 0.0
+            p_obj["cr_vip_caution"] = round(clamp(0.65 * med_vip_caut + 0.35 * (1.0 - p_obj["aggression"]), 0.25, 0.90), 3)
+            p_obj["cr_vip_pace"] = round(clamp(0.65 * 0.92 + 0.35 * p_obj["move_pace"], 0.60, 1.20), 3)
+            p_obj["cr_vip_aggression"] = round(clamp(0.65 * med_vip_agg + 0.35 * p_obj["aggression"], 0.15, 0.85), 3)
+            p_obj["cr_map_zones_3d"] = []
+            p_obj["cr_taunts"] = {"cr_plant": [], "cr_defuse": [], "cr_vip": [], "cr_roundwin": []}
+            continue
+
+        cr_k = cp["kills"]
+        cr_d = cp["deaths"]
+        raw_cr_kd = (cr_k + 2.0) / (cr_d + 2.0)
+        akd = cr_adj_kd.get(cn, 1.0)
+        cr_ev = ev_w.get(cn, 0.0)
+        # Convert Crash Bradley-Terry akd -> JoyBots skill scale (0.65..1.60), EB-blended with general skill on small samples
+        cr_bt_skill = clamp(0.42 + 0.62 * math.sqrt(akd), 0.65, 1.60)
+        cr_conf = clamp(cr_ev / (cr_ev + 18.0), 0.0, 1.0)
+        cr_skill = clamp(cr_conf * cr_bt_skill + (1.0 - cr_conf) * (0.50 * p_obj["skill"] + 0.50 * 1.05), 0.65, 1.60)
+
+        # Crash aggression vs patience
+        early_share = (cp["early_events"] + 2.5) / (cp["round_events"] + 7.5)
+        spd_ratio = ((cp["speed_sum"] / cp["speed_w"]) / max(med_cr_spd, 100.0)) if cp["speed_w"] >= 15.0 else 1.0
+        cr_kpm = cr_k / max(cp["minutes"], 1.0)
+        cr_agg = clamp(0.40 * clamp((early_share - 0.15) / 0.45, 0.0, 1.0) + 0.35 * clamp((spd_ratio - 0.72) / 0.52, 0.0, 1.0) + 0.25 * clamp(cr_kpm / 1.4, 0.0, 1.0), 0.15, 0.95)
+        cr_agg = clamp(cr_conf * cr_agg + (1.0 - cr_conf) * (0.5 * p_obj["aggression"] + 0.25), 0.15, 0.95)
+
+        surv_rate = 1.0 - clamp(cp["rounds_died"] / max(cp["rounds_seen"], 2.0), 0.0, 0.95) if cp["rounds_seen"] >= 3.0 else 0.48
+        z_conc = (cp["zone_conc_sum"] / cp["zone_conc_w"]) if cp["zone_conc_w"] >= 0.8 else 0.42
+        duck_r = (cp["duck_sum"] / cp["sample_w"]) if cp["sample_w"] >= 15.0 else 0.08
+        sniper_k = cp["weap_kills"].get("awsm", 0.0) + cp["weap_kills"].get("msg90", 0.0)
+        sniper_share = sniper_k / max(cr_k, 4.0)
+        cr_pat = clamp(0.22 + 0.26 * surv_rate + 0.26 * clamp((z_conc - 0.20) / 0.36, 0.0, 1.0) + 0.16 * clamp(duck_r / 0.22, 0.0, 1.0) + 0.15 * clamp(sniper_share / 0.25, 0.0, 1.0), 0.22, 0.90)
+
+        # Crash weapon preference weights (EB-blended with community Crash median on small sample)
+        raw_cw: Dict[str, float] = {}
+        tot_cw = 0.0
+        for wn in CR_WEAPONS:
+            fl_mult = 0.05 if wn == "mp5" else 0.09  # mp5 shares MZ_PISTOL with pistol
+            val = cp["weap_kills"].get(wn, 0.0) * 3.5 + cp["weap_flashes"].get(wn, 0.0) * fl_mult
+            raw_cw[wn] = val
+            tot_cw += val
+        w_conf = clamp(tot_cw / (tot_cw + 25.0), 0.0, 1.0)
+        cr_w: Dict[str, float] = {}
+        for wn in CR_WEAPONS:
+            own = (raw_cw[wn] / tot_cw) if tot_cw > 0.5 else med_weaps[wn]
+            cr_w[wn] = w_conf * own + (1.0 - w_conf) * med_weaps[wn]
+        wt_s = sum(cr_w.values()) or 1.0
+        cr_w = {wn: round(cr_w[wn] / wt_s, 3) for wn in CR_WEAPONS}
+
+        # Bomb plant & defuse drives
+        bm_wt = max(cp["weight"] * (cp["bomb_matches"] / max(cp["matches"], 1)), 0.0)
+        plant_rate = (cp["plants"] + 0.45 * cp["bomb_pickups"] + 0.6) / (bm_wt + 1.4)
+        def_rate = (cp["defuse_starts"] + 0.7) / (bm_wt + 1.6)
+        cr_plant_drive = clamp(0.22 + 0.68 * clamp(plant_rate / 1.35, 0.0, 1.0), 0.18, 0.95)
+        cr_defuse_drive = clamp(0.22 + 0.68 * clamp(def_rate / 1.50, 0.0, 1.0), 0.18, 0.95)
+
+        # Demo-mined per-player VIP behavior (EB-regularized toward community Crash VIP medians)
+        v_obs = cp["vip_samples"] + cp["vip_rounds"] * 18.0
+        v_conf = clamp(v_obs / (v_obs + 90.0), 0.0, 1.0)
+        if v_obs > 5.0:
+            esc_d = (cp["vip_escort_sum"] / cp["vip_escort_w"]) if cp["vip_escort_w"] >= 8.0 else med_vip_escort
+            v_duck = (cp["vip_duck"] / cp["vip_samples"]) if cp["vip_samples"] >= 8.0 else 0.08
+            v_surv = (cp["vip_escapes"] + 1.0) / (cp["vip_escapes"] + cp["vip_deaths"] + 2.0)
+            raw_vcaut = clamp(0.24 + 0.34 * clamp(1.0 - (esc_d - 220.0) / 560.0, 0.0, 1.0) + 0.24 * clamp(v_duck / 0.28, 0.0, 1.0) + 0.28 * v_surv, 0.22, 0.92)
+            v_spd = (cp["vip_speed_sum"] / cp["vip_speed_w"]) if cp["vip_speed_w"] >= 8.0 else med_vip_spd
+            raw_vpace = clamp(v_spd / max(med_vip_spd, 120.0), 0.55, 1.25)
+            d_fl_rate = (cp["vip_deagle_flashes"] / max(cp["vip_samples"], 1.0)) * 20.0
+            d_k_rate = cp["vip_deagle_kills"] / max(cp["vip_rounds"], 1.0)
+            raw_vagg = clamp(0.14 + 0.48 * clamp(d_fl_rate / 2.2, 0.0, 1.0) + 0.36 * clamp(d_k_rate / 0.75, 0.0, 1.0), 0.14, 0.90)
+        else:
+            raw_vcaut, raw_vpace, raw_vagg = med_vip_caut, 0.92, med_vip_agg
+
+        cr_vip_caution = clamp(v_conf * raw_vcaut + (1.0 - v_conf) * med_vip_caut, 0.20, 0.92)
+        cr_vip_pace = clamp(v_conf * raw_vpace + (1.0 - v_conf) * 0.92, 0.55, 1.25)
+        cr_vip_agg = clamp(v_conf * raw_vagg + (1.0 - v_conf) * med_vip_agg, 0.10, 0.90)
+
+        # Top 3D zones on bom_ / vip_ maps (up to 16 maps, 3 zones per map)
+        cr_zones_3d: List[Tuple[str, float, float, float, float]] = []
+        ranked_cm = sorted(cp["map_zones"].items(), key=lambda kv: -sum(kv[1].values()))[:16]
+        for mn, cells in ranked_cm:
+            tz = sum(cells.values())
+            if tz < 5.0:
+                continue
+            for (cx, cy, cz), zv in sorted(cells.items(), key=lambda kv: -kv[1])[:3]:
+                cr_zones_3d.append((mn, cx * 256.0 + 128.0, cy * 256.0 + 128.0, cz * 128.0 + 64.0, zv / tz))
+
+        used_cr: Set[str] = set()
+        cr_taunts = {
+            "cr_plant": pick_taunts_fn(cp["taunts"]["cr_plant"], 4, already_used=used_cr),
+            "cr_defuse": pick_taunts_fn(cp["taunts"]["cr_defuse"], 4, already_used=used_cr),
+            "cr_vip": pick_taunts_fn(cp["taunts"]["cr_vip"], 4, already_used=used_cr),
+            "cr_roundwin": pick_taunts_fn(cp["taunts"]["cr_roundwin"], 5, already_used=used_cr),
+        }
+
+        p_obj["cr_matches"] = cp["matches"]
+        p_obj["cr_minutes"] = round(cp["minutes"], 1)
+        p_obj["cr_kd"] = round(raw_cr_kd, 2)
+        p_obj["cr_adj_kd"] = round(akd, 2)
+        p_obj["cr_skill"] = round(cr_skill, 3)
+        p_obj["cr_aggression"] = round(cr_agg, 3)
+        p_obj["cr_patience"] = round(cr_pat, 3)
+        p_obj["cr_w"] = cr_w
+        p_obj["cr_plant_drive"] = round(cr_plant_drive, 3)
+        p_obj["cr_defuse_drive"] = round(cr_defuse_drive, 3)
+        p_obj["cr_vip_rounds"] = round(cp["vip_rounds"], 1)
+        p_obj["cr_vip_caution"] = round(cr_vip_caution, 3)
+        p_obj["cr_vip_pace"] = round(cr_vip_pace, 3)
+        p_obj["cr_vip_aggression"] = round(cr_vip_agg, 3)
+        p_obj["cr_map_zones_3d"] = cr_zones_3d
+        p_obj["cr_taunts"] = cr_taunts
+
+        if cp["matches"] >= 3:
+            cr_skills_seen.append(cr_skill)
+            cr_aggs_seen.append(cr_agg)
+            cr_pats_seen.append(cr_pat)
+            cr_plants_seen.append(cr_plant_drive)
+            cr_defs_seen.append(cr_defuse_drive)
+
+    print(f"[Crash Miner] Completed isolated Crash mining in {time.time() - t0:.1f}s ({len(cr_skills_seen)} personas with >=3 active Crash matches)")
+    return {
+        "files_total": len(cr_files),
+        "files_ok": len(extracted),
+        "files_err": errors,
+        "matches_total": len(valid_cr),
+        "bomb_matches": bomb_n,
+        "vip_matches": vip_n,
+        "dm_matches": dm_n,
+        "newest_date": newest_cr_date,
+        "med_skill": statistics.median(cr_skills_seen) if cr_skills_seen else 1.05,
+        "med_aggression": statistics.median(cr_aggs_seen) if cr_aggs_seen else 0.50,
+        "med_patience": statistics.median(cr_pats_seen) if cr_pats_seen else 0.52,
+        "med_plant_drive": statistics.median(cr_plants_seen) if cr_plants_seen else 0.50,
+        "med_defuse_drive": statistics.median(cr_defs_seen) if cr_defs_seen else 0.50,
+        "med_vip_caution": med_vip_caut,
+        "med_vip_pace": 0.92,
+        "med_vip_aggression": med_vip_agg,
+        "med_weaps": med_weaps,
+        "alias_log": {k: sorted(v) for k, v in sorted(crash_alias_log.items()) if v},
+    }
 
 
 def cluster_and_export_map_tricks(
@@ -3169,6 +3965,8 @@ def write_jbp(path: str, p: dict) -> None:
         f.write(f"name = {p['name']}\n")
         f.write(f"nickname = {p['nickname']}\n")
         f.write(f"slug = {p['slug']}\n")
+        if p['slug'] == "socratez":
+            f.write("auto_spawn = 0\n")
         f.write(f"model = {p['model']}\n")
         f.write(f"skin_dm = {p['skin_dm']}\n")
         f.write(f"skin_dragons = {p['skin_dragons']}\n")
@@ -3240,6 +4038,24 @@ def write_jbp(path: str, p: dict) -> None:
             f.write(f"taunt_directed_death = {line}\n")
         for line in p.get("directed_kill", []):
             f.write(f"taunt_directed_kill = {line}\n")
+        # Phase 2: Strictly isolated Crash Squad 0.6 personality section
+        if "cr_skill" in p:
+            f.write(f"cr_matches = {int(p.get('cr_matches', 0))}\n")
+            f.write(f"cr_skill = {p['cr_skill']:.3f}\n")
+            f.write(f"cr_aggression = {p['cr_aggression']:.3f}\n")
+            f.write(f"cr_patience = {p['cr_patience']:.3f}\n")
+            for wn in CR_WEAPONS:
+                f.write(f"cr_w_{wn} = {p['cr_w'].get(wn, 0.05):.3f}\n")
+            f.write(f"cr_plant_drive = {p['cr_plant_drive']:.3f}\n")
+            f.write(f"cr_defuse_drive = {p['cr_defuse_drive']:.3f}\n")
+            f.write(f"cr_vip_caution = {p['cr_vip_caution']:.3f}\n")
+            f.write(f"cr_vip_pace = {p['cr_vip_pace']:.3f}\n")
+            f.write(f"cr_vip_aggression = {p['cr_vip_aggression']:.3f}\n")
+            for mname, zx, zy, zz, zw in p.get("cr_map_zones_3d", []):
+                f.write(f"cr_map_zone3d = {mname} {zx:.0f} {zy:.0f} {zz:.0f} {zw:.3f}\n")
+            for bucket, lines in p.get("cr_taunts", {}).items():
+                for line in lines:
+                    f.write(f"taunt_{bucket} = {line}\n")
 
 
 def write_report(
@@ -3258,6 +4074,7 @@ def write_report(
     spot_stats: tuple,
     trick_summary: Optional[dict] = None,
     thug_merge_info: Optional[dict] = None,
+    crash_summary: Optional[dict] = None,
 ) -> None:
     bm_n = sum(1 for _, _, m in valid_matches if m["mode"] == "bagman")
     dm_n = sum(1 for _, _, m in valid_matches if m["mode"] == "deathmatch")
@@ -3368,6 +4185,35 @@ def write_report(
                         f"{tr['count']} | `{tr['near_item']}` | `{', '.join(tr['performers'])}` |\n"
                     )
                 f.write("\n")
+
+        if crash_summary and crash_summary.get("matches_total", 0) > 0:
+            f.write("\n## 6. Crash Squad 0.6 Isolated Demo Profiles (Phase 2 — Strict Mode Isolation)\n\n")
+            f.write(
+                f"- **Archives scanned:** `crash\\demos` + `crash_xmas\\demos` + `crash_classic\\demos` "
+                f"({crash_summary['files_total']} `.dm2` files, {crash_summary['files_ok']} parsed, {crash_summary['files_err']} errors)\n"
+            )
+            f.write(
+                f"- **Valid Crash matches:** **{crash_summary['matches_total']}** "
+                f"(**{crash_summary['bomb_matches']}** Bomb, **{crash_summary['vip_matches']}** VIP, **{crash_summary['dm_matches']}** Crash DM; "
+                f"newest date: **{crash_summary['newest_date']}**; 0% mixed into DM/Bagman stats)\n\n"
+            )
+            f.write("| Bot Name | Crash Matches | Raw/SoS K/D | `cr_skill` | Agg / Pat | Plant / Defuse | Top Crash Weapons | VIP (Caut / Pace / Agg) |\n")
+            f.write("| --- | --- | --- | --- | --- | --- | --- | --- |\n")
+            cr_rows = [p for p in personas if p.get("cr_matches", 0) >= 1]
+            for p in sorted(cr_rows, key=lambda x: (-x.get("cr_skill", 0.0), -x.get("cr_matches", 0))):
+                top_w = sorted(p.get("cr_w", {}).items(), key=lambda kv: -kv[1])[:3]
+                w_str = ", ".join(f"{k}({int(round(v*100))}%)" for k, v in top_w)
+                vip_str = f"{p['cr_vip_caution']:.2f}/{p['cr_vip_pace']:.2f}/{p['cr_vip_aggression']:.2f}"
+                f.write(
+                    f"| `{chosen_prefix}{p['name']}` | {p['cr_matches']} | {p.get('cr_kd',1.0):.2f}/{p.get('cr_adj_kd',1.0):.2f} "
+                    f"| **{p['cr_skill']:.2f}** | {p['cr_aggression']:.2f}/{p['cr_patience']:.2f} "
+                    f"| {p['cr_plant_drive']:.2f}/{p['cr_defuse_drive']:.2f} | {w_str} | {vip_str} |\n"
+                )
+            al = crash_summary.get("alias_log", {})
+            if al:
+                f.write("\n### Crash Handle Mappings Applied\n\n")
+                for cn, rns in al.items():
+                    f.write(f"- `{cn}` <= {', '.join(f'`{x}`' for x in rns)}\n")
 
 
 if __name__ == "__main__":

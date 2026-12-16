@@ -2101,7 +2101,7 @@ void Cmd_Vote_f (edict_t *ent, char *vote)
 	else if (Q_stricmp (vote, "no") == 0)
 		Cmd_No_f (ent);
 	else if (!JB_VoteStart (ent, vote, gi.argv(2)))
-		cprintf(ent, PRINT_HIGH, "Vote YES or NO (or: bots, nobots, levelbots, botskill, botchat, morebots, lessbots, botcount)\n");
+		cprintf(ent, PRINT_HIGH, "Vote YES or NO (or: bots, nobots, levelbots, botskill, botchat, morebots, lessbots, botcount, addbot)\n");
 }
 
 void Cmd_Elect_f (edict_t *ent)

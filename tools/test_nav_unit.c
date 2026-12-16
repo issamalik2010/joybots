@@ -43,6 +43,7 @@ cvar_t          cvar_dmflags;
 cvar_t          cvar_skill;
 cvar_t          cvar_gravity;
 cvar_t          cvar_chat;
+cvar_t          cvar_explore_pacifist;
 
 cvar_t          *jb_save_knowledge = &cvar_save;
 cvar_t          *jb_use_nod_hints  = &cvar_nod;
@@ -53,6 +54,7 @@ cvar_t          *dmflags           = &cvar_dmflags;
 cvar_t          *jb_skill          = &cvar_skill;
 cvar_t          *sv_gravity        = &cvar_gravity;
 cvar_t          *jb_chat           = &cvar_chat;
+cvar_t          *jb_explore_pacifist = &cvar_explore_pacifist;
 gitem_t         itemlist[4];
 jb_bot_t        jb_bots[MAX_CLIENTS];
 static unsigned int mock_behav_mask = JB_BEHAV_ALL;
@@ -380,7 +382,8 @@ int JB_BotTotalCash(const edict_t *ent)
     return ent->client->pers.currentcash + ent->client->pers.bagcash;
 }
 
-/* Pull in the real persona, nav & combat implementations directly! */
+/* Pull in the real persona, nav, combat & crash stub implementations directly! */
+#include "../bot/jb_crash.c"
 #include "../bot/jb_persona.c"
 #include "../bot/jb_nav.c"
 #include "../bot/jb_combat.c"
@@ -421,6 +424,8 @@ int main(void)
     memset(mock_edicts, 0, sizeof(mock_edicts));
     memset(mock_clients, 0, sizeof(mock_clients));
     mock_edicts[1].inuse = true;
+    mock_edicts[1].health = 100;
+    mock_edicts[1].solid = SOLID_BBOX;
     mock_edicts[1].client = &mock_clients[0];
     mock_clients[0].pers.spectator = PLAYING;
 
@@ -1968,7 +1973,7 @@ int main(void)
         printf("  24A Compact map (1960x1224, 20sp): dm=%d, %dv%d: OK!\n",
                jb_nav.recommended_dm, jb_nav.recommended_per_team, jb_nav.recommended_per_team);
 
-        /* Case B: Huge team_2estate-like map (2284x4144x576, 60 spawns) -> 4v4..5v5 (minimum-viable cap)! */
+        /* Case B: Huge team_2estate-like map (2284x4144x576, 60 spawns) -> 7v7..8v8 (full recommended match size)! */
         memset(mock_edicts, 0, sizeof(mock_edicts));
         globals.num_edicts = 62;
         for (k = 0; k < 60; k++)
@@ -1981,8 +1986,8 @@ int main(void)
                       (float)(k % 3) * 288.0f);
         }
         JB_NavEstimateMapSize();
-        assert(jb_nav.recommended_per_team >= 4 && jb_nav.recommended_per_team <= 5);
-        assert(jb_nav.recommended_dm >= 7 && jb_nav.recommended_dm <= 8);
+        assert(jb_nav.recommended_per_team >= 6 && jb_nav.recommended_per_team <= 8);
+        assert(jb_nav.recommended_dm >= 14 && jb_nav.recommended_dm <= 16);
         printf("  24B Huge map (team_2estate 2284x4144x576, 60sp): dm=%d, %dv%d: OK!\n",
                jb_nav.recommended_dm, jb_nav.recommended_per_team, jb_nav.recommended_per_team);
         globals.num_edicts = 4;
@@ -2342,6 +2347,8 @@ int main(void)
         hum->inuse = true;
         hum->client = &hcl;
         hum->jb_is_bot = false; /* Human demonstration -> protected JB_EDGE_TRICK! */
+        hum->health = 100;
+        hum->solid = SOLID_BBOX;
         strcpy(hcl.pers.netname, "Joyeuse");
         hcl.pers.spectator = PLAYING;
         hum->groundentity = &mock_edicts[0];
@@ -2645,10 +2652,54 @@ int main(void)
                    jb_personas[p_md].bm_impact,  jb_personas[p_md].bm_skill,
                    jb_personas[p_ed].bm_impact);
         }
+
+        /* =====================================================================
+         * TEST 38: Phase 2 Crash Squad .jbp Parsing, Fallback & Behavior Bits
+         * ===================================================================== */
+        printf("\n=== UNIT TEST 38: Crash Squad .jbp cr_* Parsing, Fallbacks & Behavior Mask ===\n");
+        {
+            int p_wdh = JB_FindPersonaByName("willdeharp");
+            int p_md2 = JB_FindPersonaByName("MrDamage");
+            int cr_active_cnt = 0, cr_zones_total = 0, cr_taunts_total = 0, k, tc;
+            float wsum = 0.0f;
+            jb_persona_t def_p;
+
+            assert(JB_BEHAV_CR_BOMB == (1u << 12));
+            assert(JB_BEHAV_CR_VIP  == (1u << 13));
+            assert(JB_BEHAV_ALL     == 0x3FFFu);
+            assert(p_wdh >= 0 && p_md2 >= 0);
+
+            for (k = 0; k < jb_num_personas; k++)
+            {
+                if (jb_personas[k].cr_matches >= 3)
+                    cr_active_cnt++;
+                cr_zones_total += jb_personas[k].cr_num_zones;
+                for (tc = JB_T_CR_PLANT; tc <= JB_T_CR_ROUNDWIN; tc++)
+                    cr_taunts_total += jb_personas[k].taunt_counts[tc];
+            }
+            for (k = 0; k < JB_CR_W_COUNT; k++)
+                wsum += jb_personas[p_wdh].cr_w[k];
+
+            assert(cr_active_cnt >= 25);
+            assert(cr_zones_total >= 400);
+            assert(cr_taunts_total >= 30);
+            assert(wsum > 0.50f);
+            assert(jb_personas[p_wdh].cr_skill >= 1.18f);
+            assert(jb_personas[p_md2].cr_skill <= 0.92f);
+            assert(jb_personas[p_wdh].cr_skill > jb_personas[p_md2].cr_skill + 0.25f);
+
+            /* Verify clean defaults on generic fallback persona */
+            JB_InitGenericProfile(&def_p, prev_game, sizeof(prev_game), 7);
+            assert(def_p.cr_skill >= 0.80f && def_p.cr_skill <= 1.25f);
+            assert(def_p.cr_vip_caution >= 0.30f && def_p.cr_vip_caution <= 0.90f);
+            printf("  38 Crash .jbp verified: active_cr=%d zones=%d taunts=%d willdeharp=%.2f >> MrDamage=%.2f mask=0x%04X: OK!\n",
+                   cr_active_cnt, cr_zones_total, cr_taunts_total,
+                   jb_personas[p_wdh].cr_skill, jb_personas[p_md2].cr_skill, JB_BEHAV_ALL);
+        }
     }
 
     JB_NavLevelShutdown();
     assert(jb_nav.nodes == NULL && jb_nav.grid_next == NULL);
-    printf("\nALL 37 NAV, GAZE, PERSONA, CHAT, STEALTH, ANTI-STUCK, TRICK & BM-IMPACT UNIT TESTS PASSED!\n");
+    printf("\nALL 38 NAV, GAZE, PERSONA, CHAT, STEALTH, ANTI-STUCK, TRICK, BM-IMPACT & CRASH-JBP UNIT TESTS PASSED!\n");
     return 0;
 }

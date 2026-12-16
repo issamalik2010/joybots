@@ -2,17 +2,16 @@
 # trick <subtype> <rx ry rz> <tx ty tz> <ax ay az> <lx ly lz> <yaw> <spd> <vz> <count> <near_item> | <performer_slugs...>
 trick double 417 463 24 476 510 24 491 598 73 464 662 107 61.3 316 260 213 shotgun | louie68 titan rossi mrdamage elfor joyeuse yakumo al0
 trick double -362 509 24 -191 564 24 -197 609 84 -183 647 94 17.7 263 253 109 safebag | titan louie68 rossi willynelson yakumo kuba18i elfor mrdamage
-trick strafe 78 116 152 -177 152 152 -287 186 195 -414 231 152 161.3 303 242 107 cooling | titan louie68 joyeuse rossi killa willynelson elfor mrdamage
+trick strafe 79 118 152 -177 155 152 -287 187 195 -412 234 152 162.0 303 241 110 cooling | titan louie68 joyeuse rossi killa willynelson elfor mrdamage
 trick strafe -31 -94 152 174 -158 152 289 -200 195 413 -244 152 -20.3 307 244 83 cooling | titan joyeuse louie68 yakumo killa mrdamage rossi socratez
+trick double -397 -351 24 -480 -497 24 -491 -609 76 -461 -665 113 -112.2 335 248 126 shotgun | titan louie68 rossi joyeuse elfor n_m mrdamage killa
 trick double 169 433 95 145 260 116 136 120 173 127 3 182 -94.6 327 296 80 armor | louie68 titan yakumo elfor taint rossi kore centurion112
-trick double -407 -355 24 -490 -485 24 -492 -612 77 -462 -664 112 -99.1 341 249 103 shotgun | titan louie68 rossi elfor joyeuse n_m mrdamage killa
-trick double -142 -445 94 -141 -267 110 -133 -170 166 -123 -10 184 89.0 354 310 55 armor | elfor yakumo kore rossi louie68 taint titan trickle
+trick double -143 -441 99 -141 -263 114 -133 -162 173 -124 -1 181 88.7 345 321 56 armor | elfor yakumo kore rossi louie68 mrdamage taint titan
 trick double 309 -470 24 226 -544 24 203 -612 83 185 -647 94 -112.0 321 251 126 none | titan louie68 rossi yakumo willynelson taint n_m killa
 trick curved_ramp -186 -278 83 -133 -217 135 -20 -111 213 126 -109 154 39.4 440 392 45 armor | elfor louie68 joyeuse titan g_t rossi yakumo bl00dkl0t
 trick curved_ramp -449 565 34 -325 588 27 -191 616 90 -162 652 92 8.9 351 295 46 safebag | louie68 rossi elfor yakumo titan kuba18i killa
-trick strafe -137 -186 145 -130 -114 152 -126 -12 195 -121 131 153 85.1 310 240 93 armor | titan louie68 kore homem_sancto willynelson joyeuse mrdamage yakumo
+trick strafe -137 -186 145 -130 -114 152 -125 -1 195 -121 134 153 85.1 310 240 81 armor | titan louie68 kore homem_sancto willynelson joyeuse yakumo mrdamage
 trick curved_ramp 168 422 86 143 262 116 86 165 179 -130 114 152 -100.5 353 330 35 armor | titan yakumo louie68 n_m elfor rossi
-trick double -305 -472 26 -406 -535 24 -479 -605 75 -458 -671 113 -149.5 318 247 67 none | titan louie68 willynelson rossi joyeuse killa elfor n_m
 trick curved_ramp 118 498 26 125 364 26 32 187 130 -18 68 24 -96.9 324 336 11 hmg | louie68 yakumo trickle taint elfor rossi
 trick double 273 564 24 386 588 24 467 615 76 461 660 105 16.3 339 260 50 shotgun | titan louie68 willynelson killa kuba18i elfor rossi yakumo
 trick strafe 158 325 64 138 115 152 128 -1 194 133 -133 153 -94.9 301 260 78 armor | titan louie68 mrdamage joyeuse elfor centurion112 willynelson rossi
@@ -20,6 +19,7 @@ trick ramp 113 447 85 140 273 108 101 185 173 96 168 174 -95.7 334 337 25 armor 
 trick curved_ramp 622 686 88 467 688 88 457 679 127 414 682 141 179.4 282 371 57 none | louie68 titan elfor rossi willynelson joyeuse killa mrdamage
 trick curved_ramp -430 531 24 -308 583 24 -145 621 96 15 653 28 20.9 312 255 18 safebag | louie68 yakumo elfor titan joyeuse centurion112
 trick curved_ramp -602 -517 144 -474 -648 88 -478 -629 87 -456 -669 116 -57.5 257 241 45 none | rossi louie68 willynelson titan joyeuse taint elfor mrdamage
+trick double -245 -578 27 -362 -546 24 -475 -611 77 -458 -671 111 -157.2 314 248 44 none | titan willynelson louie68 rossi joyeuse killa elfor n_m
 trick strafe 252 123 152 103 131 152 -17 130 197 -151 142 153 179.2 309 248 54 armor | titan louie68 joyeuse willynelson hudson yakumo
 trick strafe 154 441 106 145 260 115 138 142 162 125 -120 155 -93.5 327 284 58 armor | titan louie68 yakumo mrdamage elfor casper kore homem_sancto
 trick double 3 440 24 -42 614 24 -161 598 71 -191 632 86 104.6 299 254 41 none | louie68 yakumo al0 titan willynelson mrdamage kuba18i bl00dkl0t

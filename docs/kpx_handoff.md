@@ -74,3 +74,21 @@ Add a dedicated **`Bot Debug / Test`** screen to KPX's F4 menu (`cl_vote.c`) for
      - **Telemetry Toggle:** `[x] Bot Debug HUD` (`cmd jb_test hud <0|1>`).
 - **Why this wire contract is super clean:** KPX doesn't need any JoyBots gameplay logic—it just renders the checkboxes/buttons from `\x7fp vbotdbg` and dispatches `cmd jb_test ...` strings, while every action also works directly from console or keybinds (`bind F7 "jb_test do crosshair reload"`).
 
+---
+
+## 9. F4 Vote Menu Polish: `"Bot settings"` Arrow, Click Debounce & Searchable `"Add Specific Bot"`
+1. **Top-level `"Bot settings"` label + submenu arrow:**
+   - Rename the F4 top-level bots entry from `"Bots & Mode"` to `"Bot settings"` (keeping `[Off|On|Level Teams]`) with a right-aligned `>` arrow denoting a submenu.
+   - Update `"Bot Mode: On (Auto-Fill)"` subtext from "minimum-viable player counts" to "recommended player counts" (JoyBots restored full recommended match sizing now that `"Level Teams"` exists).
+2. **Click debounce (`~250ms`) in `CL_Vote_HandleClick()`:**
+   - Track `last_click_ms` via `cls.realtime` (reset to `0` on `CL_Vote_OpenMenu()`), ignoring clicks within `250ms` of the prior accepted click so an accidental double-click on a top-level menu row cannot bleed through onto an overlapping button in the newly opened submenu (e.g., accidentally triggering `"Reset Bot Count (Default)"`).
+3. **Searchable `"Add Specific Bot"` submenu (`VMENU_ADDBOT`):**
+   - Add an `"Add Specific Bot"` row (with `>` arrow) inside `VMENU_BOTS` opening a searchable bot picker matching the Change Map live search/filter bar, Clear button, and scrollable list UX.
+   - **Live JoyBots server wire contract (already implemented & verified in `gamex86.dll`):**
+     - Client sends `cmd jb_botlist\n` when connected to a JoyBots server (with fallback scanning local `personas/*.jbp` if needed).
+     - Server replies with `\x7fp vbl0` (begin/clear), batched `\x7fp vblb <slug>\t<display_name>\t<info>|...` lines, and `\x7fp vbl1` (end). Includes personas marked `auto_spawn = 0` (such as `socratez`) so players can still explicitly summon them.
+     - Clicking a bot sends `cmd vote addbot <slug>\n`. JoyBots spawns the bot pinned and broadcasts `"<player> has requested adding bot +<name>. Please vote YES or NO"` (ensure `KP_Vote_ParseLegacyPrint` recognizes `"<player> has requested <action>. Please vote YES or NO"` too).
+4. **Human-gated `sv_autorecord` (already applied in `deps/kingpin` & `deps/kpded2`):**
+   - `SV_CountHumanClients()` + `SV_AutoRecordCheckHumans()` in `sv_ccmds.c` / `sv_user.c` / `sv_main.c` ensures automatic `serverrecord` only runs when `>= 1` real human player is connected (starts on human join, stops cleanly on last human leave; never records empty bot-only training matches).
+
+

@@ -235,6 +235,7 @@ void InitGame (void)
 	sv_rollangle = gi.cvar ("sv_rollangle", "0", 0);
 	sv_maxvelocity = gi.cvar ("sv_maxvelocity", "2000", 0);
 	sv_gravity = gi.cvar ("sv_gravity", "800", 0);
+	sv_reload_cancel = gi.cvar ("sv_reload_cancel", "1", 0);
 
 	// noset vars
 	dedicated = gi.cvar ("dedicated", "0", CVAR_NOSET);

@@ -485,7 +485,7 @@ void CheckEndVoteTime () // check the timelimit for voting next level/start next
 	{
 		if (ResetServer(true))
 			return;
-		if (wait_for_players)
+		if (wait_for_players && !(jb_enable && jb_enable->value > 0 && jb_autofill && jb_autofill->value > 0 && JB_PopGetBotMode() == JB_MODE_AUTOFILL))
 		{
 			level.startframe = level.framenum;
 			level.player_num = 0;

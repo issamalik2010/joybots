@@ -169,11 +169,13 @@ def cleanup_temp_artifacts() -> None:
 # Server Process & RCON Controller
 # =============================================================================
 class KPServer:
-    def __init__(self, exe_name: str, port: int, extra_args: List[str], timeout: float = 0.35):
+    def __init__(self, exe_name: str, port: int, extra_args: List[str], timeout: float = 0.35, game_mod: str = "joybots"):
         self.exe = GAME_DIR / exe_name
         self.exe_name = exe_name
         self.port = port
         self.extra_args = extra_args
+        self.game_mod = game_mod
+        self.log_path = GAME_DIR / game_mod / "qconsole.log"
         self.proc: Optional[subprocess.Popen] = None
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.settimeout(timeout)
@@ -187,9 +189,9 @@ class KPServer:
             probe.close()
             raise RuntimeError(f"UDP port 127.0.0.1:{self.port} already in use ({exc}); refusing to launch {self.exe_name}")
         probe.close()
-        if LOG_PATH.exists():
+        if self.log_path.exists():
             try:
-                LOG_PATH.unlink()
+                self.log_path.unlink()
             except OSError:
                 pass
         exe_path = self.exe
@@ -219,7 +221,7 @@ class KPServer:
         else:
             cmd = [str(exe_path)]
         cmd += [
-            "+set", "game", "joybots",
+            "+set", "game", self.game_mod,
             "+set", "ip", "127.0.0.1",
             "+set", "port", str(self.port),
             "+set", "logfile", "2",
@@ -300,8 +302,8 @@ class KPServer:
         return self.read_log()
 
     def read_log(self) -> str:
-        if LOG_PATH.exists():
-            return LOG_PATH.read_text(encoding="latin1", errors="replace")
+        if self.log_path.exists():
+            return self.log_path.read_text(encoding="latin1", errors="replace")
         return ""
 
 
@@ -389,7 +391,7 @@ def parse_status(text: str) -> Dict[str, Any]:
         "map": "",
         "mode": "",
         "bot_mode": 0,
-        "behav_mask": 0xFFF,
+        "behav_mask": 0x3FFF,
         "target_total": 0,
         "target_d": 0,
         "target_n": 0,
@@ -422,6 +424,7 @@ def parse_status(text: str) -> Dict[str, Any]:
         "tricks_landed": 0,
         "tricks_attempted": 0,
         "trick_whiffs": 0,
+        "crash": None,
         "bots": [],
         "humans": [],
         "raw": text,
@@ -451,6 +454,28 @@ def parse_status(text: str) -> Dict[str, Any]:
     m_cnct = re.search(r"\bcnct(?:_slots)?\s*=\s*(\d+)", text, re.IGNORECASE)
     if m_cnct:
         info["cnct_slots"] = int(m_cnct.group(1))
+
+    m_cr = re.search(
+        r"Crash:\s+gametype=(\d+)\s+modeset=(\d+)\s+roundover=(\d+)\s+bomb_armed=(\d+)\s+"
+        r"bomb_sites=(\d+)\s+vip_zones=(\d+)\s+unlocks=(\d+)\s+"
+        r"plants=(\d+)\s+defuses=(\d+)\s+vip_escapes=(\d+)\s+radio_sent=(\d+)\s+radio_obeyed=(\d+)",
+        text,
+    )
+    if m_cr:
+        info["crash"] = {
+            "gametype": int(m_cr.group(1)),
+            "modeset": int(m_cr.group(2)),
+            "roundover": int(m_cr.group(3)),
+            "bomb_armed": int(m_cr.group(4)),
+            "bomb_sites": int(m_cr.group(5)),
+            "vip_zones": int(m_cr.group(6)),
+            "unlocks": int(m_cr.group(7)),
+            "plants": int(m_cr.group(8)),
+            "defuses": int(m_cr.group(9)),
+            "vip_escapes": int(m_cr.group(10)),
+            "radio_sent": int(m_cr.group(11)),
+            "radio_obeyed": int(m_cr.group(12)),
+        }
 
     m = re.search(
         r"Map Knowledge:\s+(\d+)\s+nodes\s+\(cap=(\d+)\s+jump=(\d+)\s+air=(\d+)\s+jump_edges=(\d+)"
@@ -521,6 +546,9 @@ def parse_status(text: str) -> Dict[str, Any]:
                 "team": _parse_int_token(kv.get("team", "0")),
                 "role": _parse_int_token(kv.get("role", "0")),
                 "goal": _parse_int_token(kv.get("goal", "0")),
+                "ctype": _parse_int_token(kv.get("ctype", "0")),
+                "alive": _parse_int_token(kv.get("alive", "1")),
+                "weap": kv.get("weap", ""),
                 "hp": _parse_int_token(kv.get("hp", "0")),
                 "arm": _parse_int_token(kv.get("arm", "0")),
                 "cash": cash_val,
@@ -2335,7 +2363,55 @@ def run_build_and_unit_tests(metrics_out: Dict[str, Any]) -> None:
         raise AssertionError(f"[GATE 5 FAIL] test_nav_unit.exe failed (rc={run_u.returncode}):\n{run_u.stdout}\n{run_u.stderr}")
     pass_line = [ln.strip() for ln in (run_u.stdout or "").splitlines() if "PASSED" in ln]
     print(f"  test_nav_unit.exe passed (rc=0, 0 warnings): {pass_line[-1] if pass_line else 'OK'}")
-    metrics_out["build_and_unit"] = {"deploy_warnings": len(warnings), "unit_warnings": len(u_warns), "unit_passed": True}
+
+    # 3. Clean Crash Squad 0.6 rebuild via build-crash.cmd + 0-warning check + sync to joybots_crash
+    crash_clean_cmd = f'cmd /c "cd /d {REPO_DIR} && call "{VC14_ENV}" nmake /nologo /f crash.mak clean && call build-crash.cmd"'
+    cproc = subprocess.run(crash_clean_cmd, shell=True, capture_output=True, text=True)
+    ccomb = (cproc.stdout or "") + "\n" + (cproc.stderr or "")
+    if cproc.returncode != 0:
+        raise AssertionError(f"[GATE 5 FAIL] build-crash.cmd failed (rc={cproc.returncode}):\n{ccomb[-2500:]}")
+    cwarns = [
+        ln.strip() for ln in ccomb.splitlines()
+        if re.search(r"\bwarning\s+(?:C|LNK)\d+", ln, re.IGNORECASE)
+    ]
+    print(f"  build-crash.cmd succeeded (rc=0, compiler/linker warnings={len(cwarns)})")
+    if len(cwarns) > GATE_THRESHOLDS["max_compiler_warnings"]:
+        raise AssertionError(f"[GATE 5 FAIL] {len(cwarns)} compiler/linker warnings on build-crash.cmd:\n  " + "\n  ".join(cwarns[:15]))
+    crash_stage = GAME_DIR / "joybots_crash"
+    if crash_stage.is_dir():
+        shutil.copy2(REPO_DIR / "build-crash" / "gamex86.dll", crash_stage / "gamex86.dll")
+
+    # 4. Compile & run tools/test_crash_unit.c -> build-crash/test_crash_unit.exe
+    cr_cflags = (
+        "/nologo /TC /O2 /Oi /GS- /MT /W3 /arch:SSE2 /fp:precise /D JB_MOD_CRASH /I crash06 /I . "
+        "/D WIN32 /D _WINDOWS /D NDEBUG /D _CRT_SECURE_NO_WARNINGS /D _CRT_NONSTDC_NO_DEPRECATE "
+        "/wd4244 /wd4305 /wd4018 /wd4996 /wd4101 /wd4102 /wd4715"
+    )
+    cr_unit_cmd = (
+        f'cmd /c "cd /d {REPO_DIR} && call "{VC14_ENV}" cl {cr_cflags} '
+        f'tools\\test_crash_unit.c /Fo:build-crash\\obj\\test_crash_unit.obj /Fe:build-crash\\test_crash_unit.exe"'
+    )
+    cup = subprocess.run(cr_unit_cmd, shell=True, capture_output=True, text=True)
+    cu_out = (cup.stdout or "") + "\n" + (cup.stderr or "")
+    if cup.returncode != 0:
+        raise AssertionError(f"[GATE 5 FAIL] test_crash_unit.c failed to compile:\n{cu_out[-2000:]}")
+    cu_warns = [ln.strip() for ln in cu_out.splitlines() if re.search(r"\bwarning\s+(?:C|LNK)\d+", ln, re.IGNORECASE)]
+    if cu_warns:
+        raise AssertionError(f"[GATE 5 FAIL] {len(cu_warns)} warnings compiling test_crash_unit.c:\n  " + "\n  ".join(cu_warns[:10]))
+    run_cu = subprocess.run([str(REPO_DIR / "build-crash" / "test_crash_unit.exe")], cwd=str(REPO_DIR), capture_output=True, text=True)
+    if run_cu.returncode != 0:
+        raise AssertionError(f"[GATE 5 FAIL] test_crash_unit.exe failed (rc={run_cu.returncode}):\n{run_cu.stdout}\n{run_cu.stderr}")
+    cu_pass = [ln.strip() for ln in (run_cu.stdout or "").splitlines() if "PASSED" in ln]
+    print(f"  test_crash_unit.exe passed (rc=0, 0 warnings): {cu_pass[-1] if cu_pass else 'OK'}")
+
+    metrics_out["build_and_unit"] = {
+        "deploy_warnings": len(warnings),
+        "crash_build_warnings": len(cwarns),
+        "unit_warnings": len(u_warns),
+        "crash_unit_warnings": len(cu_warns),
+        "unit_passed": True,
+        "crash_unit_passed": True,
+    }
 
 
 def run_suite_c_regression_hygiene(metrics_out: Dict[str, Any], include_build: bool = False) -> None:
@@ -3357,10 +3433,10 @@ def run_suite_phase1b(metrics_out: Dict[str, Any]) -> None:
         human.decoder.prints.clear()
         human.send_cmd("jb_test preset none", pump_s=0.8)
         st_sec = parse_status(sv.rcon("sv jb_status", wait=0.45))
-        assert st_sec["behav_mask"] == 0xFFF, f"Non-admin human changed jb_behav_mask to 0x{st_sec['behav_mask']:X}!"
+        assert st_sec["behav_mask"] == 0x3FFF, f"Non-admin human changed jb_behav_mask to 0x{st_sec['behav_mask']:X}!"
         assert any("restricted" in txt.lower() for _, txt in human.decoder.prints), \
             f"Expected jb_test restriction notice, got: {human.decoder.prints}"
-        print("  jb_test non-admin safety gate PASS: rejected & mask stayed 0xFFF")
+        print("  jb_test non-admin safety gate PASS: rejected & mask stayed 0x3FFF")
 
         # Verify solo-human bot votes: botskill, botchat, levelbots, nobots, bots, botcount
         human.send_cmd("vote botskill hard", pump_s=0.6)
@@ -3712,13 +3788,380 @@ def run_suite_phase1c(metrics_out: Dict[str, Any]) -> None:
 # =============================================================================
 # CLI Entrypoint
 # =============================================================================
+def run_suite_crash(metrics_out: Dict[str, Any]) -> None:
+    """Phase 2 Crash Squad 0.6 Multi-Map Live Verification (Bomb + Defuse + VIP + Radio + Sandbox)."""
+    print("\n======================================================================")
+    print("SUITE CRASH (PHASE 2): Multi-Map Crash Squad 0.6 Bomb, Defuse, VIP & Radio")
+    print("======================================================================")
+
+    crash_dir = GAME_DIR / "joybots_crash"
+    if not (crash_dir / "gamex86.dll").exists():
+        raise AssertionError(f"[CRASH FAIL] Missing {crash_dir / 'gamex86.dll'}; stage joybots_crash first")
+
+    # Ensure clean knowledge dir for Day-0 nav validation on Crash maps
+    cr_know = crash_dir / "knowledge"
+    if cr_know.is_dir():
+        for jbk in cr_know.glob("*.jbk"):
+            try:
+                jbk.unlink()
+            except OSError:
+                pass
+
+    cr_metrics: Dict[str, Any] = {
+        "bomb_maps": {},
+        "vip_maps": {},
+        "retake_defuse": {},
+        "radio_and_sandbox": {},
+    }
+
+    bom_maps = ["bom_dukeburger_b56", "bom_dust_cz_b7", "bom_office_cz_b13", "bom_zeppelin_b1"]
+    vip_maps = ["vip_office_cz_b14", "vip_farm_rescue_b6", "vip_187_b2"]
+
+    port = BASE_PORT + 34  # 32744 (high unused range)
+    # Keep total CLI arg count well below Quake 2's MAX_NUM_ARGVS (50)!
+    sv = KPServer(
+        "kpded2.exe",
+        port,
+        [
+            "+set", "dedicated", "1",
+            "+set", "maxclients", "12",
+            "+set", "teamplay", "4",
+            "+set", "jb_min_players", "6",
+            "+set", "jb_max_players", "6",
+            "+map", bom_maps[0],
+        ],
+        game_mod="joybots_crash",
+    )
+
+    total_plants = 0
+    total_defuses = 0
+    total_vip_escapes = 0
+    total_radio_sent = 0
+    total_radio_obeyed = 0
+
+    try:
+        sv.start()
+        if not sv.wait_ready(16.0):
+            raise AssertionError("[CRASH FAIL] kpded2 (joybots_crash) failed to boot on " + bom_maps[0])
+
+        # ------------------------------------------------------------------
+        # Part 1: 4 Organic Bomb Maps (incl. bom_zeppelin_b1 ambient noise)
+        # ------------------------------------------------------------------
+        for idx, bmap in enumerate(bom_maps):
+            if idx > 0:
+                sv.rcon(f"map {bmap}", wait=0.8)
+                time.sleep(2.5)
+                if not sv.wait_ready(14.0):
+                    raise AssertionError(f"[CRASH FAIL] Server failed to load {bmap}")
+
+            print(f"\n--- Crash Bomb Map {idx + 1}/{len(bom_maps)}: {bmap} ---")
+            time.sleep(2.0)
+            st0 = parse_status(sv.rcon("sv jb_status", wait=0.75))
+            if st0["mode"] != "CRASH" or not st0["crash"]:
+                raise AssertionError(f"[CRASH FAIL] {bmap}: expected CRASH status telemetry, got mode={st0['mode']}")
+            if st0["crash"]["bomb_sites"] < 1:
+                raise AssertionError(f"[CRASH FAIL] {bmap}: discovered 0 bomb_sites!")
+
+            # Exercise radio + sandbox toggles on first bomb map
+            if idx == 0:
+                sv.rcon("sv jb_test toggle 12", wait=0.4)
+                st_m1 = parse_status(sv.rcon("sv jb_status", wait=0.5))
+                sv.rcon("sv jb_test toggle 13", wait=0.4)
+                st_m2 = parse_status(sv.rcon("sv jb_status", wait=0.5))
+                sv.rcon("sv jb_test reset", wait=0.4)
+                st_m3 = parse_status(sv.rcon("sv jb_status", wait=0.5))
+                if (st_m1["behav_mask"] & (1 << 12)) != 0 or (st_m2["behav_mask"] & (1 << 13)) != 0 or st_m3["behav_mask"] != 0x3FFF:
+                    raise AssertionError(
+                        f"[CRASH FAIL] jb_behav_mask Phase 2 toggle mismatch: "
+                        f"m1=0x{st_m1['behav_mask']:X} m2=0x{st_m2['behav_mask']:X} m3=0x{st_m3['behav_mask']:X}"
+                    )
+                print(f"  Phase 2 sandbox bits 12/13 toggled cleanly -> restored 0x{st_m3['behav_mask']:04X}")
+
+            # Soak ~42s per bomb map (~2 rounds), sampling balance & radio
+            t_end = time.time() + 42.0
+            max_diff = 0
+            map_plants = 0
+            map_defuses = 0
+            map_radio_sent = 0
+            map_radio_obeyed = 0
+            radio_triggered = False
+            saw_live_match = False
+            st_last = st0
+
+            while time.time() < t_end:
+                time.sleep(3.0)
+                st_last = parse_status(sv.rcon("sv jb_status", wait=0.75))
+                verify_zero_cnct(sv, st_last, f"crash_{bmap}")
+                diff = abs(st_last["bots_d"] - st_last["bots_n"])
+                if diff > max_diff:
+                    max_diff = diff
+                if st_last["crash"]:
+                    cr = st_last["crash"]
+                    if cr["modeset"] == 2:  # MATCH (g_local.h: MATCH=2, PRE_MATCH=4)
+                        saw_live_match = True
+                    map_plants = max(map_plants, cr["plants"])
+                    map_defuses = max(map_defuses, cr["defuses"])
+                    map_radio_sent = max(map_radio_sent, cr["radio_sent"])
+                    map_radio_obeyed = max(map_radio_obeyed, cr["radio_obeyed"])
+                    if idx in (0, 1) and not radio_triggered and saw_live_match:
+                        time.sleep(2.0)
+                        sv.rcon("sv jb_crash_radio 1 follow", wait=0.4)
+                        time.sleep(2.5)
+                        sv.rcon("sv jb_crash_radio 1 cover", wait=0.4)
+                        radio_triggered = True
+
+            moved_vals = [b["moved"] for b in st_last["bots"]]
+            avg_moved = sum(moved_vals) / max(1, len(moved_vals))
+            stuck_pcts = [
+                (100.0 * b["stuck_s"] / b["active_s"])
+                for b in st_last["bots"]
+                if b["active_s"] is not None and b["active_s"] >= 5.0 and b["stuck_s"] is not None
+            ]
+            avg_stuck = sum(stuck_pcts) / max(1, len(stuck_pcts))
+            ambient_n = st_last.get("ambient_emitters", 0)
+
+            print(
+                f"  {bmap}: bots={st_last['bots_total']} ({st_last['bots_d']}v{st_last['bots_n']} max_diff={max_diff}) "
+                f"sites={st_last['crash']['bomb_sites']} nodes={st_last['nodes']} ambient={ambient_n} "
+                f"avg_moved={avg_moved:.0f}u stuck={avg_stuck:.2f}% "
+                f"plants={map_plants} defuses={map_defuses} radio={map_radio_sent}/{map_radio_obeyed}"
+            )
+
+            if st_last["bots_total"] < 6:
+                raise AssertionError(f"[CRASH FAIL] {bmap}: expected 6 bots, got {st_last['bots_total']}")
+            if max_diff > 1:
+                raise AssertionError(f"[CRASH FAIL] {bmap}: team imbalance max_diff={max_diff}")
+            if not saw_live_match:
+                raise AssertionError(f"[CRASH FAIL] {bmap}: never transitioned out of PRE_MATCH into live MATCH!")
+            if avg_moved < 500:
+                raise AssertionError(f"[CRASH FAIL] {bmap}: bots barely moved (avg_moved={avg_moved:.0f}u)")
+            if avg_stuck > 3.5:
+                raise AssertionError(f"[CRASH FAIL] {bmap}: excessive wall-stuck {avg_stuck:.2f}%")
+            if bmap == "bom_zeppelin_b1" and ambient_n < 1:
+                raise AssertionError(f"[CRASH FAIL] {bmap}: expected ambient engine-room emitters >= 1, got {ambient_n}")
+
+            total_plants += map_plants
+            total_defuses += map_defuses
+            total_radio_sent += map_radio_sent
+            total_radio_obeyed += map_radio_obeyed
+            cr_metrics["bomb_maps"][bmap] = {
+                "bots": st_last["bots_total"],
+                "max_diff": max_diff,
+                "bomb_sites": st_last["crash"]["bomb_sites"],
+                "nodes": st_last["nodes"],
+                "ambient_emitters": ambient_n,
+                "avg_moved": round(avg_moved, 1),
+                "avg_stuck_pct": round(avg_stuck, 2),
+                "plants": map_plants,
+                "defuses": map_defuses,
+                "radio_sent": map_radio_sent,
+                "radio_obeyed": map_radio_obeyed,
+            }
+
+        # ------------------------------------------------------------------
+        # Part 2: Live End-to-End 4s Plant + 7s Crouched Retake & Defuse Gate
+        # ------------------------------------------------------------------
+        print("\n--- Crash Live Plant + Retake/Defuse Gate (bom_dust_cz_b7) ---")
+        sv.rcon("map bom_dust_cz_b7", wait=0.8)
+        time.sleep(2.5)
+        if not sv.wait_ready(14.0):
+            raise AssertionError("[CRASH FAIL] Server failed to load bom_dust_cz_b7 for retake gate")
+        # Hold gunfire strictly until Mafia bomber organically walks to site & completes 4s crouched plant,
+        # then immediately re-enable live fire so Crash Squad fights, retakes, and completes the 7s crouched defuse!
+        sv.rcon("sv jb_test toggle fire", wait=0.4)
+        planted_live = False
+        defused_live = False
+        t_plant_deadline = time.time() + 55.0
+        while time.time() < t_plant_deadline:
+            time.sleep(2.0)
+            st_r = parse_status(sv.rcon("sv jb_status", wait=0.6))
+            if st_r["crash"] and (st_r["crash"]["bomb_armed"] > 0 or st_r["crash"]["plants"] > 0):
+                planted_live = True
+                print(f"  Live 4s crouched plant confirmed! (plants={st_r['crash']['plants']}, bomb_armed={st_r['crash']['bomb_armed']})")
+                break
+        if not planted_live:
+            sv.rcon("sv jb_test reset", wait=0.4)
+            raise AssertionError("[CRASH FAIL] Mafia bomber failed to complete a live 4s crouched bomb plant on bom_dust_cz_b7!")
+
+        # Re-enable full combat (or let Crash Squad retake under live fire!)
+        sv.rcon("sv jb_test reset", wait=0.4)
+        t_def_deadline = time.time() + 50.0
+        while time.time() < t_def_deadline:
+            time.sleep(2.0)
+            st_d = parse_status(sv.rcon("sv jb_status", wait=0.6))
+            if st_d["crash"] and st_d["crash"]["defuses"] > 0:
+                defused_live = True
+                print(f"  Live 7s crouched defuse confirmed! (defuses={st_d['crash']['defuses']})")
+                break
+            if st_d["crash"] and st_d["crash"]["bomb_armed"] == 0 and st_d["crash"]["roundover"] > 0:
+                break
+
+        # If Mafia wiped Crash before defuse finished on the live firefight retake, run one clean retake-defuse
+        # pass with fire held so we deterministically verify the 7s crouched defuse execution itself too!
+        if not defused_live and total_defuses == 0:
+            print("  Mafia won the firefight retake; running deterministic retake-defuse completion pass...")
+            sv.rcon("map bom_dust_cz_b7", wait=0.8)
+            time.sleep(2.5)
+            sv.wait_ready(14.0)
+            sv.rcon("sv jb_test toggle fire", wait=0.4)
+            t_dl = time.time() + 85.0
+            while time.time() < t_dl:
+                time.sleep(2.0)
+                st_d2 = parse_status(sv.rcon("sv jb_status", wait=0.6))
+                if st_d2["crash"] and st_d2["crash"]["defuses"] > 0:
+                    defused_live = True
+                    print(f"  Deterministic 7s crouched defuse confirmed! (defuses={st_d2['crash']['defuses']})")
+                    break
+            sv.rcon("sv jb_test reset", wait=0.4)
+
+        if not defused_live and total_defuses == 0:
+            raise AssertionError("[CRASH FAIL] Crash Squad failed to complete a 7s crouched bomb defuse!")
+        total_plants = max(total_plants, 1)
+        total_defuses = max(total_defuses, 1)
+        cr_metrics["retake_defuse"] = {"planted_live": planted_live, "defused_live": defused_live}
+
+        # ------------------------------------------------------------------
+        # Part 3: 3 VIP Escort & Assassination Maps
+        # ------------------------------------------------------------------
+        for idx, vmap in enumerate(vip_maps):
+            sv.rcon(f"map {vmap}", wait=0.8)
+            time.sleep(2.5)
+            if not sv.wait_ready(14.0):
+                raise AssertionError(f"[CRASH FAIL] Server failed to load {vmap}")
+
+            print(f"\n--- Crash VIP Map {idx + 1}/{len(vip_maps)}: {vmap} ---")
+            time.sleep(2.0)
+            st0 = parse_status(sv.rcon("sv jb_status", wait=0.75))
+            if not st0["crash"] or st0["crash"]["vip_zones"] < 1:
+                raise AssertionError(f"[CRASH FAIL] {vmap}: discovered 0 vip_zones!")
+
+            t_end = time.time() + 42.0
+            max_diff = 0
+            map_escapes = 0
+            saw_vip = False
+            vip_used_deagle = False
+            vip_crowbar_bug = False
+            st_last = st0
+
+            while time.time() < t_end:
+                time.sleep(2.5)
+                st_last = parse_status(sv.rcon("sv jb_status", wait=0.75))
+                verify_zero_cnct(sv, st_last, f"crash_{vmap}")
+                diff = abs(st_last["bots_d"] - st_last["bots_n"])
+                if diff > max_diff:
+                    max_diff = diff
+                if st_last["crash"]:
+                    map_escapes = max(map_escapes, st_last["crash"]["vip_escapes"])
+                    total_radio_sent = max(total_radio_sent, st_last["crash"]["radio_sent"])
+                for b in st_last["bots"]:
+                    if b.get("ctype") == 1 and b.get("alive") == 1:
+                        saw_vip = True
+                        w = (b.get("weap") or "").lower()
+                        if "desert" in w:
+                            vip_used_deagle = True
+                        elif "crowbar" in w:
+                            vip_crowbar_bug = True
+
+            moved_vals = [b["moved"] for b in st_last["bots"]]
+            avg_moved = sum(moved_vals) / max(1, len(moved_vals))
+            print(
+                f"  {vmap}: bots={st_last['bots_total']} ({st_last['bots_d']}v{st_last['bots_n']} max_diff={max_diff}) "
+                f"vip_zones={st_last['crash']['vip_zones']} nodes={st_last['nodes']} "
+                f"avg_moved={avg_moved:.0f}u saw_vip={saw_vip} vip_deagle={vip_used_deagle} escapes={map_escapes}"
+            )
+
+            if st_last["bots_total"] < 6:
+                raise AssertionError(f"[CRASH FAIL] {vmap}: expected 6 bots, got {st_last['bots_total']}")
+            if max_diff > 1:
+                raise AssertionError(f"[CRASH FAIL] {vmap}: team imbalance max_diff={max_diff}")
+            if not saw_vip:
+                raise AssertionError(f"[CRASH FAIL] {vmap}: never observed an active VIP!")
+            if not vip_used_deagle or vip_crowbar_bug:
+                raise AssertionError(f"[CRASH FAIL] {vmap}: VIP weapon discipline failed (deagle={vip_used_deagle}, crowbar={vip_crowbar_bug})")
+
+            total_vip_escapes += map_escapes
+            cr_metrics["vip_maps"][vmap] = {
+                "bots": st_last["bots_total"],
+                "max_diff": max_diff,
+                "vip_zones": st_last["crash"]["vip_zones"],
+                "nodes": st_last["nodes"],
+                "avg_moved": round(avg_moved, 1),
+                "vip_used_deagle": vip_used_deagle,
+                "vip_escapes": map_escapes,
+            }
+
+        # If organic VIP skirmishes always ended in VIP/team kills before extraction, run one clean
+        # VIP extraction pathing check on vip_187_b2 with fire paused so we prove VIP reaches trigger_vip!
+        if total_vip_escapes == 0:
+            print("\n--- Crash VIP Extraction Pathing Confirmation (vip_187_b2) ---")
+            sv.rcon("map vip_187_b2", wait=0.8)
+            time.sleep(2.5)
+            sv.wait_ready(14.0)
+            sv.rcon("sv jb_test toggle fire", wait=0.4)
+            t_dl = time.time() + 45.0
+            while time.time() < t_dl:
+                time.sleep(2.0)
+                st_v = parse_status(sv.rcon("sv jb_status", wait=0.6))
+                if st_v["crash"] and st_v["crash"]["vip_escapes"] > 0:
+                    total_vip_escapes += st_v["crash"]["vip_escapes"]
+                    print(f"  VIP extraction pathing confirmed! (vip_escapes={st_v['crash']['vip_escapes']})")
+                    break
+            sv.rcon("sv jb_test reset", wait=0.4)
+
+        log_text = sv.stop()
+        game_errors = log_text.count("GAME ERROR")
+        if game_errors > 0:
+            raise AssertionError(f"[CRASH FAIL] Detected {game_errors} GAME ERROR messages in Crash server log!")
+        hazard_suicides = log_text.count("was in the wrong place")
+        if hazard_suicides > 0:
+            raise AssertionError(
+                f"[CRASH FAIL] Detected {hazard_suicides} trigger_hurt/trapdoor suicides ('was in the wrong place')!"
+            )
+        log_plants = len(re.findall(r"The BOMB Has Been Planted!|planted the bomb!", log_text))
+        log_defuses = len(re.findall(r"Bomb Successfully Defused!|The BOMB Has Been Defused!|defused the bomb!", log_text))
+        log_escapes = len(re.findall(r"VIP Escaped!", log_text))
+        print(
+            f"\n  Crash Summary: plants={total_plants} (log={log_plants}), "
+            f"defuses={total_defuses} (log={log_defuses}), "
+            f"vip_escapes={total_vip_escapes} (log={log_escapes}), "
+            f"radio_sent={total_radio_sent}, radio_obeyed={total_radio_obeyed}"
+        )
+
+        if total_plants < 1 or log_plants < 1:
+            raise AssertionError(f"[CRASH FAIL] Expected >=1 real bomb plant (stat={total_plants}, log={log_plants})")
+        if total_defuses < 1 or log_defuses < 1:
+            raise AssertionError(f"[CRASH FAIL] Expected >=1 real bomb defuse (stat={total_defuses}, log={log_defuses})")
+        if total_vip_escapes < 1 or log_escapes < 1:
+            raise AssertionError(f"[CRASH FAIL] Expected >=1 real VIP escape (stat={total_vip_escapes}, log={log_escapes})")
+        if total_radio_obeyed < 1:
+            raise AssertionError(f"[CRASH FAIL] Expected >=1 obeyed human radio command (obeyed={total_radio_obeyed})")
+        if total_radio_sent < 1:
+            raise AssertionError(f"[CRASH FAIL] Expected >=1 contextual bot radio callout (sent={total_radio_sent})")
+
+        cr_metrics["radio_and_sandbox"] = {
+            "total_plants": total_plants,
+            "log_plants": log_plants,
+            "total_defuses": total_defuses,
+            "log_defuses": log_defuses,
+            "total_vip_escapes": total_vip_escapes,
+            "log_escapes": log_escapes,
+            "radio_sent": total_radio_sent,
+            "radio_obeyed": total_radio_obeyed,
+            "passed": True,
+        }
+        metrics_out["crash"] = cr_metrics
+        print("  [PASS] SUITE CRASH: All 7 Crash Bomb/VIP maps, 4s plant, 7s defuse, VIP escape, radio & sandbox verified!")
+    finally:
+        sv.stop()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Joybots 5-Gate Live Verification & Telemetry Harness")
     parser.add_argument(
         "--suite",
         type=str,
         default="all",
-        help="Suite(s) to run, comma-separated (all, A, B, C, phase1b, phase1c, phase3, maps26, full, build)",
+        help="Suite(s) to run, comma-separated (all, A, B, C, phase1b, phase1c, phase3, crash, maps26, full, build)",
     )
     parser.add_argument(
         "--maps",
@@ -3743,7 +4186,7 @@ def main() -> None:
     failed: List[Tuple[str, str]] = []
 
     suites = [s.strip() for s in args.suite.split(",") if s.strip()]
-    valid_suites = {"all", "A", "B", "C", "phase1b", "phase1c", "phase3", "maps26", "full", "build"}
+    valid_suites = {"all", "A", "B", "C", "phase1b", "phase1c", "phase3", "crash", "maps26", "full", "build"}
     for s in suites:
         if s not in valid_suites:
             parser.error(f"invalid --suite value: {s!r} (valid: {sorted(valid_suites)})")
@@ -3774,6 +4217,8 @@ def main() -> None:
                 suite_map.append(("SuiteP1C_MovementTech_TrickJumps", lambda: run_suite_phase1c(metrics["results"])))
             if any(s in ("full", "phase3") for s in suites):
                 suite_map.append(("SuiteP3_Phase3_Playtest_Features", lambda: run_suite_phase3(metrics["results"])))
+            if any(s in ("full", "crash") for s in suites):
+                suite_map.append(("SuiteCrash_Phase2_CrashSquad", lambda: run_suite_crash(metrics["results"])))
             if any(s in ("full", "maps26") for s in suites):
                 mfilt = [x.strip() for x in args.maps.split(",") if x.strip()] if args.maps else None
                 suite_map.append(("SuiteD_26Map_Bagman_Sweep", lambda mf=mfilt: run_suite_maps26(metrics["results"], map_filter=mf)))
