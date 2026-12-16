@@ -11561,12 +11561,15 @@ skip_water_exit_ctrl:
     }
 
 #ifdef JB_MOD_CRASH
-    /* Single-life Crash tactical pacing:
-     * Bots run at full normal speed when traveling, rotating, escorting, escaping as VIP, or far from
-     * active combat — reserving slow-walk ONLY for genuine close tactical ambush/peeking right next
-     * to a very recently heard/spotted enemy! */
+    /* Single-life Crash tactical pacing (fair spawn-distance earshot model):
+     * While no enemy could feasibly have sprinted from enemy spawn into footstep earshot
+     * (and we have not legitimately seen/heard/been hurt by an enemy), sprint out of spawn
+     * at full run speed with zero precautionary sneaking/walking!
+     * Once an enemy could feasibly be within earshot (or we sense a genuine threat),
+     * resume normal tactical caution / quiet stalking. */
     if (!JB_IsExplorePacifist() && !escaping && bot_ent->groundentity && bot_ent->waterlevel == 0 && !b->air_jumping && !force_ledge_jump)
     {
+        qboolean safe_sprint = JB_CrashCanSprintOutOfSpawn(bot_ent, b);
         qboolean urgent_move = (b->goal_type == JB_GOAL_CR_DEFUSE ||
                                 b->goal_type == JB_GOAL_CR_PLANT ||
                                 b->goal_type == JB_GOAL_CR_RETRIEVE_BOMB ||
@@ -11581,11 +11584,27 @@ skip_water_exit_ctrl:
                                   (!Q_stricmp(bot_ent->client->pers.weapon->pickup_name, "grenade") ||
                                    !Q_stricmp(bot_ent->client->pers.weapon->pickup_name, "molotov"))) ? true : false;
 
-        if (!b->enemy && !urgent_move && !holding_throw && close_hot_threat && b->stuck_accum < 0.10f)
+        if (safe_sprint)
         {
-            float cap_spd = 185.0f;
-            if (base_speed > cap_spd)
-                base_speed = cap_spd;
+            if (base_speed > 0.0f && base_speed < 380.0f)
+                base_speed = 380.0f;
+        }
+        else if (!b->enemy && !urgent_move && !holding_throw && b->stuck_accum < 0.10f)
+        {
+            qboolean tactical_sneak = close_hot_threat;
+            if (!tactical_sneak &&
+                (b->profile.cr_patience >= 0.62f || b->profile.bm_raid_stealth >= 0.58f) &&
+                (b->goal_type == JB_GOAL_FLANK || b->goal_type == JB_GOAL_HUNT ||
+                 b->goal_type == JB_GOAL_CR_ESCORT_BOMBER || b->goal_type == JB_GOAL_CR_ASSASSINATE_VIP))
+            {
+                tactical_sneak = true;
+            }
+            if (tactical_sneak)
+            {
+                float cap_spd = 185.0f;
+                if (base_speed > cap_spd)
+                    base_speed = cap_spd;
+            }
         }
     }
 #endif
@@ -11636,8 +11655,10 @@ skip_water_exit_ctrl:
     }
     else if (JB_BehavEnabled(JB_BEHAV_JUMPPADS) && !b->enemy && b->profile.jump_rate >= 0.14f &&
 #ifdef JB_MOD_CRASH
-             bot_ent->crashType != CRASH_VIP && level.time >= b->cr_cautious_until &&
-             (b->threat_time <= 0.0f || (level.time - b->threat_time) > 6.5f) &&
+             bot_ent->crashType != CRASH_VIP &&
+             (JB_CrashCanSprintOutOfSpawn(bot_ent, b) ||
+              (level.time >= b->cr_cautious_until &&
+               (b->threat_time <= 0.0f || (level.time - b->threat_time) > 6.5f))) &&
 #endif
              bot_ent->groundentity && bot_ent->waterlevel == 0 && !escaping && !approach_takeoff &&
              b->stuck_accum < 0.10f && b->jump_cooldown < level.time && base_speed >= 280.0f && center_ok)

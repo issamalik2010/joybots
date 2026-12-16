@@ -1068,6 +1068,7 @@ extern	cvar_t	*dm_ragdoll_corpses;
 extern	cvar_t	*crash_easy_bomb;
 extern	cvar_t	*crash_bomb_retract;
 extern	cvar_t	*crash_team_outline;
+extern	cvar_t	*crash_radar_teammates;
 extern	cvar_t	*bm_team_softcoll;
 extern	cvar_t	*bm_team_grenades;
 extern	cvar_t	*sv_stealth_doors;
@@ -1077,6 +1078,8 @@ extern	cvar_t	*crash_kick;
 extern	cvar_t	*crash_pointblank_2x;
 extern	cvar_t	*crash_melee_50;
 extern	cvar_t	*crash_backstab;
+extern	cvar_t	*jb_crash_bot_vip;
+extern	cvar_t	*jb_crash_bot_bomb;
 
 void KPX_CrashBal_Init (void);
 void KPX_CrashBal_OnMapStart (void);

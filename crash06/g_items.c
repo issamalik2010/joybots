@@ -4378,6 +4378,38 @@ void misc_model_think (edict_t *self)
 	self->nextthink = level.time + FRAMETIME;
 }
 
+// KPX: Deferred droptofloor for legacy custom-model pickup props (e.g. item_pack trees on bom_cold/bom_heat)
+// converted to misc_model in ED_CallSpawn. Preserves original SpawnItem -> droptofloor grounding without
+// deleting startsolid props or affecting native misc_model entities.
+void misc_model_droptofloor (edict_t *ent)
+{
+	trace_t	tr;
+	vec3_t	mins, maxs, dest;
+
+	VectorSet (mins, -15, -15, -15);
+	VectorSet (maxs, 15, 15, 15);
+	VectorCopy (ent->s.origin, dest);
+	dest[2] -= 128;
+
+	tr = gi.trace (ent->s.origin, mins, maxs, dest, ent, MASK_SOLID);
+	if (!tr.startsolid && !tr.allsolid && tr.fraction < 1.0f)
+	{
+		VectorCopy (tr.endpos, ent->s.origin);
+		gi.linkentity (ent);
+	}
+
+	if (ent->spawnflags & 1)
+	{
+		ent->think = misc_model_think;
+		ent->nextthink = level.time + FRAMETIME;
+	}
+	else
+	{
+		ent->think = NULL;
+		ent->nextthink = 0;
+	}
+}
+
 void SP_misc_model(edict_t *ent)
 {
 	gi.setmodel(ent, ent->model);

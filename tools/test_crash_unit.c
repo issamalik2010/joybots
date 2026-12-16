@@ -23,12 +23,19 @@
 #endif
 #include <assert.h>
 #include <math.h>
+#include <setjmp.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "../bot/jb_bot.h"
+
+#ifdef _WIN32
+__declspec(dllimport) void *__stdcall LoadLibraryA(const char *lpLibFileName);
+__declspec(dllimport) void *__stdcall GetProcAddress(void *hModule, const char *lpProcName);
+__declspec(dllimport) int   __stdcall FreeLibrary(void *hLibModule);
+#endif
 
 game_import_t    gi;
 game_export_ex_t globals_ex;
@@ -44,6 +51,7 @@ cvar_t cvar_dmflags, cvar_debug, cvar_save_knowledge, cvar_use_nod_hints;
 cvar_t cvar_flood_msgs, cvar_flood_persecond, cvar_flood_waitdelay;
 cvar_t cvar_name_prefix, cvar_sv_reload_cancel, cvar_sv_gravity, cvar_g_cashspawndelay;
 cvar_t cvar_explore_pacifist;
+cvar_t cvar_jb_crash_bot_vip, cvar_jb_crash_bot_bomb;
 
 cvar_t *maxclients       = &cvar_maxclients;
 cvar_t *teamplay         = &cvar_teamplay;
@@ -62,6 +70,8 @@ cvar_t *jb_explore_pacifist = &cvar_explore_pacifist;
 cvar_t *flood_msgs       = &cvar_flood_msgs;
 cvar_t *flood_persecond  = &cvar_flood_persecond;
 cvar_t *flood_waitdelay  = &cvar_flood_waitdelay;
+cvar_t *jb_crash_bot_vip = &cvar_jb_crash_bot_vip;
+cvar_t *jb_crash_bot_bomb = &cvar_jb_crash_bot_bomb;
 
 jb_bot_t           jb_bots[MAX_CLIENTS];
 jb_trail_t         jb_trails[MAX_CLIENTS];
@@ -283,12 +293,88 @@ void JB_OnSoundEvent(edict_t *source_ent, vec3_t pos, float loudness) { (void)so
 int JB_CountBots(int team_filter) { (void)team_filter; return 0; }
 int JB_CountActiveHumans(int team_filter) { (void)team_filter; return 0; }
 
+static void mock_unlinkentity(edict_t *ent) { (void)ent; }
+void SP_func_explosive(edict_t *self) { (void)self; }
+void M_droptofloor(edict_t *ent) { (void)ent; }
+
 /* Include ACTUAL production implementation files for real end-to-end unit testing! */
 #include "../bot/jb_persona.c"
 #include "../bot/jb_crash.c"
 #include "../bot/jb_combat.c"
 #include "../crash06/crash_radio.c"
+#include "../crash06/crash_main.c"
 #include "../bot/jb_nav.c"
+
+/* Live GetGameAPI Init() cvar-default capture harness for Test 23 */
+typedef struct {
+    char   name[64];
+    char   val[64];
+    cvar_t cv;
+} dll_cvar_rec_t;
+
+static dll_cvar_rec_t g_dll_cvars[256];
+static int            g_dll_cvar_count = 0;
+static jmp_buf        g_dll_err_jmp;
+
+static cvar_t *dll_find_or_set_cvar(const char *name, const char *val, qboolean overwrite)
+{
+    int i;
+    for (i = 0; i < g_dll_cvar_count; i++)
+    {
+        if (Q_stricmp(g_dll_cvars[i].name, name) == 0)
+        {
+            if (overwrite && val)
+            {
+                strncpy(g_dll_cvars[i].val, val, sizeof(g_dll_cvars[i].val) - 1);
+                g_dll_cvars[i].val[sizeof(g_dll_cvars[i].val) - 1] = '\0';
+                g_dll_cvars[i].cv.string = g_dll_cvars[i].val;
+                g_dll_cvars[i].cv.value = (float)atof(g_dll_cvars[i].val);
+            }
+            return &g_dll_cvars[i].cv;
+        }
+    }
+    if (g_dll_cvar_count < 256)
+    {
+        dll_cvar_rec_t *r = &g_dll_cvars[g_dll_cvar_count++];
+        memset(r, 0, sizeof(*r));
+        strncpy(r->name, name ? name : "", sizeof(r->name) - 1);
+        strncpy(r->val, val ? val : "", sizeof(r->val) - 1);
+        r->cv.name = r->name;
+        r->cv.string = r->val;
+        r->cv.value = (float)atof(r->val);
+        return &r->cv;
+    }
+    return &g_dll_cvars[0].cv;
+}
+
+static cvar_t *dll_gi_cvar(char *var_name, char *value, int flags)
+{
+    (void)flags;
+    return dll_find_or_set_cvar(var_name, value, false);
+}
+static cvar_t *dll_gi_cvar_set(char *var_name, char *value)
+{
+    return dll_find_or_set_cvar(var_name, value, true);
+}
+static void dll_gi_dprintf(char *fmt, ...) { (void)fmt; }
+static void dll_gi_bprintf(int level_p, char *fmt, ...) { (void)level_p; (void)fmt; }
+static void dll_gi_cprintf(edict_t *ent, int level_p, char *fmt, ...) { (void)ent; (void)level_p; (void)fmt; }
+static void dll_gi_centerprintf(edict_t *ent, char *fmt, ...) { (void)ent; (void)fmt; }
+static void dll_gi_error(char *fmt, ...) { (void)fmt; longjmp(g_dll_err_jmp, 1); }
+static void dll_gi_configstring(int num, char *str) { (void)num; (void)str; }
+static int  dll_gi_idx(char *name) { (void)name; return 1; }
+static void *dll_gi_tagmalloc(int size, int tag) { (void)tag; return calloc(1, (size_t)(size > 0 ? size : 1)); }
+static void dll_gi_tagfree(void *block) { free(block); }
+static void dll_gi_freetags(int tag) { (void)tag; }
+static void dll_gi_addcmd(char *text) { (void)text; }
+static const char *dll_get_cvar_str(const char *name)
+{
+    int i;
+    for (i = 0; i < g_dll_cvar_count; i++)
+        if (Q_stricmp(g_dll_cvars[i].name, name) == 0)
+            return g_dll_cvars[i].val;
+    return NULL;
+}
 
 static void init_mock_items(void)
 {
@@ -660,6 +746,7 @@ int main(void)
     gi.WriteByte = mock_writebyte;
     gi.WriteShort = mock_writeshort;
     gi.unicast = mock_unicast;
+    gi.unlinkentity = mock_unlinkentity;
 
     g_edicts = mock_edicts;
     globals.num_edicts = 48;
@@ -1622,6 +1709,250 @@ int main(void)
         printf("  20 jb_explore_pacifist pacifism, anti-clumping spread, crawl/jump & JB_EDGE_CROUCH: OK!\n");
     }
 
-    printf("\nALL 20 CRASH 0.6d + JOYBOTS TACTICAL AI UNIT TESTS PASSED!\n");
+    printf("\n=== TEST 21: Fair Spawn-Distance Earshot Round-Start Sprint Timing (Small vs Large Map) ===\n");
+    {
+        edict_t *t1_sp, *t2_sp, *b_ent, *silent_enemy;
+        vec3_t wish_out, ahead_tgt;
+
+        /* 21A: Small map (spawn distance 700u -> (700 - 520) / 320 = 0.5625s safe sprint window) */
+        memset(mock_edicts, 0, sizeof(mock_edicts));
+        memset(&jb_nav, 0, sizeof(jb_nav));
+        memset(&level, 0, sizeof(level));
+        globals.num_edicts = 48;
+        level.crash_gametype = BOMB_MAP;
+        level.modeset = MATCH;
+        level.is_spawn = true;
+        level.time = 100.0f;
+        level.startframe = 900;
+        level.framenum = 1000; /* Well past MATCH_HOLD_DELAY */
+
+        t1_sp = &mock_edicts[20]; t1_sp->inuse = true; t1_sp->classname = "info_crash_start";
+        VectorSet(t1_sp->s.origin, 0.0f, 0.0f, 24.0f);
+        t2_sp = &mock_edicts[21]; t2_sp->inuse = true; t2_sp->classname = "info_gang_start";
+        VectorSet(t2_sp->s.origin, 700.0f, 0.0f, 24.0f);
+
+        JB_CrashLevelInit();
+        JB_CrashOnRoundStart();
+
+        b_ent = setup_player(0, 1, true, CRASH_NORMAL, 0.0f, 0.0f, 24.0f);
+        jb_bots[0].profile.cr_patience = 0.85f;
+        jb_bots[0].profile.bm_raid_stealth = 0.80f;
+        jb_bots[0].profile.move_pace = 0.85f;
+        jb_bots[0].goal_type = JB_GOAL_FLANK;
+        jb_bots[0].cur_angles[YAW] = 0.0f;
+        VectorSet(ahead_tgt, 400.0f, 0.0f, 24.0f);
+
+        /* t = 0.0s: min_d = 700, feasible = 700 > 520 -> full sprint! */
+        assert(fabsf(JB_CrashMinEnemySpawnDist(b_ent->s.origin, 1) - 700.0f) < 1.0f);
+        assert(JB_CrashCanSprintOutOfSpawn(b_ent, &jb_bots[0]) == true);
+        memset(&ucmd, 0, sizeof(ucmd));
+        JB_NavSteer(b_ent, &jb_bots[0], 0.1f, ahead_tgt, true, &ucmd, wish_out);
+        assert(ucmd.forwardmove >= 360);
+
+        /* t = 0.4s: feasible = 700 - 128 = 572 > 520 -> still sprinting! */
+        level.time = 100.4f;
+        assert(JB_CrashCanSprintOutOfSpawn(b_ent, &jb_bots[0]) == true);
+
+        /* t = 0.6s: feasible = 700 - 192 = 508 <= 520 -> transitions to caution / quiet walk! */
+        level.time = 100.6f;
+        assert(JB_CrashCanSprintOutOfSpawn(b_ent, &jb_bots[0]) == false);
+        memset(&ucmd, 0, sizeof(ucmd));
+        JB_NavSteer(b_ent, &jb_bots[0], 0.1f, ahead_tgt, true, &ucmd, wish_out);
+        assert(ucmd.forwardmove <= 190);
+
+        /* 21B: Large map (spawn distance 2600u -> (2600 - 520) / 320 = 6.50s safe sprint window) */
+        VectorSet(t2_sp->s.origin, 2600.0f, 0.0f, 24.0f);
+        level.time = 200.0f;
+        JB_CrashLevelInit();
+        JB_CrashOnRoundStart();
+        b_ent = setup_player(0, 1, true, CRASH_NORMAL, 0.0f, 0.0f, 24.0f);
+        jb_bots[0].profile.cr_patience = 0.85f;
+        jb_bots[0].profile.bm_raid_stealth = 0.80f;
+        jb_bots[0].profile.move_pace = 0.85f;
+        jb_bots[0].goal_type = JB_GOAL_FLANK;
+        jb_bots[0].cur_angles[YAW] = 0.0f;
+
+        /* Place a SILENT enemy right nearby at x=180 WITHOUT any legitimate sensory event:
+         * fair spawn-distance model MUST NOT peek at real enemy coordinates! */
+        silent_enemy = setup_player(1, 2, true, CRASH_NORMAL, 180.0f, 0.0f, 24.0f);
+        (void)silent_enemy;
+
+        /* Verify MATCH_HOLD_DELAY freeze-time does NOT burn sprint window prematurely */
+        level.startframe = 2000;
+        level.framenum = 2020; /* 2.0s into 3.0s freeze-time */
+        level.time = 202.0f;
+        JB_CrashBuildSitrep(b_ent, &jb_bots[0], &sr);
+        assert(JB_CrashGetRoundElapsed() == 0.0f);
+
+        /* Freeze ends at framenum = 2030 (t = 203.0s -> elapsed = 0.0s) */
+        level.framenum = 2030;
+        level.time = 203.0f;
+        JB_CrashBuildSitrep(b_ent, &jb_bots[0], &sr);
+        assert(JB_CrashCanSprintOutOfSpawn(b_ent, &jb_bots[0]) == true);
+
+        /* t = +6.4s after Go (level.time = 209.4s): feasible = 2600 - 2048 = 552 > 520 -> STILL full sprint! */
+        level.time = 209.4f;
+        assert(JB_CrashCanSprintOutOfSpawn(b_ent, &jb_bots[0]) == true);
+        memset(&ucmd, 0, sizeof(ucmd));
+        JB_NavSteer(b_ent, &jb_bots[0], 0.1f, ahead_tgt, true, &ucmd, wish_out);
+        assert(ucmd.forwardmove >= 360);
+
+        /* t = +6.55s after Go (level.time = 209.55s): feasible = 2600 - 2096 = 504 <= 520 -> transitions to caution! */
+        level.time = 209.55f;
+        assert(JB_CrashCanSprintOutOfSpawn(b_ent, &jb_bots[0]) == false);
+        memset(&ucmd, 0, sizeof(ucmd));
+        JB_NavSteer(b_ent, &jb_bots[0], 0.1f, ahead_tgt, true, &ucmd, wish_out);
+        assert(ucmd.forwardmove <= 190);
+
+        /* Advancing closer to enemy spawn shrinks min_enemy_spawn_dist naturally (at x=1200, t=+3.0s: 1400 - 960 = 440 <= 520) */
+        level.time = 206.0f;
+        b_ent->s.origin[0] = 0.0f;
+        assert(JB_CrashCanSprintOutOfSpawn(b_ent, &jb_bots[0]) == true);
+        b_ent->s.origin[0] = 1200.0f;
+        assert(JB_CrashCanSprintOutOfSpawn(b_ent, &jb_bots[0]) == false);
+
+        /* Genuine non-omniscient sensory event (heard gunshot / radio callout) overrides sprint immediately */
+        b_ent->s.origin[0] = 0.0f;
+        level.time = 204.0f;
+        assert(JB_CrashCanSprintOutOfSpawn(b_ent, &jb_bots[0]) == true);
+        jb_bots[0].threat_time = level.time;
+        assert(JB_CrashCanSprintOutOfSpawn(b_ent, &jb_bots[0]) == false);
+        jb_bots[0].threat_time = 0.0f;
+        assert(JB_CrashCanSprintOutOfSpawn(b_ent, &jb_bots[0]) == true);
+
+        printf("  21 Fair spawn-distance earshot sprint timing (small 700u, large 2600u, no-peek, freeze-hold, sensory): OK!\n");
+    }
+
+    printf("\n=== TEST 22: jb_crash_bot_vip & jb_crash_bot_bomb Selection Rules ===\n");
+    {
+        edict_t *t1_b0, *t1_b1, *t1_h, *t2_b0, *t2_b1, *t2_h;
+        int r, bot_vip_picks, hum_vip_picks, bot_bomb_picks, hum_bomb_picks;
+
+        memset(mock_edicts, 0, sizeof(mock_edicts));
+        memset(&level, 0, sizeof(level));
+        cvar_maxclients.value = 8.0f;
+
+        /* 22A: jb_crash_bot_vip = 0 with 1 human + 2 bots on Team 1 -> NEVER picks a bot! */
+        t1_b0 = setup_player(0, 1, true,  CRASH_NORMAL, 0.0f, 0.0f, 24.0f);
+        t1_b1 = setup_player(1, 1, true,  CRASH_NORMAL, 40.0f, 0.0f, 24.0f);
+        t1_h  = setup_player(2, 1, false, CRASH_NORMAL, 80.0f, 0.0f, 24.0f);
+        cvar_jb_crash_bot_vip.value = 0.0f;
+        for (r = 0; r < 5; r++)
+        {
+            Assign_VIP();
+            assert(t1_h->crashType == CRASH_VIP);
+            assert(t1_b0->crashType == CRASH_NORMAL);
+            assert(t1_b1->crashType == CRASH_NORMAL);
+        }
+
+        /* 22B: jb_crash_bot_vip = 1 with 1 human + 2 bots on Team 1 -> allows bots AND rotates cleanly! */
+        t1_b0->pastVIP = FALSE; t1_b1->pastVIP = FALSE; t1_h->pastVIP = FALSE;
+        cvar_jb_crash_bot_vip.value = 1.0f;
+        bot_vip_picks = 0; hum_vip_picks = 0;
+        for (r = 0; r < 3; r++)
+        {
+            Assign_VIP();
+            if (t1_b0->crashType == CRASH_VIP || t1_b1->crashType == CRASH_VIP) bot_vip_picks++;
+            if (t1_h->crashType == CRASH_VIP) hum_vip_picks++;
+        }
+        assert(bot_vip_picks == 2 && hum_vip_picks == 1);
+
+        /* 22C: jb_crash_bot_vip = 0 with ZERO humans on Team 1 -> ignores cvar & picks bots so round has a VIP! */
+        t1_h->inuse = false;
+        t1_b0->pastVIP = FALSE; t1_b1->pastVIP = FALSE;
+        cvar_jb_crash_bot_vip.value = 0.0f;
+        Assign_VIP();
+        assert(t1_b0->crashType == CRASH_VIP && t1_b1->crashType == CRASH_NORMAL);
+        Assign_VIP();
+        assert(t1_b1->crashType == CRASH_VIP && t1_b0->crashType == CRASH_NORMAL);
+
+        /* 22D: jb_crash_bot_bomb = 0 with 1 human + 2 bots on Team 2 -> NEVER picks a bot! */
+        t2_b0 = setup_player(3, 2, true,  CRASH_NORMAL, 500.0f, 0.0f, 24.0f);
+        t2_b1 = setup_player(4, 2, true,  CRASH_NORMAL, 540.0f, 0.0f, 24.0f);
+        t2_h  = setup_player(5, 2, false, CRASH_NORMAL, 580.0f, 0.0f, 24.0f);
+        cvar_jb_crash_bot_bomb.value = 0.0f;
+        for (r = 0; r < 5; r++)
+        {
+            Assign_BOMBHOLDER();
+            assert(t2_h->crashType == CRASH_BOMBHOLDER);
+            assert(t2_b0->crashType == CRASH_NORMAL);
+            assert(t2_b1->crashType == CRASH_NORMAL);
+        }
+
+        /* 22E: jb_crash_bot_bomb = 1 with 1 human + 2 bots on Team 2 -> allows bots AND rotates cleanly! */
+        t2_b0->pastVIP = FALSE; t2_b1->pastVIP = FALSE; t2_h->pastVIP = FALSE;
+        cvar_jb_crash_bot_bomb.value = 1.0f;
+        bot_bomb_picks = 0; hum_bomb_picks = 0;
+        for (r = 0; r < 3; r++)
+        {
+            Assign_BOMBHOLDER();
+            if (t2_b0->crashType == CRASH_BOMBHOLDER || t2_b1->crashType == CRASH_BOMBHOLDER) bot_bomb_picks++;
+            if (t2_h->crashType == CRASH_BOMBHOLDER) hum_bomb_picks++;
+        }
+        assert(bot_bomb_picks == 2 && hum_bomb_picks == 1);
+
+        /* 22F: jb_crash_bot_bomb = 0 with ZERO humans on Team 2 -> ignores cvar & picks bots so round has a bomber! */
+        t2_h->inuse = false;
+        t2_b0->pastVIP = FALSE; t2_b1->pastVIP = FALSE;
+        cvar_jb_crash_bot_bomb.value = 0.0f;
+        Assign_BOMBHOLDER();
+        assert(t2_b0->crashType == CRASH_BOMBHOLDER && t2_b1->crashType == CRASH_NORMAL);
+        Assign_BOMBHOLDER();
+        assert(t2_b1->crashType == CRASH_BOMBHOLDER && t2_b0->crashType == CRASH_NORMAL);
+
+        printf("  22 jb_crash_bot_vip & jb_crash_bot_bomb (0/1 with humans & 0-human fallback): OK!\n");
+    }
+
+#ifdef _WIN32
+    printf("\n=== TEST 23: Real build-crash/gamex86.dll InitGame() Cvar Defaults Verification ===\n");
+    {
+        typedef game_export_t *(*getgameapi_fn)(game_import_t *);
+        void *hmod = LoadLibraryA("build-crash\\gamex86.dll");
+        assert(hmod != NULL);
+        {
+            getgameapi_fn pGetGameAPI = (getgameapi_fn)GetProcAddress(hmod, "GetGameAPI");
+            game_import_t dgi;
+            game_export_t *ge;
+
+            assert(pGetGameAPI != NULL);
+            memset(&dgi, 0, sizeof(dgi));
+            g_dll_cvar_count = 0;
+            dgi.bprintf = dll_gi_bprintf;
+            dgi.dprintf = dll_gi_dprintf;
+            dgi.cprintf = dll_gi_cprintf;
+            dgi.centerprintf = dll_gi_centerprintf;
+            dgi.error = dll_gi_error;
+            dgi.configstring = dll_gi_configstring;
+            dgi.modelindex = dll_gi_idx;
+            dgi.soundindex = dll_gi_idx;
+            dgi.imageindex = dll_gi_idx;
+            dgi.TagMalloc = dll_gi_tagmalloc;
+            dgi.TagFree = dll_gi_tagfree;
+            dgi.FreeTags = dll_gi_freetags;
+            dgi.cvar = dll_gi_cvar;
+            dgi.cvar_set = dll_gi_cvar_set;
+            dgi.cvar_forceset = dll_gi_cvar_set;
+            dgi.AddCommandString = dll_gi_addcmd;
+
+            ge = pGetGameAPI(&dgi);
+            assert(ge != NULL && ge->Init != NULL);
+            if (setjmp(g_dll_err_jmp) == 0)
+                ge->Init();
+
+            assert(dll_get_cvar_str("crash_team_outline")    && strcmp(dll_get_cvar_str("crash_team_outline"), "0") == 0);
+            assert(dll_get_cvar_str("crash_radar_teammates") && strcmp(dll_get_cvar_str("crash_radar_teammates"), "1") == 0);
+            assert(dll_get_cvar_str("crash_kick")            && strcmp(dll_get_cvar_str("crash_kick"), "1") == 0);
+            assert(dll_get_cvar_str("sv_stealth_doors")      && strcmp(dll_get_cvar_str("sv_stealth_doors"), "1") == 0);
+            assert(dll_get_cvar_str("sv_pull_doors")         && strcmp(dll_get_cvar_str("sv_pull_doors"), "1") == 0);
+            assert(dll_get_cvar_str("jb_crash_bot_vip")      && strcmp(dll_get_cvar_str("jb_crash_bot_vip"), "0") == 0);
+            assert(dll_get_cvar_str("jb_crash_bot_bomb")     && strcmp(dll_get_cvar_str("jb_crash_bot_bomb"), "1") == 0);
+
+            FreeLibrary(hmod);
+        }
+        printf("  23 Live gamex86.dll InitGame() defaults (outline=0, radar_tm=1, kick=1, stealth/pull=1, bot_vip=0, bot_bomb=1): OK!\n");
+    }
+#endif
+
+    printf("\nALL 23 CRASH 0.6d + JOYBOTS TACTICAL AI UNIT TESTS PASSED!\n");
     return 0;
 }

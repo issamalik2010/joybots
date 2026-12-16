@@ -1,4 +1,7 @@
+#ifndef GAME_INCLUDE
 #include "g_local.h"
+#endif
+#include "bot/jb_bot.h"
 
 void SP_func_explosive(edict_t *self);
 
@@ -183,16 +186,17 @@ void Assign_VIP()
 {
 	edict_t	*doot;
 	int i;
-	int team_1_players = 0;
-	int number_past_vips = 0;
+	int human_team1 = 0;
+	int eligible_count = 0;
+	int eligible_past = 0;
+	qboolean restrict_to_humans;
 
-	// count players and past vips on team 1 and make sure things are setup properly
+	// reset all players and count active human players on team 1
 	for_each_player (doot,i)
 	{
 		if(doot->client->pers.team == 1){
-			team_1_players++;
-			if(doot->pastVIP == TRUE)
-				number_past_vips++;
+			if (!JB_IsBot(doot))
+				human_team1++;
 		}
 		else{
 			doot->pastVIP = FALSE;
@@ -200,19 +204,41 @@ void Assign_VIP()
 		doot->crashType = CRASH_NORMAL;  // reset all players
 	}
 
-	// reset team 1's past VIP status if everyone has been a vip already
-	if(team_1_players == number_past_vips){
+	// If jb_crash_bot_vip == 0 and at least 1 human is on Crash Squad, restrict VIP to humans.
+	// If only bots are on Crash Squad (human_team1 == 0), allow bots so every round has a VIP.
+	restrict_to_humans = (jb_crash_bot_vip && !jb_crash_bot_vip->value && human_team1 > 0) ? true : false;
+
+	for_each_player (doot,i)
+	{
+		if(doot->client->pers.team != 1)
+			continue;
+		if(restrict_to_humans && JB_IsBot(doot))
+			continue;
+		eligible_count++;
+		if(doot->pastVIP == TRUE)
+			eligible_past++;
+	}
+
+	// reset eligible players' past VIP status if every eligible candidate has been VIP already
+	if(eligible_count > 0 && eligible_count == eligible_past){
 		for_each_player (doot,i)
 		{
-			if(doot->client->pers.team == 1)
-				doot->pastVIP = FALSE;
+			if(doot->client->pers.team != 1)
+				continue;
+			if(restrict_to_humans && JB_IsBot(doot))
+				continue;
+			doot->pastVIP = FALSE;
 		}
 	}
 
 	// figure out who we need to assign VIP status to, and do it
 	for_each_player (doot,i)
 	{
-		if(doot->client->pers.team == 1 && doot->pastVIP == FALSE){
+		if(doot->client->pers.team != 1)
+			continue;
+		if(restrict_to_humans && JB_IsBot(doot))
+			continue;
+		if(doot->pastVIP == FALSE){
 			doot->crashType = CRASH_VIP;
 			doot->pastVIP = TRUE;
 //			gi.bprintf (PRINT_HIGH, "%s Is The VIP!\n", doot->client->pers.netname); // MH: displayed in Start_Match instead
@@ -227,16 +253,17 @@ void Assign_BOMBHOLDER()
 {
 	edict_t	*doot;
 	int i;
-	int team_2_players = 0;
-	int number_past_bombers = 0;
+	int human_team2 = 0;
+	int eligible_count = 0;
+	int eligible_past = 0;
+	qboolean restrict_to_humans;
 
-	// count players and past bombholders on team 2 and make sure things are setup properly
+	// reset all players and count active human players on team 2
 	for_each_player (doot,i)
 	{
 		if(doot->client->pers.team == 2){
-			team_2_players++;
-			if(doot->pastVIP == TRUE)
-				number_past_bombers++;
+			if (!JB_IsBot(doot))
+				human_team2++;
 		}
 		else{
 			doot->pastVIP = FALSE;
@@ -244,19 +271,41 @@ void Assign_BOMBHOLDER()
 		doot->crashType = CRASH_NORMAL; // reset all players
 	}
 
-	// reset team 2's past VIP status if everyone has been a bombholder already
-	if(team_2_players == number_past_bombers){
+	// If jb_crash_bot_bomb == 0 and at least 1 human is on Mafia, restrict bomb carrier to humans.
+	// If only bots are on Mafia (human_team2 == 0), allow bots so every round has a bomb carrier.
+	restrict_to_humans = (jb_crash_bot_bomb && !jb_crash_bot_bomb->value && human_team2 > 0) ? true : false;
+
+	for_each_player (doot,i)
+	{
+		if(doot->client->pers.team != 2)
+			continue;
+		if(restrict_to_humans && JB_IsBot(doot))
+			continue;
+		eligible_count++;
+		if(doot->pastVIP == TRUE)
+			eligible_past++;
+	}
+
+	// reset eligible players' past bomber status if every eligible candidate has held the bomb already
+	if(eligible_count > 0 && eligible_count == eligible_past){
 		for_each_player (doot,i)
 		{
-			if(doot->client->pers.team == 2)
-				doot->pastVIP = FALSE;
+			if(doot->client->pers.team != 2)
+				continue;
+			if(restrict_to_humans && JB_IsBot(doot))
+				continue;
+			doot->pastVIP = FALSE;
 		}
 	}
 
 	// figure out who we need to assign Bomber status to, and do it
 	for_each_player (doot,i)
 	{
-		if(doot->client->pers.team == 2 && doot->pastVIP == FALSE){
+		if(doot->client->pers.team != 2)
+			continue;
+		if(restrict_to_humans && JB_IsBot(doot))
+			continue;
+		if(doot->pastVIP == FALSE){
 			doot->crashType = CRASH_BOMBHOLDER;
 			doot->pastVIP = TRUE;
 //			gi.bprintf (PRINT_HIGH, "%s Has The Bomb!\n", doot->client->pers.netname); // MH: displayed in Start_Match instead

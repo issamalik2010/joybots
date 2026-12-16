@@ -41,7 +41,10 @@ static int                 jb_cr_radio_ring_head = 0;
 static float               jb_cr_vip_hurt_time = 0.0f;
 static edict_t             *jb_cr_vip_attacker = NULL;
 static float               jb_cr_round_start_time = 0.0f;
+static float               jb_cr_move_start_time = 0.0f;
 static int                 jb_cr_team_bomb_site = -1;
+static vec3_t              jb_cr_team_spawns[3][JB_CR_MAX_TEAM_SPAWNS];
+static int                 jb_cr_num_team_spawns[3];
 
 /* =========================================================================
  * Helpers
@@ -168,7 +171,9 @@ void JB_CrashLevelInit(void)
     jb_cr_vip_hurt_time = 0.0f;
     jb_cr_vip_attacker = NULL;
     jb_cr_round_start_time = level.time;
+    jb_cr_move_start_time = level.time;
     jb_cr_team_bomb_site = -1;
+    memset(jb_cr_num_team_spawns, 0, sizeof(jb_cr_num_team_spawns));
 
     if (!g_edicts)
         return;
@@ -249,13 +254,54 @@ void JB_CrashLevelInit(void)
                 jb_cr_brush_floor_center(door, jb_nav.cr_unlocks[idx].door_center);
             }
         }
+        else if (Q_stricmp(e->classname, "info_crash_start") == 0 ||
+                 Q_stricmp(e->classname, "info_vip_start") == 0)
+        {
+            if (jb_cr_num_team_spawns[1] < JB_CR_MAX_TEAM_SPAWNS)
+            {
+                int sidx = jb_cr_num_team_spawns[1]++;
+                VectorCopy(e->s.origin, jb_cr_team_spawns[1][sidx]);
+            }
+        }
+        else if (Q_stricmp(e->classname, "info_gang_start") == 0)
+        {
+            if (jb_cr_num_team_spawns[2] < JB_CR_MAX_TEAM_SPAWNS)
+            {
+                int sidx = jb_cr_num_team_spawns[2]++;
+                VectorCopy(e->s.origin, jb_cr_team_spawns[2][sidx]);
+            }
+        }
     }
 
-    gi.dprintf("Joybots Crash: gametype=%d (%s) | bomb_sites=%d vip_zones=%d unlocks=%d\n",
+    /* Fallback for DM/teamplay maps that place team spawns via styled info_player_deathmatch */
+    if (jb_cr_num_team_spawns[1] == 0 || jb_cr_num_team_spawns[2] == 0)
+    {
+        for (i = 1; i < globals.num_edicts; i++)
+        {
+            edict_t *e = &g_edicts[i];
+            if (!e->inuse || !e->classname)
+                continue;
+            if (Q_stricmp(e->classname, "info_player_deathmatch") != 0)
+                continue;
+            if (e->style == 1 && jb_cr_num_team_spawns[1] < JB_CR_MAX_TEAM_SPAWNS)
+            {
+                int sidx = jb_cr_num_team_spawns[1]++;
+                VectorCopy(e->s.origin, jb_cr_team_spawns[1][sidx]);
+            }
+            else if (e->style == 2 && jb_cr_num_team_spawns[2] < JB_CR_MAX_TEAM_SPAWNS)
+            {
+                int sidx = jb_cr_num_team_spawns[2]++;
+                VectorCopy(e->s.origin, jb_cr_team_spawns[2][sidx]);
+            }
+        }
+    }
+
+    gi.dprintf("Joybots Crash: gametype=%d (%s) | bomb_sites=%d vip_zones=%d unlocks=%d spawns=%d/%d\n",
                level.crash_gametype,
                (level.crash_gametype == BOMB_MAP) ? "BOMB" :
                (level.crash_gametype == VIP_MAP ? "VIP" : "DM"),
-               jb_nav.num_cr_bomb_sites, jb_nav.num_cr_vip_zones, jb_nav.num_cr_unlocks);
+               jb_nav.num_cr_bomb_sites, jb_nav.num_cr_vip_zones, jb_nav.num_cr_unlocks,
+               jb_cr_num_team_spawns[1], jb_cr_num_team_spawns[2]);
 }
 
 /* =========================================================================
@@ -273,6 +319,7 @@ void JB_CrashOnRoundStart(void)
     jb_cr_vip_hurt_time = 0.0f;
     jb_cr_vip_attacker = NULL;
     jb_cr_round_start_time = level.time;
+    jb_cr_move_start_time = level.time;
     jb_cr_team_bomb_site = (jb_nav.num_cr_bomb_sites > 0) ? (rand() % jb_nav.num_cr_bomb_sites) : -1;
 
     for (i = 0; i < mc; i++)
@@ -689,6 +736,15 @@ void JB_CrashBuildSitrep(edict_t *bot_ent, jb_bot_t *b, jb_crash_sitrep_t *out)
 
     memset(out, 0, sizeof(*out));
     out->gametype = level.crash_gametype;
+    /* Keep round-movement clock anchored at exact end of Crash MATCH_HOLD_DELAY freeze-time */
+    if (level.modeset == STARTINGMATCH)
+    {
+        jb_cr_move_start_time = level.time + (float)MATCH_HOLD_DELAY * FRAMETIME;
+    }
+    else if (level.modeset == MATCH && level.startframe > 0 && level.framenum < level.startframe + MATCH_HOLD_DELAY)
+    {
+        jb_cr_move_start_time = level.time + (float)(level.startframe + MATCH_HOLD_DELAY - level.framenum) * FRAMETIME;
+    }
     if (!bot_ent || !bot_ent->client || !g_edicts)
         return;
     my_team = bot_ent->client->pers.team;
@@ -829,6 +885,70 @@ qboolean JB_CrashCheckLockedDoor(edict_t *bot_ent, jb_bot_t *b, edict_t *door_en
         }
     }
     return false;
+}
+
+/* =========================================================================
+ * Fair Round-Start Spawn-Distance Earshot Sprint Timing
+ * (Uses ONLY static enemy team spawn origins + round_elapsed + bot's own
+ * legitimate sensory state; NEVER peeks at live enemy coordinates!)
+ * ========================================================================= */
+float JB_CrashGetRoundElapsed(void)
+{
+    if (level.time <= jb_cr_move_start_time)
+        return 0.0f;
+    return level.time - jb_cr_move_start_time;
+}
+
+float JB_CrashMinEnemySpawnDist(const vec3_t pos, int my_team)
+{
+    int enemy_team = (my_team == 1) ? 2 : ((my_team == 2) ? 1 : 0);
+    int i;
+    float best = 1e9f;
+
+    if (!pos || enemy_team == 0 || jb_cr_num_team_spawns[enemy_team] <= 0)
+        return -1.0f;
+
+    for (i = 0; i < jb_cr_num_team_spawns[enemy_team]; i++)
+    {
+        float d = jb_cr_dist3d(pos, jb_cr_team_spawns[enemy_team][i]);
+        if (d < best)
+            best = d;
+    }
+    return best;
+}
+
+float JB_CrashFeasibleEnemyDist(const vec3_t pos, int my_team)
+{
+    float min_d = JB_CrashMinEnemySpawnDist(pos, my_team);
+    if (min_d < 0.0f)
+        return -1.0f;
+    return min_d - (JB_CR_ENEMY_SPRINT_SPD * JB_CrashGetRoundElapsed());
+}
+
+qboolean JB_CrashCanSprintOutOfSpawn(const edict_t *bot_ent, const jb_bot_t *b)
+{
+    int team;
+    float feasible_d;
+
+    if (!bot_ent || !bot_ent->client || !b)
+        return false;
+    team = bot_ent->client->pers.team;
+    if (team != 1 && team != 2)
+        return false;
+
+    /* Any genuine non-omniscient enemy contact/sound/damage immediately ends blind round-start sprint */
+    if (b->enemy != NULL)
+        return false;
+    if (b->threat_time > 0.0f && (level.time - b->threat_time) < 5.0f)
+        return false;
+    if (b->last_hurt_time > 0.0f && (level.time - b->last_hurt_time) < 5.0f)
+        return false;
+
+    feasible_d = JB_CrashFeasibleEnemyDist(bot_ent->s.origin, team);
+    if (feasible_d < 0.0f)
+        return false;
+
+    return (feasible_d > JB_CR_FOOTSTEP_EARSHOT) ? true : false;
 }
 
 /* =========================================================================
@@ -2777,6 +2897,10 @@ qboolean JB_CrashRadioShouldSuppress(edict_t *bot_ent, const char *channel)
     return false;
 }
 qboolean JB_CrashIsMapUnfamiliar(void) { return false; }
+float JB_CrashGetRoundElapsed(void) { return 0.0f; }
+float JB_CrashMinEnemySpawnDist(const vec3_t pos, int my_team) { (void)pos; (void)my_team; return -1.0f; }
+float JB_CrashFeasibleEnemyDist(const vec3_t pos, int my_team) { (void)pos; (void)my_team; return -1.0f; }
+qboolean JB_CrashCanSprintOutOfSpawn(const edict_t *bot_ent, const jb_bot_t *b) { (void)bot_ent; (void)b; return false; }
 qboolean JB_CrashHasNearbyEnemyThreat(const edict_t *bot_ent, const jb_bot_t *b, const vec3_t point,
                                       float radius, float *closest_dist_out, qboolean *visible_out)
 {

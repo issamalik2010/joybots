@@ -483,7 +483,8 @@ void InitGame (void)
 	dm_ragdoll_corpses	= gi.cvar("dm_ragdoll_corpses", "1", CVAR_SERVERINFO);
 	crash_easy_bomb		= gi.cvar("crash_easy_bomb", "1", 0);
 	crash_bomb_retract	= gi.cvar("crash_bomb_retract", "1", 0);
-	crash_team_outline	= gi.cvar("crash_team_outline", "1", 0);
+	crash_team_outline	= gi.cvar("crash_team_outline", "0", 0);
+	crash_radar_teammates = gi.cvar("crash_radar_teammates", "1", 0);
 	bm_team_softcoll	= gi.cvar("bm_team_softcoll", "1", 0);
 	bm_team_grenades	= gi.cvar("bm_team_grenades", "0", 0);
 	sv_stealth_doors	= gi.cvar("sv_stealth_doors", "1", 0);
@@ -493,6 +494,8 @@ void InitGame (void)
 	crash_pointblank_2x	= gi.cvar("crash_pointblank_2x", "1", 0);
 	crash_melee_50		= gi.cvar("crash_melee_50", "1", 0);
 	crash_backstab		= gi.cvar("crash_backstab", "1", 0);
+	jb_crash_bot_vip	= gi.cvar("jb_crash_bot_vip", "0", 0);
+	jb_crash_bot_bomb	= gi.cvar("jb_crash_bot_bomb", "1", 0);
 	KPX_CrashBal_Init ();
 // Ridah, done.
 

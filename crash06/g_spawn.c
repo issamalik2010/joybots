@@ -332,6 +332,7 @@ void SP_pistol_mod_rof (edict_t *self);
 void SP_pistol_mod_reload (edict_t *self);
 
 void SP_misc_model(edict_t *self);
+void misc_model_droptofloor(edict_t *self);
 
 void SP_trigger_unlock (edict_t *self);
 
@@ -741,6 +742,7 @@ void ED_CallSpawn (edict_t *ent)
 	spawn_t	*s;
 	gitem_t	*item;
 	int		i;
+	qboolean	drop_converted_item = false;
 
 	if (!ent->classname)
 	{
@@ -753,7 +755,10 @@ void ED_CallSpawn (edict_t *ent)
 	{
 		// keep custom models
 		if (ent->model)
+		{
 			ent->classname = "misc_model";
+			drop_converted_item = true;
+		}
 		else
 		{
 			G_FreeEdict(ent);
@@ -783,6 +788,14 @@ void ED_CallSpawn (edict_t *ent)
 			cvar_t	*props; 
 			
 			s->spawn (ent);
+
+			if (drop_converted_item)
+			{
+				ent->touch = NULL;
+				ent->s.effects &= ~EF_ROTATE;
+				ent->think = misc_model_droptofloor;
+				ent->nextthink = level.time + 2 * FRAMETIME;
+			}
 
 			// Special light
 			if ((ent->lightit > 0) && (ent->lightit < 32) && (!(ent->s.renderfx2&31)))

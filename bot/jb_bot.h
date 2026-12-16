@@ -1100,6 +1100,10 @@ extern int  QweryClipIndex(gitem_t *item);
 extern void Cmd_Activate_f(edict_t *ent);
 
 /* jb_crash.c (Phase 2 Crash Squad 0.6 tactical AI; safe stubs on MonkeyMod) */
+#define JB_CR_MAX_TEAM_SPAWNS   32
+#define JB_CR_ENEMY_SPRINT_SPD  320.0f  /* Conservative max sprint + strafe/jump speed (u/s) */
+#define JB_CR_FOOTSTEP_EARSHOT  520.0f  /* Kingpin running footstep hearing radius (u) */
+
 void        JB_CrashLevelInit(void);
 void        JB_CrashOnRoundStart(void);
 void        JB_CrashOnRoundEnd(int roundover_type);
@@ -1108,6 +1112,10 @@ void        JB_CrashOnBombDefused(edict_t *defuser);
 void        JB_CrashOnRadio(edict_t *sender, const char *channel);
 qboolean    JB_CrashRadioShouldSuppress(edict_t *bot_ent, const char *channel);
 qboolean    JB_CrashIsMapUnfamiliar(void);
+float       JB_CrashGetRoundElapsed(void);
+float       JB_CrashMinEnemySpawnDist(const vec3_t pos, int my_team);
+float       JB_CrashFeasibleEnemyDist(const vec3_t pos, int my_team);
+qboolean    JB_CrashCanSprintOutOfSpawn(const edict_t *bot_ent, const jb_bot_t *b);
 qboolean    JB_CrashHasNearbyEnemyThreat(const edict_t *bot_ent, const jb_bot_t *b, const vec3_t point, float radius, float *closest_dist_out, qboolean *visible_out);
 int         JB_CrashCountCoveringTeammates(const edict_t *bot_ent, const vec3_t point, float radius);
 qboolean    JB_CrashShouldDeferPlant(edict_t *bot_ent, jb_bot_t *b, const jb_crash_sitrep_t *sr, const vec3_t site_pos);

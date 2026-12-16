@@ -1936,6 +1936,7 @@ static void KPX_DoorStealthThink (edict_t *self)
 	else if (frac > 1.0f) frac = 1.0f;
 
 	if (m->pull_recheck && m->going_up && level.time <= m->start_time + 0.15f && frac < 0.05f
+		&& (sv_pull_doors && sv_pull_doors->value)
 		&& m->opener && m->opener->inuse && m->opener->client && m->opener->client->kpx_last_forwardmove < 0)
 	{
 		KPX_DoorFlipPullIfEarly (self);
@@ -1944,6 +1945,12 @@ static void KPX_DoorStealthThink (edict_t *self)
 		frac = (m->total_dist > 0.01f) ? (1.0f - rem / m->total_dist) : 1.0f;
 		if (frac < 0.0f) frac = 0.0f;
 		else if (frac > 1.0f) frac = 1.0f;
+	}
+
+	if (!sv_stealth_doors || !sv_stealth_doors->value)
+	{
+		KPX_DoorReleaseStealth (self, frac);
+		return;
 	}
 
 	still_held = KPX_ClientHoldingActivate (m->opener);
@@ -1959,7 +1966,8 @@ static void KPX_DoorStealthThink (edict_t *self)
 
 	/* KPX: While holding Activate on a rotating door, pressing Forward/Back smoothly
 	   steers/reverses the door leaf away from or toward the player. */
-	if (m->is_rot && still_held && m->opener && m->opener->inuse && m->opener->client
+	if (m->is_rot && still_held && (sv_pull_doors && sv_pull_doors->value)
+		&& m->opener && m->opener->inuse && m->opener->client
 		&& level.time >= m->last_rev_time + 0.18f && frac >= 0.06f && frac <= 0.94f)
 	{
 		int fwd = m->opener->client->kpx_last_forwardmove;
@@ -2090,7 +2098,13 @@ void KPX_DoorNoteClientThink (edict_t *ent)
 		}
 		if (KPX_ClientHoldingActivate (ent))
 			m->seen_hold = true;
+		if (!sv_stealth_doors || !sv_stealth_doors->value)
+		{
+			KPX_DoorReleaseStealth (m->door, 0.0f);
+			continue;
+		}
 		if (m->pull_recheck && m->going_up && level.time <= m->start_time + 0.15f
+			&& (sv_pull_doors && sv_pull_doors->value)
 			&& ent->client->kpx_last_forwardmove < 0)
 		{
 			KPX_DoorFlipPullIfEarly (m->door);
@@ -2180,6 +2194,8 @@ qboolean KPX_DoorKickOpen (edict_t *door, edict_t *kicker, const vec3_t hit_pos,
 	const char	*fired_targets[16];
 	int			nfired = 0;
 
+	if (crash_kick && !crash_kick->value)
+		return false;
 	if (!door || !door->inuse || !door->classname || !kicker)
 		return false;
 
@@ -2516,7 +2532,7 @@ void door_go_up (edict_t *self, edict_t *activator)
 {
 	qboolean stealth = false;
 	qboolean stealth_self = false;
-	qboolean want_pull = (self->activate_flags & ACTIVATE_PULL_OPEN) != 0;
+	qboolean want_pull = ((self->activate_flags & ACTIVATE_PULL_OPEN) != 0) && (sv_pull_doors && sv_pull_doors->value);
 	qboolean is_door = (strcmp (self->classname, "func_door") == 0);
 	qboolean is_rot = (strcmp (self->classname, "func_door_rotating") == 0);
 	qboolean is_rot_proxy = (is_door && KPX_DoorHasRotTarget (self));
@@ -2927,7 +2943,8 @@ void Touch_DoorTrigger (edict_t *self, edict_t *other, cplane_t *plane, csurface
 			self->owner->activate_flags |= ACTIVATE_PULL_OPEN;
 		/* KPX: Allow holding Activate while approaching an unlocked closed door (incl. rotating doors) to slow-open it */
 		if ((self->owner->activate_flags & ACTIVATE_GENERAL) && self->owner->key == 0
-			&& self->owner->moveinfo.state == STATE_BOTTOM)
+			&& self->owner->moveinfo.state == STATE_BOTTOM
+			&& ((sv_stealth_doors && sv_stealth_doors->value) || (sv_pull_doors && sv_pull_doors->value)))
 			self->owner->activate_flags |= ACTIVATE_AND_OPEN;
 	}
 

@@ -3184,6 +3184,8 @@ void UpdateRadarHUD (edict_t *ent)
 				int btype = 0;
 				if (e->crashType == CRASH_VIP) btype = 3;
 				else if (e->crashType == CRASH_BOMBHOLDER) btype = 1;
+				if (btype == 0 && crash_radar_teammates && !crash_radar_teammates->value)
+					continue;
 				Com_sprintf(blips_buf + blips_len, sizeof(blips_buf) - blips_len,
 					" %d,%d,%d,%d", btype,
 					(int)(e->s.origin[0] - ent->s.origin[0]),
@@ -3278,6 +3280,10 @@ void UpdateRadarHUD (edict_t *ent)
 			players[e->client->pers.team != ent->client->pers.team]++; // MH: count players
 
 		if (e->client->pers.team != ent->client->pers.team || e == ent || e->playing_ingame == FALSE)
+			continue;
+
+		if (e->crashType != CRASH_VIP && e->crashType != CRASH_BOMBHOLDER
+			&& crash_radar_teammates && !crash_radar_teammates->value)
 			continue;
 
 		VectorSubtract (ent->s.origin, e->s.origin, v);

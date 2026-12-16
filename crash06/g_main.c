@@ -133,6 +133,7 @@ cvar_t	*dm_ragdoll_corpses;
 cvar_t	*crash_easy_bomb;
 cvar_t	*crash_bomb_retract;
 cvar_t	*crash_team_outline;
+cvar_t	*crash_radar_teammates;
 cvar_t	*bm_team_softcoll;
 cvar_t	*bm_team_grenades;
 cvar_t	*sv_stealth_doors;
@@ -142,6 +143,8 @@ cvar_t	*crash_kick;
 cvar_t	*crash_pointblank_2x;
 cvar_t	*crash_melee_50;
 cvar_t	*crash_backstab;
+cvar_t	*jb_crash_bot_vip;
+cvar_t	*jb_crash_bot_bomb;
 
 void SpawnEntities (char *mapname, char *entities, char *spawnpoint);
 void ClientThink (edict_t *ent, usercmd_t *cmd);
