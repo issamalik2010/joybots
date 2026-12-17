@@ -500,6 +500,7 @@ void InitGame (void)
 	jb_crash_bot_bomb	= gi.cvar("jb_crash_bot_bomb", "0", 0);
 	crash_weap_order	= gi.cvar("crash_weap_order", "1", 0);
 	crash_round_hold	= gi.cvar("crash_round_hold", "1", 0);
+	sv_no_weapon_rng	= gi.cvar("sv_no_weapon_rng", "1", 0);
 	KPX_CrashBal_Init ();
 // Ridah, done.
 

@@ -508,7 +508,8 @@ void ChangeWeapon (edict_t *ent)
 	ent->client->pers.lastweapon = ent->client->pers.weapon;
 	ent->client->pers.weapon = ent->client->newweapon;
 	ent->client->newweapon = NULL;
-//	ent->client->machinegun_shots = 0;
+	ent->recoiltime = 1;
+	ent->client->kpx_burst_shot = 0;
 
 	// set visible model
 	if (ent->s.modelindex == 255) {
@@ -1710,6 +1711,8 @@ void New_Weapon_Generic (edict_t *ent,
 				{  // molotov doesnt use ammo
 					ent->client->ps.gunframe = fr_data[W_ANIM_FIRE_FIRST];
 					ent->client->weaponstate = WEAPON_FIRING;
+					ent->recoiltime = 1;
+					ent->client->kpx_burst_shot = 0;
 					if (fire)
 						fire(ent);
 				}
@@ -1740,6 +1743,8 @@ void New_Weapon_Generic (edict_t *ent,
 					{
 						ent->client->ps.gunframe = fr_data[W_ANIM_RELOAD_FIRST];
 						ent->client->weaponstate = WEAPON_RELOADING;
+						ent->recoiltime = 1;
+						ent->client->kpx_burst_shot = 0;
 						killscope2(ent);
 					}
 					ent->client->reload_weapon = false;
@@ -1760,6 +1765,7 @@ void New_Weapon_Generic (edict_t *ent,
 					ent->client->ps.gunframe = fr_data[W_ANIM_IDLE_FIRST];
 					ent->client->weaponstate = WEAPON_READY;
 					ent->recoiltime = 1;
+					ent->client->kpx_burst_shot = 0;
 				}
 			}
 			else

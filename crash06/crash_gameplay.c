@@ -401,6 +401,26 @@ void Start_Match () // Starts the match
 		// MH: check if VIP/bomber
 		if (self->crashType)
 			vip = self;
+		// KPX: immediately hide lingering dead player bodies from the previous round
+		// before SpawnPlayers() staggers respawns across multiple ticks.
+		if (self->deadflag)
+		{
+			self->svflags |= SVF_NOCLIENT;
+			self->solid = SOLID_NOT;
+			self->takedamage = DAMAGE_NO;
+			self->s.modelindex = 0;
+			self->s.num_parts = 0;
+			self->s.effects = 0;
+			self->s.sound = 0;
+			gi.unlinkentity (self);
+		}
+		// KPX: notify KPX clients of round start so client-side ragdolls/synthetic corpses purge immediately
+		if (!JB_IsBot(self) && self->client->pers.kpx_client)
+		{
+			gi.WriteByte (svc_stufftext);
+			gi.WriteString (va ("\x7fp cround %d\n", level.roundnum));
+			gi.unicast (self, true);
+		}
 	}
 	// MH: show VIP/bomber
 	if (vip)
@@ -489,13 +509,14 @@ void Start_Match () // Starts the match
 		}
 	}
 
-	// MH: remove bodies
+	// MH/KPX: remove all previous-round bodies and lingering gibs/flames cleanly
+	level.body_que = 0;
 	for (i = 0; i < BODY_QUEUE_SIZE; i++)
 	{
 		self = &g_edicts[(int)maxclients->value + i + 1];
 		self->svflags |= SVF_NOCLIENT;
 		self->solid = SOLID_NOT; // 0.6d: stop shooting corpses that don't exist
-		if (crash_fix_corpses && crash_fix_corpses->value)
+		if (!crash_fix_corpses || crash_fix_corpses->value)
 		{
 			self->takedamage = DAMAGE_NO;
 			self->movetype = MOVETYPE_NONE;
@@ -505,9 +526,26 @@ void Start_Match () // Starts the match
 			self->deadflag = DEAD_NO;
 			self->s.modelindex = 0;
 			self->s.num_parts = 0;
+			memset (self->s.model_parts, 0, sizeof(self->s.model_parts));
+			self->s.skinnum = 0;
+			self->s.frame = 0;
 			self->s.effects = 0;
+			self->s.renderfx = 0;
+			self->s.renderfx2 = 0;
 			self->s.sound = 0;
-			gi.unlinkentity(self);
+			self->s.event = 0;
+			gi.unlinkentity (self);
+		}
+	}
+	for (i = (int)maxclients->value + BODY_QUEUE_SIZE + 1; i < globals.num_edicts; i++)
+	{
+		self = &g_edicts[i];
+		if (!self->inuse)
+			continue;
+		if ((self->s.effects & EF_GIB)
+			|| ((self->s.effects & EF_FLAMETHROWER) && self->movetype == MOVETYPE_TOSS && self->think == G_FreeEdict))
+		{
+			G_FreeEdict (self);
 		}
 	}
 

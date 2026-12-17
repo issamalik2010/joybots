@@ -44,6 +44,54 @@ edict_t	*SV_TestEntityPosition (edict_t *ent)
 	return NULL;
 }
 
+/*
+============
+SV_EntityHitsPusher
+
+Checks whether `check` actually intersects `pusher` itself (not just another
+overlapping entity such as a soft-collision teammate via bm_team_softcoll).
+Prevents large rotating bmodels (e.g. vip_no_mercy chopper rotor) from
+sweeping/teleporting players below them whose bboxes happen to overlap a teammate.
+============
+*/
+static qboolean SV_EntityHitsPusher (edict_t *check, edict_t *pusher)
+{
+	edict_t		*hidden[16];
+	solid_t		saved_solid[16];
+	int			nhidden = 0;
+	int			mask;
+	qboolean	hit = false;
+	int			i;
+
+	if (!check || !pusher || pusher->solid == SOLID_NOT)
+		return false;
+
+	mask = check->clipmask ? check->clipmask : MASK_SOLID;
+
+	for (;;)
+	{
+		trace_t tr = gi.trace (check->s.origin, check->mins, check->maxs, check->s.origin, check, mask);
+		if (!tr.startsolid)
+			break;
+		if (tr.ent == pusher)
+		{
+			hit = true;
+			break;
+		}
+		if (!tr.ent || tr.ent == g_edicts || nhidden >= 16)
+			break;
+		hidden[nhidden] = tr.ent;
+		saved_solid[nhidden] = tr.ent->solid;
+		tr.ent->solid = SOLID_NOT;
+		nhidden++;
+	}
+
+	for (i = 0; i < nhidden; i++)
+		hidden[i]->solid = saved_solid[i];
+
+	return hit;
+}
+
 
 /*
 ================
@@ -479,6 +527,35 @@ qboolean SV_Push (edict_t *pusher, vec3_t move, vec3_t amove)
 	VectorAdd (pusher->s.angles, amove, pusher->s.angles);
 	gi.linkentity (pusher);
 
+	// KPX: compute tight rotated world AABB for rotating SOLID_BSP pushers
+	// (SV_LinkEdict expands rotating bmodels to a full 3D cube of max-axis radius,
+	// which can extend hundreds of units above/below flat rotors like vip_no_mercy's chopper).
+	if (pusher->solid == SOLID_BSP && (pusher->s.angles[0] || pusher->s.angles[1] || pusher->s.angles[2]))
+	{
+		vec3_t	pf, pr, pu, lcenter, lext;
+		AngleVectors (pusher->s.angles, pf, pr, pu);
+		for (i = 0; i < 3; i++)
+		{
+			lcenter[i] = 0.5f * (pusher->mins[i] + pusher->maxs[i]);
+			lext[i] = 0.5f * (pusher->maxs[i] - pusher->mins[i]);
+		}
+		for (i = 0; i < 3; i++)
+		{
+			float wc = pusher->s.origin[i] + lcenter[0] * pf[i] - lcenter[1] * pr[i] + lcenter[2] * pu[i];
+			float he = (float)fabs(pf[i]) * lext[0] + (float)fabs(pr[i]) * lext[1] + (float)fabs(pu[i]) * lext[2] + 1.0f;
+			mins[i] = wc - he;
+			maxs[i] = wc + he;
+		}
+	}
+	else
+	{
+		for (i = 0; i < 3; i++)
+		{
+			mins[i] = pusher->absmin[i];
+			maxs[i] = pusher->absmax[i];
+		}
+	}
+
 // see if any solid entities are inside the final position
 	check = g_edicts+1;
 	for (e = 1; e < globals.num_edicts; e++, check++)
@@ -517,8 +594,8 @@ qboolean SV_Push (edict_t *pusher, vec3_t move, vec3_t amove)
 			|| check->absmax[2] <= mins[2] )
 				continue;
 
-			// see if the ent's bbox is inside the pusher's final position
-			if (!SV_TestEntityPosition (check))
+			// see if the ent's bbox is actually inside the pusher's final position
+			if (!SV_EntityHitsPusher (check, pusher))
 				continue;
 		}
 

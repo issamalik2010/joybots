@@ -2006,22 +2006,65 @@ updatescore:
 	if (curtime - ent->client->pers.lastpacket > 100)
 		return;
 
-	// MH/KPX: update extended HUD + radar (10Hz for KPX smooth radar, 2Hz for legacy; also forward in chase mode)
-	if (ent->playing_ingame && (ent->client->pers.kpx_crdr || !((level.framenum - ent->client->resp.enterframe) % 5)))
+	// MH/KPX: update extended HUD + radar (10Hz for KPX smooth radar including spectators, 2Hz for legacy)
+	if (!ent->client->pers.kpx_crdr && ent->client->resp.kpx_cradar_sent)
 	{
-		UpdateRadarHUD(ent);
-		if (!kpded2 && !ent->client->pers.kpx_crdr)
-			return; // skip other messages on legacy clients to reduce chances of overflow
-	}
-	else if (!ent->playing_ingame)
-	{
-		// 0.6d: radar in chase mode
-		if (ent->client->chase_target && ent->client->chase_target->client->resp.exhud[0]
-			&& ent->client->pers.team == ent->client->chase_target->client->pers.team)
+		if (ent->client->pers.kpx_client)
 		{
-			SetExtendedHUD(ent, ent->client->chase_target->client->resp.exhud, true);
+			gi.WriteByte(svc_stufftext);
+			gi.WriteString("\x7fp cradar off\n");
+			gi.unicast(ent, true);
 		}
-		else if (ent->client->resp.exhud[0])
+		ent->client->resp.kpx_cradar_sent = false;
+	}
+
+	if (Crash_ShouldShowRadar(ent))
+	{
+		if (ent->client->pers.kpx_crdr)
+		{
+			UpdateRadarHUD(ent);
+		}
+		else if (ent->playing_ingame)
+		{
+			if (!((level.framenum - ent->client->resp.enterframe) % 5))
+			{
+				UpdateRadarHUD(ent);
+				if (!kpded2)
+					return; // skip other messages on legacy clients to reduce chances of overflow
+			}
+		}
+		else
+		{
+			// 0.6d/KPX: legacy radar in chase mode (works even when chasing a KPX player whose exhud is empty)
+			edict_t *ct = ent->client->chase_target;
+			if (ct && ct->inuse && ct->client && ct->playing_ingame
+				&& (!ent->client->pers.team || ent->client->pers.team == ct->client->pers.team))
+			{
+				if (ct->client->resp.exhud[0] && ent->client->pers.team == ct->client->pers.team)
+				{
+					SetExtendedHUD(ent, ct->client->resp.exhud, true);
+				}
+				else if (!((level.framenum - ent->client->resp.enterframe) % 5))
+				{
+					UpdateRadarHUD(ent);
+					if (!kpded2)
+						return;
+				}
+			}
+			else if (ent->client->resp.exhud[0])
+				SetExtendedHUD(ent, "", true);
+		}
+	}
+	else
+	{
+		if (ent->client->pers.kpx_crdr && ent->client->resp.kpx_cradar_sent)
+		{
+			gi.WriteByte(svc_stufftext);
+			gi.WriteString("\x7fp cradar off\n");
+			gi.unicast(ent, true);
+			ent->client->resp.kpx_cradar_sent = false;
+		}
+		if (ent->client->resp.exhud[0])
 			SetExtendedHUD(ent, "", true);
 	}
 

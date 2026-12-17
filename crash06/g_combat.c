@@ -917,7 +917,12 @@ void T_Damage (edict_t *targ, edict_t *inflictor, edict_t *attacker, vec3_t dir,
 			}
 		}
 		else
-			random = rand()%3;	
+		{
+			if (sv_no_weapon_rng && sv_no_weapon_rng->value)
+				random = 0;
+			else
+				random = rand()%3;
+		}
 		// END JOSEPH
 
 

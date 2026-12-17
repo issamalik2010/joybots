@@ -52,7 +52,7 @@ cvar_t cvar_flood_msgs, cvar_flood_persecond, cvar_flood_waitdelay;
 cvar_t cvar_name_prefix, cvar_sv_reload_cancel, cvar_sv_gravity, cvar_g_cashspawndelay;
 cvar_t cvar_explore_pacifist;
 cvar_t cvar_jb_crash_bot_vip, cvar_jb_crash_bot_bomb;
-cvar_t cvar_crash_round_hold;
+cvar_t cvar_crash_round_hold, cvar_sv_no_weapon_rng;
 
 cvar_t *maxclients       = &cvar_maxclients;
 cvar_t *teamplay         = &cvar_teamplay;
@@ -74,6 +74,7 @@ cvar_t *flood_waitdelay  = &cvar_flood_waitdelay;
 cvar_t *jb_crash_bot_vip = &cvar_jb_crash_bot_vip;
 cvar_t *jb_crash_bot_bomb = &cvar_jb_crash_bot_bomb;
 cvar_t *crash_round_hold = &cvar_crash_round_hold;
+cvar_t *sv_no_weapon_rng = &cvar_sv_no_weapon_rng;
 
 jb_bot_t           jb_bots[MAX_CLIENTS];
 jb_trail_t         jb_trails[MAX_CLIENTS];
@@ -3510,6 +3511,486 @@ static void sim_kp_pmove_step(edict_t *ent, const vec3_t angles, const usercmd_t
     }
 }
 
+/* Exact kpded2/qcommon/pmove.c simulator (sv_easy_ladders=1 + pm_airaccelerate=0):
+ * - On ladder: into-wall normal speed clamped to -25 u/s, tangential sideways speed clamped to
+ *   tan_max = (cmd->sidemove != 0) ? 64.0f : 28.0f (reproduces the exact live VPS sideways launch!).
+ * - In air: PM_Accelerate(wishdir, wishspeed, 1.0f) -> +30 u/s per 0.1s tick! */
+static void sim_kpded2_pmove_step(edict_t *ent, const vec3_t angles, const usercmd_t *cmd, float dt, qboolean *out_on_ladder)
+{
+    vec3_t flat_fwd, right, check_end, lad_norm, wishvel, step_up, step_fwd, step_dn;
+    float yaw = angles[YAW] * (3.14159265358979323846f / 180.0f);
+    float cy = cosf(yaw), sy = sinf(yaw);
+    qboolean on_ladder = false;
+    trace_t tr;
+
+    VectorSet(ent->mins, -16.0f, -16.0f, -24.0f);
+    VectorSet(ent->maxs,  16.0f,  16.0f,  48.0f);
+    ent->client->ps.pmove.pm_flags &= ~PMF_DUCKED;
+
+    flat_fwd[0] = cy; flat_fwd[1] = sy; flat_fwd[2] = 0.0f;
+    right[0] = sy; right[1] = -cy; right[2] = 0.0f;
+    VectorClear(lad_norm);
+
+    VectorMA(ent->s.origin, 1.0f, flat_fwd, check_end);
+    tr = gi.trace(ent->s.origin, ent->mins, ent->maxs, check_end, ent, MASK_PLAYERSOLID | CONTENTS_LADDER);
+    if (tr.fraction < 1.0f && (tr.contents & CONTENTS_LADDER))
+    {
+        on_ladder = true;
+        VectorCopy(tr.plane.normal, lad_norm);
+        lad_norm[2] = 0.0f;
+        if (VectorLength(lad_norm) > 0.1f)
+            VectorNormalize(lad_norm);
+    }
+    if (out_on_ladder) *out_on_ladder = on_ladder;
+
+    if (on_ladder)
+    {
+        float fscale = (float)cmd->forwardmove * 0.75f;
+        float sscale = (float)cmd->sidemove * 0.75f;
+        vec3_t tang;
+        float into_v, tan_v;
+        float tan_max = (cmd->sidemove != 0) ? 64.0f : 28.0f;
+
+        wishvel[0] = flat_fwd[0] * fscale + right[0] * sscale;
+        wishvel[1] = flat_fwd[1] * fscale + right[1] * sscale;
+        if (VectorLength(lad_norm) > 0.5f)
+        {
+            VectorSet(tang, -lad_norm[1], lad_norm[0], 0.0f);
+            into_v = wishvel[0] * lad_norm[0] + wishvel[1] * lad_norm[1];
+            tan_v  = wishvel[0] * tang[0] + wishvel[1] * tang[1];
+            if (into_v < -25.0f) into_v = -25.0f;
+            if (into_v >  80.0f) into_v =  80.0f;
+            if (tan_v >  tan_max) tan_v =  tan_max;
+            if (tan_v < -tan_max) tan_v = -tan_max;
+            wishvel[0] = lad_norm[0] * into_v + tang[0] * tan_v;
+            wishvel[1] = lad_norm[1] * into_v + tang[1] * tan_v;
+        }
+        else
+        {
+            if (wishvel[0] >  tan_max) wishvel[0] =  tan_max;
+            if (wishvel[0] < -tan_max) wishvel[0] = -tan_max;
+            if (wishvel[1] >  tan_max) wishvel[1] =  tan_max;
+            if (wishvel[1] < -tan_max) wishvel[1] = -tan_max;
+        }
+
+        if (cmd->upmove > 0)
+            wishvel[2] = 200.0f;
+        else if (cmd->upmove < 0)
+            wishvel[2] = -200.0f;
+        else if (cmd->forwardmove > 0 && angles[PITCH] <= -15.0f)
+            wishvel[2] = 200.0f;
+        else if (cmd->forwardmove > 0 && angles[PITCH] >= 15.0f)
+            wishvel[2] = -200.0f;
+        else
+            wishvel[2] = 0.0f;
+
+        ent->velocity[0] = wishvel[0];
+        ent->velocity[1] = wishvel[1];
+        ent->velocity[2] = wishvel[2];
+    }
+    else
+    {
+        float fm = (float)cmd->forwardmove, sm = (float)cmd->sidemove;
+        vec3_t wv, wd;
+        float wlen;
+        wv[0] = flat_fwd[0] * fm + right[0] * sm;
+        wv[1] = flat_fwd[1] * fm + right[1] * sm;
+        wv[2] = 0.0f;
+        wlen = VectorLength(wv);
+        if (wlen > 300.0f)
+        {
+            VectorScale(wv, 300.0f / wlen, wv);
+            wlen = 300.0f;
+        }
+        if (ent->groundentity)
+        {
+            ent->velocity[0] = wv[0];
+            ent->velocity[1] = wv[1];
+            if (cmd->upmove > 0)
+            {
+                ent->velocity[2] = 270.0f;
+                ent->groundentity = NULL;
+            }
+        }
+        else
+        {
+            /* Exact Quake 2 / kpded2 pm_airaccelerate=0 -> PM_Accelerate(wishdir, wishspeed, 1.0f)! */
+            if (wlen > 0.1f)
+            {
+                float cur_spd, add_spd, acc_spd;
+                VectorScale(wv, 1.0f / wlen, wd);
+                cur_spd = ent->velocity[0] * wd[0] + ent->velocity[1] * wd[1];
+                add_spd = wlen - cur_spd;
+                if (add_spd > 0.0f)
+                {
+                    acc_spd = 1.0f * dt * wlen;
+                    if (acc_spd > add_spd) acc_spd = add_spd;
+                    ent->velocity[0] += acc_spd * wd[0];
+                    ent->velocity[1] += acc_spd * wd[1];
+                }
+            }
+            ent->velocity[2] -= 800.0f * dt;
+        }
+    }
+
+    {
+        vec3_t start_pos, dst, clipped_vel;
+        int iter;
+        float time_left = dt;
+        VectorCopy(ent->s.origin, start_pos);
+        VectorCopy(ent->velocity, clipped_vel);
+
+        for (iter = 0; iter < 3 && time_left > 1e-4f; iter++)
+        {
+            VectorMA(ent->s.origin, time_left, clipped_vel, dst);
+            tr = gi.trace(ent->s.origin, ent->mins, ent->maxs, dst, ent, MASK_PLAYERSOLID);
+            VectorCopy(tr.endpos, ent->s.origin);
+            if (tr.fraction >= 1.0f) break;
+            time_left *= (1.0f - tr.fraction);
+            {
+                float backoff = DotProduct(clipped_vel, tr.plane.normal);
+                if (backoff < 0.0f)
+                {
+                    clipped_vel[0] -= tr.plane.normal[0] * backoff;
+                    clipped_vel[1] -= tr.plane.normal[1] * backoff;
+                    clipped_vel[2] -= tr.plane.normal[2] * backoff;
+                }
+            }
+        }
+
+        /* 18u STEPSIZE lift */
+        {
+            float direct_xy = sqrtf((ent->s.origin[0] - start_pos[0]) * (ent->s.origin[0] - start_pos[0]) +
+                                    (ent->s.origin[1] - start_pos[1]) * (ent->s.origin[1] - start_pos[1]));
+            float want_xy = sqrtf(ent->velocity[0] * ent->velocity[0] + ent->velocity[1] * ent->velocity[1]) * dt;
+            if (want_xy > 0.5f && direct_xy < want_xy * 0.85f)
+            {
+                VectorCopy(start_pos, step_up);
+                step_up[2] += 18.0f;
+                tr = gi.trace(start_pos, ent->mins, ent->maxs, step_up, ent, MASK_PLAYERSOLID);
+                VectorCopy(tr.endpos, step_up);
+                VectorSet(step_fwd, step_up[0] + ent->velocity[0] * dt, step_up[1] + ent->velocity[1] * dt, step_up[2]);
+                tr = gi.trace(step_up, ent->mins, ent->maxs, step_fwd, ent, MASK_PLAYERSOLID);
+                VectorCopy(tr.endpos, step_fwd);
+                VectorSet(step_dn, step_fwd[0], step_fwd[1], step_fwd[2] - 18.0f);
+                tr = gi.trace(step_fwd, ent->mins, ent->maxs, step_dn, ent, MASK_PLAYERSOLID);
+                {
+                    float step_xy = sqrtf((tr.endpos[0] - start_pos[0]) * (tr.endpos[0] - start_pos[0]) +
+                                          (tr.endpos[1] - start_pos[1]) * (tr.endpos[1] - start_pos[1]));
+                    if (step_xy > direct_xy + 0.25f)
+                        VectorCopy(tr.endpos, ent->s.origin);
+                }
+            }
+        }
+        VectorCopy(clipped_vel, ent->velocity);
+    }
+
+    {
+        vec3_t down;
+        VectorSet(down, ent->s.origin[0], ent->s.origin[1], ent->s.origin[2] - 0.5f);
+        tr = gi.trace(ent->s.origin, ent->mins, ent->maxs, down, ent, MASK_PLAYERSOLID);
+        if (tr.fraction < 1.0f && tr.plane.normal[2] >= 0.7f && ent->velocity[2] <= 50.0f)
+        {
+            ent->groundentity = tr.ent ? tr.ent : g_test_world;
+            if (ent->velocity[2] < 0.0f) ent->velocity[2] = 0.0f;
+        }
+        else
+        {
+            ent->groundentity = NULL;
+        }
+    }
+}
+
+/* Scenario for TEST 35: Exact vip_no_mercy.bsp ladders b#934 (flush), b#950 (32u parapet), b#962 (flush) */
+static trace_t trace_vip_no_mercy_ladders(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *passent, int mask)
+{
+    static const float nm_ladders[][6] = {
+        {   301.0f,   896.0f, -688.0f,   345.0f,   903.0f, -512.0f }, /* b#934: facing -Y */
+        { -1031.0f,  -363.0f, -496.0f, -1024.0f,  -319.0f, -288.0f }, /* b#950: facing +X */
+        {  -363.0f, -1047.0f, -688.0f,  -319.0f, -1040.0f, -512.0f }  /* b#962: facing +Y */
+    };
+    static const float nm_solids[][6] = {
+        /* b#934 region: lower floor Z=-688 & flush wall/deck b#169 Y=[448,896], Z=[-1024,-512] */
+        {   100.0f,   896.0f, -720.0f,   600.0f,  1200.0f, -688.0f },
+        {   100.0f,   448.0f, -720.0f,   600.0f,   896.0f, -512.0f },
+        /* b#950 region: lower floor Z=-496, 32u parapet b#553 X=[-1024,-1000], Z=[-320,-288], roof X=[-1000,-700], Z=[-520,-320] */
+        { -1300.0f,  -600.0f, -520.0f, -1024.0f,  -100.0f, -496.0f },
+        { -1024.0f,  -600.0f, -520.0f, -1000.0f,  -100.0f, -288.0f },
+        { -1000.0f,  -600.0f, -520.0f,  -700.0f,  -100.0f, -320.0f },
+        /* b#962 region: lower floor Z=-688 & flush wall/deck b#870 Y=[-1040,-640], Z=[-1024,-512] */
+        {  -600.0f, -1300.0f, -720.0f,   500.0f, -1040.0f, -688.0f },
+        {  -600.0f, -1040.0f, -720.0f,   500.0f,  -640.0f, -512.0f }
+    };
+    trace_t tr;
+    float best_t = 1.0f;
+    vec3_t best_norm = { 0, 0, 0 };
+    qboolean best_ss = false;
+    int best_contents = 0;
+    int i;
+    (void)passent;
+
+    memset(&tr, 0, sizeof(tr));
+    tr.fraction = 1.0f;
+    VectorCopy(end, tr.endpos);
+
+    if (mask & (MASK_SOLID | MASK_PLAYERSOLID | MASK_SHOT | MASK_OPAQUE))
+    {
+        for (i = 0; i < (int)(sizeof(nm_solids) / sizeof(nm_solids[0])); i++)
+        {
+            if (test_clip_aabb(start, mins, maxs, end, nm_solids[i], &best_t, best_norm, &best_ss))
+                best_contents = CONTENTS_SOLID;
+        }
+    }
+    if (mask & CONTENTS_LADDER)
+    {
+        for (i = 0; i < (int)(sizeof(nm_ladders) / sizeof(nm_ladders[0])); i++)
+        {
+            if (test_clip_aabb(start, mins, maxs, end, nm_ladders[i], &best_t, best_norm, &best_ss))
+                best_contents = CONTENTS_LADDER;
+        }
+    }
+    if (best_contents)
+    {
+        tr.fraction = best_t;
+        tr.startsolid = best_ss;
+        tr.allsolid = best_ss;
+        tr.endpos[0] = start[0] + (end[0] - start[0]) * best_t;
+        tr.endpos[1] = start[1] + (end[1] - start[1]) * best_t;
+        tr.endpos[2] = start[2] + (end[2] - start[2]) * best_t;
+        VectorCopy(best_norm, tr.plane.normal);
+        tr.contents = best_contents;
+        tr.ent = g_test_world;
+    }
+    return tr;
+}
+
+/* Scenario for TEST 37A: Exact vip_imswat2.bsp truck around trigger_vip (X=[1424,1520], Y=[-1484,-1380], Z=[-96,-40]) */
+static trace_t trace_vip_imswat2_truck(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *passent, int mask)
+{
+    static const float trk_solids[][6] = {
+        /* Street floor at Z=-136 */
+        { 1100.0f, -1900.0f, -160.0f, 1850.0f, -1000.0f, -136.0f },
+        /* Truck bed floor b#76/83/86 at Z=-101 (+35u above street) */
+        { 1408.0f, -1520.0f, -136.0f, 1536.0f, -1380.0f, -101.0f },
+        /* Solid West truck side wall */
+        { 1408.0f, -1520.0f, -101.0f, 1424.0f, -1380.0f,  -15.0f },
+        /* Solid East truck side wall */
+        { 1520.0f, -1520.0f, -101.0f, 1536.0f, -1380.0f,  -15.0f },
+        /* Solid South front truck cab */
+        { 1408.0f, -1662.0f, -136.0f, 1536.0f, -1484.0f,  -15.0f },
+        /* Truck roof b#105/148 at Z=[-21,-15] (80u interior headroom above Z=-101) */
+        { 1408.0f, -1520.0f,  -21.0f, 1536.0f, -1380.0f,  -15.0f },
+        /* Open North rear door wings b#1836 / b#1842 extending North to Y=-1298 */
+        { 1420.0f, -1380.0f, -101.0f, 1428.0f, -1298.0f,  -21.0f },
+        { 1516.0f, -1380.0f, -101.0f, 1524.0f, -1298.0f,  -21.0f }
+    };
+    trace_t tr;
+    float best_t = 1.0f;
+    vec3_t best_norm = { 0, 0, 0 };
+    qboolean best_ss = false;
+    int i;
+    (void)passent; (void)mask;
+
+    memset(&tr, 0, sizeof(tr));
+    tr.fraction = 1.0f;
+    VectorCopy(end, tr.endpos);
+    for (i = 0; i < (int)(sizeof(trk_solids) / sizeof(trk_solids[0])); i++)
+        test_clip_aabb(start, mins, maxs, end, trk_solids[i], &best_t, best_norm, &best_ss);
+    if (best_t < 1.0f || best_ss)
+    {
+        tr.fraction = best_t;
+        tr.startsolid = best_ss;
+        tr.allsolid = best_ss;
+        tr.endpos[0] = start[0] + (end[0] - start[0]) * best_t;
+        tr.endpos[1] = start[1] + (end[1] - start[1]) * best_t;
+        tr.endpos[2] = start[2] + (end[2] - start[2]) * best_t;
+        VectorCopy(best_norm, tr.plane.normal);
+        tr.contents = CONTENTS_SOLID;
+        tr.ent = g_test_world;
+    }
+    return tr;
+}
+
+/* Scenario for TEST 37B: Exact vip_no_mercy.bsp helicopter around trigger_vip (X=[-656,-532], Y=[-136,-16], Z=[-102,-2]) */
+static edict_t *g_nm_door_e = NULL;
+static edict_t *g_nm_door_w = NULL;
+
+static trace_t trace_vip_no_mercy_heli(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *passent, int mask)
+{
+    static const float heli_solids[][6] = {
+        /* Roof deck b#370 at Z=-144 */
+        { -1000.0f, -400.0f, -180.0f, -200.0f,  200.0f, -144.0f },
+        /* Helicopter cabin floor b#60 at Z=-103 (+41.0u above roof!) */
+        {  -660.0f, -144.0f, -144.0f, -528.0f,  -12.0f, -103.0f },
+        /* Helicopter ceiling b#59 at Z=[17,21] */
+        {  -660.0f, -144.0f,   17.0f, -528.0f,  -12.0f,   21.0f },
+        /* Solid North cabin rear wall & South nose wall */
+        {  -660.0f,  -16.0f, -103.0f, -528.0f,    0.0f,   17.0f },
+        {  -660.0f, -156.0f, -103.0f, -528.0f, -140.0f,   17.0f },
+        /* Solid East/West rear fuselage walls b#65/66 at Y=[-70,-16] (doors are off-center at Y=[-140,-70]!) */
+        {  -532.0f,  -70.0f, -103.0f, -524.0f,  -16.0f,   17.0f },
+        {  -664.0f,  -70.0f, -103.0f, -656.0f,  -16.0f,   17.0f }
+    };
+    trace_t tr;
+    float best_t = 1.0f;
+    vec3_t best_norm = { 0, 0, 0 };
+    qboolean best_ss = false;
+    edict_t *best_ent = NULL;
+    int i;
+    (void)mask;
+
+    memset(&tr, 0, sizeof(tr));
+    tr.fraction = 1.0f;
+    VectorCopy(end, tr.endpos);
+    for (i = 0; i < (int)(sizeof(heli_solids) / sizeof(heli_solids[0])); i++)
+    {
+        if (test_clip_aabb(start, mins, maxs, end, heli_solids[i], &best_t, best_norm, &best_ss))
+            best_ent = g_test_world;
+    }
+    if (g_nm_door_e && g_nm_door_e->inuse && g_nm_door_e->solid != SOLID_NOT && passent != g_nm_door_e)
+    {
+        float b[6] = { g_nm_door_e->absmin[0], g_nm_door_e->absmin[1], g_nm_door_e->absmin[2],
+                       g_nm_door_e->absmax[0], g_nm_door_e->absmax[1], g_nm_door_e->absmax[2] };
+        if (test_clip_aabb(start, mins, maxs, end, b, &best_t, best_norm, &best_ss))
+            best_ent = g_nm_door_e;
+    }
+    if (g_nm_door_w && g_nm_door_w->inuse && g_nm_door_w->solid != SOLID_NOT && passent != g_nm_door_w)
+    {
+        float b[6] = { g_nm_door_w->absmin[0], g_nm_door_w->absmin[1], g_nm_door_w->absmin[2],
+                       g_nm_door_w->absmax[0], g_nm_door_w->absmax[1], g_nm_door_w->absmax[2] };
+        if (test_clip_aabb(start, mins, maxs, end, b, &best_t, best_norm, &best_ss))
+            best_ent = g_nm_door_w;
+    }
+    if (best_ent)
+    {
+        tr.fraction = best_t;
+        tr.startsolid = best_ss;
+        tr.allsolid = best_ss;
+        tr.endpos[0] = start[0] + (end[0] - start[0]) * best_t;
+        tr.endpos[1] = start[1] + (end[1] - start[1]) * best_t;
+        tr.endpos[2] = start[2] + (end[2] - start[2]) * best_t;
+        VectorCopy(best_norm, tr.plane.normal);
+        tr.contents = CONTENTS_SOLID;
+        tr.ent = best_ent;
+    }
+    return tr;
+}
+
+/* Scenario for TEST 38B: func_wall, opaque CONTENTS_WINDOW, translucent glass & solid-behind-glass */
+static int g_item9_mode = 0;
+static csurface_t g_surf_opaque = { "opaque_shutter", 0, 0 };
+static csurface_t g_surf_glass  = { "clear_glass", SURF_TRANS33, 0 };
+
+static trace_t trace_item9_occlusion(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *passent, int mask)
+{
+    static const float wall_mid[6]  = { 120.0f, -100.0f, -200.0f, 136.0f, 100.0f, 300.0f };
+    static const float wall_back[6] = { 210.0f, -100.0f, -200.0f, 226.0f, 100.0f, 300.0f };
+    trace_t tr;
+    float best_t = 1.0f;
+    vec3_t best_norm = { 0, 0, 0 };
+    qboolean best_ss = false;
+    int hit_kind = 0; /* 1=solid func_wall, 2=opaque window, 3=translucent glass */
+    (void)passent;
+
+    memset(&tr, 0, sizeof(tr));
+    tr.fraction = 1.0f;
+    VectorCopy(end, tr.endpos);
+
+    if (g_item9_mode == 1 && (mask & MASK_OPAQUE))
+    {
+        if (test_clip_aabb(start, mins, maxs, end, wall_mid, &best_t, best_norm, &best_ss))
+            hit_kind = 1;
+    }
+    else if (g_item9_mode == 2 && (mask & CONTENTS_WINDOW))
+    {
+        if (test_clip_aabb(start, mins, maxs, end, wall_mid, &best_t, best_norm, &best_ss))
+            hit_kind = 2;
+    }
+    else if (g_item9_mode == 3 && (mask & CONTENTS_WINDOW))
+    {
+        if (test_clip_aabb(start, mins, maxs, end, wall_mid, &best_t, best_norm, &best_ss))
+            hit_kind = 3;
+    }
+    else if (g_item9_mode == 4)
+    {
+        if ((mask & CONTENTS_WINDOW) &&
+            test_clip_aabb(start, mins, maxs, end, wall_mid, &best_t, best_norm, &best_ss))
+            hit_kind = 3;
+        if ((mask & MASK_OPAQUE) &&
+            test_clip_aabb(start, mins, maxs, end, wall_back, &best_t, best_norm, &best_ss))
+            hit_kind = 1;
+    }
+
+    if (hit_kind)
+    {
+        tr.fraction = best_t;
+        tr.startsolid = best_ss;
+        tr.allsolid = best_ss;
+        tr.endpos[0] = start[0] + (end[0] - start[0]) * best_t;
+        tr.endpos[1] = start[1] + (end[1] - start[1]) * best_t;
+        tr.endpos[2] = start[2] + (end[2] - start[2]) * best_t;
+        VectorCopy(best_norm, tr.plane.normal);
+        tr.ent = g_test_world;
+        if (hit_kind == 1)
+        {
+            tr.contents = CONTENTS_SOLID;
+            tr.surface = &g_surf_opaque;
+        }
+        else if (hit_kind == 2)
+        {
+            tr.contents = CONTENTS_WINDOW;
+            tr.surface = &g_surf_opaque;
+        }
+        else
+        {
+            tr.contents = CONTENTS_WINDOW;
+            tr.surface = &g_surf_glass;
+        }
+    }
+    return tr;
+}
+
+static void reset_world(int gametype)
+{
+    int i;
+    memset(mock_edicts, 0, sizeof(mock_edicts));
+    memset(mock_clients, 0, sizeof(mock_clients));
+    memset(jb_bots, 0, sizeof(jb_bots));
+    memset(&level, 0, sizeof(level));
+    mock_edicts[0].inuse = true;
+    mock_edicts[0].classname = "worldspawn";
+    level.crash_gametype = gametype;
+    level.time = 10.0f;
+    level.framenum = 100;
+    globals.num_edicts = 48;
+    for (i = 0; i < MAX_CLIENTS; i++)
+    {
+        jb_bots[i].flank_partner = -1;
+        jb_bots[i].cur_node = -1;
+        jb_bots[i].prev_node = -1;
+        jb_bots[i].goal_item_idx = -1;
+        jb_bots[i].goal_best_dist = 1e9f;
+    }
+}
+
+static void equip_weapon(edict_t *ent, const char *weap_name, const char *ammo_name, int clip, int reserve)
+{
+    gitem_t *w = FindItem((char *)weap_name);
+    gitem_t *a = ammo_name ? FindItem((char *)ammo_name) : NULL;
+    if (w)
+    {
+        ent->client->pers.inventory[ITEM_INDEX(w)] = 1;
+        ent->client->pers.weapon = w;
+        ent->client->weaponstate = WEAPON_READY;
+        ent->client->pers.weapon_clip[QweryClipIndex(w)] = clip;
+    }
+    if (a)
+    {
+        ent->client->pers.inventory[ITEM_INDEX(a)] = reserve;
+        ent->client->ammo_index = ITEM_INDEX(a);
+    }
+}
+
 int main(void)
 {
     jb_crash_sitrep_t sr;
@@ -5014,12 +5495,504 @@ int main(void)
         printf("  33 bom_550hope b#1527 floating ladder (no crawl-under, broad +Y lock, guardrail rim dismount & hole exit): OK!\n");
     }
 
+    /* =========================================================================
+     * TEST 35: Item 2 — vip_no_mercy.bsp Ladders (b#934 flush, b#950 32u parapet, b#962 no-node)
+     *          Full closed-loop kpded2 (sv_easy_ladders=1, pm_airaccelerate=0) climb & top dismount!
+     * ========================================================================= */
+    printf("\n=== TEST 35: Item 2 — vip_no_mercy.bsp Ladders Closed-Loop kpded2 Climb & Top Dismount ===\n");
+    {
+        int c;
+        mock_trace_hook = trace_vip_no_mercy_ladders;
+        jb_nav.nodes = NULL;
+        jb_nav.num_nodes = 0;
+
+        for (c = 0; c < 3; c++)
+        {
+            edict_t *lb;
+            vec3_t target_p, wish_out;
+            int tick;
+            qboolean landed_top = false, fell_off = false;
+            float min_top_z = (c == 1) ? -300.0f : -492.0f;
+
+            if (c == 0)
+            {
+                /* 35A: b#934 flush wall ladder facing -Y with sideways -X next target N286 (Stigma R8 failure!) */
+                lb = setup_player(0, 1, true, CRASH_NORMAL, 323.0f, 922.0f, -664.0f);
+                jb_bots[0].cur_angles[YAW] = 270.0f;
+                VectorSet(target_p, 160.0f, 840.0f, -488.0f);
+            }
+            else if (c == 1)
+            {
+                /* 35B: b#950 32u parapet ladder facing +X with roof target 33u below parapet top (Stigma R9 failure!) */
+                lb = setup_player(0, 1, true, CRASH_NORMAL, -1050.0f, -341.0f, -472.0f);
+                jb_bots[0].cur_angles[YAW] = 0.0f;
+                VectorSet(target_p, -920.0f, -332.0f, -296.0f);
+            }
+            else
+            {
+                /* 35C: b#962 flush wall ladder facing +Y with far sideways +X target & 0 local nodes (KORE R15 failure!) */
+                lb = setup_player(0, 1, true, CRASH_NORMAL, -341.0f, -1066.0f, -664.0f);
+                jb_bots[0].cur_angles[YAW] = 90.0f;
+                VectorSet(target_p, 380.0f, -900.0f, -488.0f);
+            }
+            jb_bots[0].cur_angles[PITCH] = 0.0f;
+            jb_bots[0].path_len = 0;
+            jb_bots[0].path_idx = 0;
+            jb_bots[0].ladder_time = 0.0f;
+            jb_bots[0].ladder_was_climbing = false;
+            jb_bots[0].ladder_fwd_clear = false;
+            VectorCopy(target_p, jb_bots[0].goal_pos);
+
+            for (tick = 0; tick < 140; tick++)
+            {
+                qboolean on_lad_pm = false;
+                int gmode;
+                float turn_spd;
+
+                level.time += 0.1f;
+                memset(&ucmd, 0, sizeof(ucmd));
+                JB_NavSteer(lb, &jb_bots[0], 0.1f, target_p, true, &ucmd, wish_out);
+
+                if (jb_bots[0].ladder_time > 0.0f &&
+                    ((level.time - jb_bots[0].ladder_time) <= 0.10f ||
+                     (!lb->groundentity && jb_bots[0].ladder_was_climbing && jb_bots[0].ladder_fwd_clear &&
+                      (level.time - jb_bots[0].ladder_time) < 0.70f)))
+                {
+                    gmode = JB_GAZE_COMBAT;
+                    turn_spd = 520.0f;
+                }
+                else
+                {
+                    jb_bots[0].ideal_angles[YAW] = JB_AngleMod(vectoyaw(wish_out));
+                    jb_bots[0].ideal_angles[PITCH] = 0.0f;
+                    gmode = JB_GAZE_ALERT;
+                    turn_spd = 420.0f;
+                }
+                JB_SmoothAnglesEx(&jb_bots[0], 0.1f, gmode, turn_spd);
+                sim_kpded2_pmove_step(lb, jb_bots[0].cur_angles, &ucmd, 0.1f, &on_lad_pm);
+
+                if (lb->groundentity && lb->s.origin[2] >= min_top_z)
+                {
+                    if ((c == 0 && lb->s.origin[1] <= 876.0f) ||
+                        (c == 1 && lb->s.origin[0] >= -990.0f) ||
+                        (c == 2 && lb->s.origin[1] >= -1020.0f))
+                    {
+                        landed_top = true;
+                        break;
+                    }
+                }
+                if (landed_top && lb->s.origin[2] < min_top_z - 80.0f)
+                    fell_off = true;
+            }
+            assert(landed_top == true);
+            assert(fell_off == false);
+        }
+        mock_trace_hook = NULL;
+        printf("  35 vip_no_mercy b#934 (flush+sideways), b#950 (32u parapet+low roof), b#962 (no-node+far X): OK!\n");
+    }
+
+    /* =========================================================================
+     * TEST 36: Item 3 — "Hold this ground" Radio Consistency & Sustained Hold
+     * ========================================================================= */
+    printf("\n=== TEST 36: Item 3 — 'Hold this ground' Radio Consistency & Sustained Hold ===\n");
+    {
+        int k;
+        edict_t *site_e = &mock_edicts[25];
+        reset_world(BOMB_MAP);
+        memset(site_e, 0, sizeof(*site_e));
+        site_e->inuse = true;
+        site_e->classname = "trigger_bomb";
+        VectorSet(site_e->absmin, 600, -40, 0);
+        VectorSet(site_e->absmax, 680,  40, 64);
+        JB_CrashLevelInit();
+        JB_CrashOnRoundStart();
+        level.time = jb_cr_round_start_time + 4.0f;
+
+        cs1 = setup_player(0, 1, true, CRASH_NORMAL, 0, 0, 24);
+        cs2 = setup_player(1, 1, true, CRASH_NORMAL, 620, 0, 24);
+        cm1 = setup_player(2, 2, true, CRASH_BOMBHOLDER, -500, 0, 24);
+        cvar_chat.value = 1.0f;
+
+        /* 36A: Team 1 bot pushing/escorting or still 640u away from bomb site MUST NEVER emit "hold"! */
+        jb_bots[0].goal_type = JB_GOAL_CR_ESCORT_VIP;
+        VectorSet(jb_bots[0].goal_pos, 640, 0, 24);
+        JB_CrashBuildSitrep(cs1, &jb_bots[0], &sr);
+        assert(JB_CrashCanCallHold(cs1, &jb_bots[0], &sr) == false);
+
+        jb_bots[0].goal_type = JB_GOAL_CR_HOLD_SITE;
+        VectorSet(jb_bots[0].goal_pos, 640, 0, 24); /* 640u away from site! */
+        assert(JB_CrashCanCallHold(cs1, &jb_bots[0], &sr) == false);
+
+        memset(jb_cr_radio, 0, sizeof(jb_cr_radio));
+        memset(jb_cr_radio_ring, 0, sizeof(jb_cr_radio_ring));
+        for (k = 0; k < 250; k++)
+        {
+            jb_bots[0].cr_next_radio_time = 0.0f;
+            JB_CrashUpdateRadioEmit(cs1, &jb_bots[0], &sr);
+            assert(jb_cr_radio[1].order != JB_CR_RADIO_HOLD);
+        }
+        assert(jb_cr_radio[1].order == JB_CR_RADIO_LETSGO);
+
+        /* 36B: Team 1 anchor ALREADY on-site (<240u) CAN call "hold", locking sustained hold timer! */
+        jb_bots[1].goal_type = JB_GOAL_CR_HOLD_SITE;
+        jb_bots[1].cr_target_site = 0;
+        VectorSet(jb_bots[1].goal_pos, 640, 0, 24);
+        JB_CrashBuildSitrep(cs2, &jb_bots[1], &sr);
+        assert(JB_CrashCanCallHold(cs2, &jb_bots[1], &sr) == true);
+
+        memset(jb_cr_radio, 0, sizeof(jb_cr_radio));
+        memset(jb_cr_radio_ring, 0, sizeof(jb_cr_radio_ring));
+        for (k = 0; k < 400 && jb_bots[1].cr_hold_callout_until <= level.time; k++)
+        {
+            jb_bots[1].cr_next_radio_time = 0.0f;
+            JB_CrashUpdateRadioEmit(cs2, &jb_bots[1], &sr);
+        }
+        assert(jb_cr_radio[1].order == JB_CR_RADIO_HOLD);
+        assert(jb_bots[1].cr_hold_callout_until >= level.time + 7.5f);
+        assert(jb_bots[1].anchor_hold_until == jb_bots[1].cr_hold_callout_until);
+
+        /* Even if wanderer/roam pressure exists, bot honors its own "hold" callout instead of running off! */
+        jb_bots[1].cr_is_wanderer = true;
+        level.time += 1.0f;
+        JB_CrashBuildSitrep(cs2, &jb_bots[1], &sr);
+        assert(JB_CrashSelectGoal(cs2, &jb_bots[1], &sr) == true);
+        assert(jb_bots[1].goal_type == JB_GOAL_CR_HOLD_SITE);
+        assert(jb_cr_dist3d(jb_bots[1].goal_pos, jb_bots[1].cr_hold_callout_pos) < 1.0f);
+
+        /* 36C: Urgent planted bomb with 0 defusers cleanly breaks hold commitment! */
+        armed_bomb = &mock_edicts[26];
+        memset(armed_bomb, 0, sizeof(*armed_bomb));
+        armed_bomb->inuse = true;
+        armed_bomb->classname = "weapon_bomb";
+        armed_bomb->armed = true;
+        armed_bomb->nextthink = level.time + 12.0f;
+        VectorSet(armed_bomb->s.origin, 540, 0, 24); /* Closest to cs2 -> cs2 breaks hold to defuse! */
+        level.bomb_activated = true;
+        JB_CrashBuildSitrep(cs2, &jb_bots[1], &sr);
+        assert(JB_CrashSelectGoal(cs2, &jb_bots[1], &sr) == true);
+        assert(jb_bots[1].goal_type == JB_GOAL_CR_DEFUSE);
+        assert(jb_bots[1].cr_hold_callout_until == 0.0f);
+        printf("  36 'Hold this ground' blocked for pushers/far bots, sustained hold enforced & urgent-defuse override: OK!\n");
+    }
+
+    /* =========================================================================
+     * TEST 37: Item 4 — Enclosed Truck (vip_imswat2) & Helicopter Rotating Doors (vip_no_mercy)
+     * ========================================================================= */
+    printf("\n=== TEST 37: Item 4 — Enclosed Truck Entry (vip_imswat2) & Helicopter Door/Jump (vip_no_mercy) ===\n");
+    {
+        /* 37A: Exact vip_imswat2.bsp truck around trigger_vip */
+        jb_node_t trk_nodes[2];
+        int trk_grid[2];
+        vec3_t resolved_pos;
+        int resolved_node = -1;
+        qboolean needs_jump = false, step_ok = false, haz = false;
+        edict_t *tvip = &mock_edicts[27];
+
+        reset_world(VIP_MAP);
+        memset(trk_nodes, 0, sizeof(trk_nodes));
+        VectorSet(trk_nodes[0].origin, 1572.0f, -1408.0f, -112.0f); /* N106: closer to center, behind SOLID East wall! */
+        trk_nodes[0].type = JB_NODE_WALK;
+        VectorSet(trk_nodes[1].origin, 1480.0f, -1224.0f, -112.0f); /* N58: open North rear approach! */
+        trk_nodes[1].type = JB_NODE_WALK;
+        jb_nav.nodes = trk_nodes;
+        jb_nav.grid_next = trk_grid;
+        jb_nav.num_nodes = 2;
+        VectorSet(jb_nav.bounds_min, 1000.0f, -2000.0f, -200.0f);
+        VectorSet(jb_nav.bounds_max, 2000.0f, -1000.0f,  200.0f);
+        jb_grid_rebuild();
+
+        memset(tvip, 0, sizeof(*tvip));
+        tvip->inuse = true;
+        tvip->classname = "trigger_vip";
+        VectorSet(tvip->absmin, 1424.0f, -1484.0f, -96.0f);
+        VectorSet(tvip->absmax, 1520.0f, -1380.0f, -40.0f);
+
+        mock_trace_hook = trace_vip_imswat2_truck;
+        JB_CrashLevelInit();
+        assert(jb_nav.num_cr_vip_zones == 1);
+        assert(jb_nav.cr_vip_zones[0].enclosed == true);
+        assert(jb_nav.cr_vip_zones[0].num_entries == 1);
+        assert(jb_nav.cr_vip_zones[0].entry_in_dir[0][1] < -0.9f); /* Open North rear pointing South into truck! */
+        assert(jb_nav.cr_vip_zones[0].entry_pos[0][1] > -1310.0f); /* Clear outside open rear door wings! */
+        assert(jb_nav.cr_vip_zones[0].entry_needs_jump[0] == true);
+        assert(jb_nav.cr_vip_zones[0].node == 1); /* Picked N58 at open North back, NOT N106 on solid East wall! */
+
+        /* VIP on East, South, and West solid sides MUST route around to open North approach first! */
+        vip = setup_player(0, 1, true, CRASH_VIP, 1580.0f, -1432.0f, -112.0f);
+        assert(JB_CrashResolveSiteTarget(vip, &jb_nav.cr_vip_zones[0], resolved_pos, &resolved_node, &needs_jump) == true);
+        assert(resolved_pos[1] > -1310.0f && resolved_node == 1 && needs_jump == false);
+
+        VectorSet(vip->s.origin, 1472.0f, -1720.0f, -112.0f); /* South front cab */
+        assert(JB_CrashResolveSiteTarget(vip, &jb_nav.cr_vip_zones[0], resolved_pos, &resolved_node, &needs_jump) == true);
+        assert(resolved_pos[1] > -1310.0f && resolved_node == 1);
+
+        VectorSet(vip->s.origin, 1360.0f, -1432.0f, -112.0f); /* West solid side */
+        assert(JB_CrashResolveSiteTarget(vip, &jb_nav.cr_vip_zones[0], resolved_pos, &resolved_node, &needs_jump) == true);
+        assert(resolved_pos[1] > -1310.0f && resolved_node == 1);
+
+        /* Once aligned outside open North back -> routes straight INTO truck interior + jumpable +35u tailgate! */
+        VectorSet(vip->s.origin, 1472.0f, -1310.0f, -112.0f);
+        assert(JB_CrashResolveSiteTarget(vip, &jb_nav.cr_vip_zones[0], resolved_pos, &resolved_node, &needs_jump) == true);
+        assert(resolved_pos[1] < -1380.0f && resolved_node == -1 && needs_jump == true);
+
+        VectorSet(vip->s.origin, 1472.0f, -1356.0f, -112.0f);
+        jb_probe_dir_water(vip, 270.0f, 84.0f, &step_ok, &haz, NULL, NULL);
+        assert(step_ok == true && haz == false); /* Detects +35u truck tailgate jump! */
+
+        /* 37B: Exact vip_no_mercy.bsp helicopter (+41u cabin floor + off-center rotating doors ent#336/337) */
+        reset_world(VIP_MAP);
+        jb_nav.nodes = NULL;
+        jb_nav.grid_next = NULL;
+        jb_nav.num_nodes = 0;
+
+        memset(tvip, 0, sizeof(*tvip));
+        tvip->inuse = true;
+        tvip->classname = "trigger_vip";
+        VectorSet(tvip->absmin, -656.0f, -136.0f, -102.0f);
+        VectorSet(tvip->absmax, -532.0f,  -16.0f,   -2.0f);
+
+        g_nm_door_e = &mock_edicts[28];
+        memset(g_nm_door_e, 0, sizeof(*g_nm_door_e));
+        g_nm_door_e->inuse = true;
+        g_nm_door_e->classname = "func_door_rotating";
+        g_nm_door_e->solid = SOLID_BSP;
+        g_nm_door_e->activate_flags = ACTIVATE_GENERAL;
+        g_nm_door_e->moveinfo.state = STATE_BOTTOM;
+        VectorSet(g_nm_door_e->absmin, -532.0f, -140.0f, -103.0f);
+        VectorSet(g_nm_door_e->absmax, -528.0f,  -70.0f,   17.0f);
+
+        g_nm_door_w = &mock_edicts[29];
+        memset(g_nm_door_w, 0, sizeof(*g_nm_door_w));
+        g_nm_door_w->inuse = true;
+        g_nm_door_w->classname = "func_door_rotating";
+        g_nm_door_w->solid = SOLID_BSP;
+        g_nm_door_w->activate_flags = ACTIVATE_GENERAL;
+        g_nm_door_w->moveinfo.state = STATE_BOTTOM;
+        VectorSet(g_nm_door_w->absmin, -660.0f, -140.0f, -103.0f);
+        VectorSet(g_nm_door_w->absmax, -656.0f,  -70.0f,   17.0f);
+
+        mock_trace_hook = trace_vip_no_mercy_heli;
+        JB_CrashLevelInit();
+        assert(jb_nav.num_cr_vip_zones == 1);
+        assert(jb_nav.cr_vip_zones[0].enclosed == true);
+        assert(jb_nav.cr_vip_zones[0].num_entries == 2); /* Both E & W off-center doors discovered! */
+        assert(jb_nav.cr_vip_zones[0].entry_has_door[0] == true);
+        assert(jb_nav.cr_vip_zones[0].entry_needs_jump[0] == true);
+        assert(jb_nav.cr_vip_zones[0].entry_pos[0][1] <= -74.0f && jb_nav.cr_vip_zones[0].entry_pos[0][1] >= -136.0f);
+
+        /* Standing on roof outside closed East door -> JB_NavFindBlockingDoor detects elevated ent#336! */
+        vip = setup_player(0, 1, true, CRASH_VIP, -485.0f, -105.0f, -120.0f);
+        jb_bots[0].cur_angles[YAW] = 180.0f;
+        VectorCopy(jb_nav.cr_vip_zones[0].entry_inner[0], jb_bots[0].goal_pos);
+        {
+            vec3_t sdir = { -1.0f, 0.0f, 0.0f }, dctr;
+            edict_t *hit_door = NULL;
+            assert(JB_NavFindBlockingDoor(vip, &jb_bots[0], sdir, sdir, &hit_door, dctr, NULL) == true);
+            assert(hit_door == g_nm_door_e);
+        }
+
+        /* With East door swung open -> jb_probe_dir_water detects +41.0u helicopter floor jump! */
+        g_nm_door_e->solid = SOLID_NOT;
+        VectorSet(vip->s.origin, -508.0f, -105.0f, -120.0f);
+        step_ok = false; haz = false;
+        jb_probe_dir_water(vip, 180.0f, 84.0f, &step_ok, &haz, NULL, NULL);
+        assert(step_ok == true && haz == false); /* Previously failed at 41u because mins.z=16 only cleared 40u! */
+
+        g_nm_door_e = NULL;
+        g_nm_door_w = NULL;
+        mock_trace_hook = NULL;
+        jb_nav.nodes = NULL;
+        jb_nav.num_nodes = 0;
+        printf("  37 vip_imswat2 truck open-back portal (+35u jump, N58>N106) & vip_no_mercy heli doors (+41u jump): OK!\n");
+    }
+
+    /* =========================================================================
+     * TEST 38: Item 9 — Vertical FOV Cone, func_x / Window Occlusion & Reaction Delay
+     * ========================================================================= */
+    printf("\n=== TEST 38: Item 9 — Vertical FOV Cone, func_x / Window Occlusion & Reaction Delay ===\n");
+    {
+        edict_t *bot, *lamp_en;
+        vec3_t p_a = { 0.0f, 0.0f, 22.0f }, p_b = { 300.0f, 0.0f, 22.0f };
+
+        /* 38A: Vertical FOV cone — silent enemy perched high on streetlamp (+292u up, -44 deg pitch) */
+        reset_world(VIP_MAP);
+        mock_trace_hook = NULL;
+        level.time = 10.0f;
+        bot     = setup_player(0, 1, true,  CRASH_NORMAL, 0.0f, 0.0f, -112.0f);
+        lamp_en = setup_player(1, 2, false, CRASH_NORMAL, 300.0f, 0.0f, 180.0f);
+        lamp_en->client->weaponstate = WEAPON_READY;
+        VectorClear(lamp_en->velocity);
+        jb_bots[0].cur_angles[YAW] = 0.0f;
+        jb_bots[0].cur_angles[PITCH] = 0.0f; /* Walking in horizontally! */
+
+        JB_CombatUpdateTarget(bot, &jb_bots[0], 0.1f);
+        assert(jb_bots[0].enemy == NULL); /* Unseen perched high above horizontal vertical FOV! */
+
+        /* Looking UP toward the lamp -> spotted! */
+        jb_bots[0].cur_angles[PITCH] = -35.0f;
+        JB_CombatUpdateTarget(bot, &jb_bots[0], 0.1f);
+        assert(jb_bots[0].enemy == lamp_en);
+
+        /* Reset to horizontal gaze; enemy firing gun from lamp -> heard -> spotted! */
+        jb_bots[0].enemy = NULL;
+        jb_bots[0].last_seen_enemy = NULL;
+        jb_bots[0].cur_angles[PITCH] = 0.0f;
+        lamp_en->client->weaponstate = WEAPON_FIRING;
+        JB_CombatUpdateTarget(bot, &jb_bots[0], 0.1f);
+        assert(jb_bots[0].enemy == lamp_en);
+
+        /* Reset to horizontal gaze; silent enemy hurts us -> last_attacker -> spotted! */
+        jb_bots[0].enemy = NULL;
+        jb_bots[0].last_seen_enemy = NULL;
+        lamp_en->client->weaponstate = WEAPON_READY;
+        jb_bots[0].last_attacker = lamp_en;
+        jb_bots[0].last_hurt_time = level.time;
+        JB_CombatUpdateTarget(bot, &jb_bots[0], 0.1f);
+        assert(jb_bots[0].enemy == lamp_en);
+
+        /* 38B: func_wall / opaque CONTENTS_WINDOW / translucent glass / solid-behind-glass LOS */
+        mock_trace_hook = trace_item9_occlusion;
+        g_item9_mode = 1; /* Solid func_wall */
+        assert(JB_NavHasVisionLOS(p_a, p_b, bot, lamp_en) == false);
+        g_item9_mode = 2; /* Opaque CONTENTS_WINDOW (no SURF_TRANS*) */
+        assert(JB_NavHasVisionLOS(p_a, p_b, bot, lamp_en) == false);
+        g_item9_mode = 3; /* Translucent glass (SURF_TRANS33) with clear air behind */
+        assert(JB_NavHasVisionLOS(p_a, p_b, bot, lamp_en) == true);
+        g_item9_mode = 4; /* Translucent glass with solid func_wall behind it -> MUST STILL BLOCK! */
+        assert(JB_NavHasVisionLOS(p_a, p_b, bot, lamp_en) == false);
+        mock_trace_hook = NULL;
+
+        /* 38C: Realistic human reaction / aim-acquisition delay (zero frame-0 snap or pre-fire!) */
+        reset_world(VIP_MAP);
+        level.time = 20.0f;
+        bot     = setup_player(0, 1, true,  CRASH_NORMAL, 0.0f, 0.0f, 24.0f);
+        lamp_en = setup_player(1, 2, false, CRASH_NORMAL, 240.0f, 240.0f, 24.0f); /* +45 deg off-axis! */
+        equip_weapon(bot, "m4a1", "m4a1Ammo", 30, 60);
+        jb_bots[0].cur_angles[YAW] = 0.0f;
+        jb_bots[0].cur_angles[PITCH] = 0.0f;
+        jb_bots[0].ideal_angles[YAW] = 0.0f;
+        jb_bots[0].ideal_angles[PITCH] = 0.0f;
+
+        JB_CombatUpdateTarget(bot, &jb_bots[0], 0.1f);
+        assert(jb_bots[0].enemy == lamp_en);
+        assert(jb_bots[0].enemy_first_seen == 20.0f);
+        assert(jb_bots[0].enemy_acq_delay >= 0.20f);
+
+        /* Frame 0 (initial perception beat): NO snap of ideal_angles AND NO firing! */
+        memset(&ucmd, 0, sizeof(ucmd));
+        JB_CombatAimAndFire(bot, &jb_bots[0], 0.1f, &ucmd);
+        assert((ucmd.buttons & BUTTON_ATTACK) == 0);
+        assert(fabsf(jb_bots[0].ideal_angles[YAW] - 0.0f) < 0.1f);
+
+        /* Mid-acquisition (55% of delay): turns toward enemy, STILL holds fire! */
+        level.time = 20.0f + jb_bots[0].enemy_acq_delay * 0.55f;
+        memset(&ucmd, 0, sizeof(ucmd));
+        JB_CombatAimAndFire(bot, &jb_bots[0], 0.1f, &ucmd);
+        assert((ucmd.buttons & BUTTON_ATTACK) == 0);
+        assert(jb_bots[0].ideal_angles[YAW] > 20.0f);
+
+        /* Past reaction delay with aligned crosshair -> opens fire cleanly! */
+        level.time = 20.0f + jb_bots[0].enemy_acq_delay + 0.05f;
+        jb_bots[0].cur_angles[YAW] = 45.0f;
+        memset(&ucmd, 0, sizeof(ucmd));
+        JB_CombatAimAndFire(bot, &jb_bots[0], 0.1f, &ucmd);
+        assert((ucmd.buttons & BUTTON_ATTACK) != 0);
+        printf("  38 Vertical FOV (lamp unseen horizontally, seen on pitch/gunfire/hurt), func_*/window LOS & reaction delay: OK!\n");
+    }
+
+    /* =========================================================================
+     * TEST 39: Item 10 — Off-Graph Courtyard Re-Entry, Wide-Orbit Watchdog & 4-Node Cycle Breaker
+     * ========================================================================= */
+    printf("\n=== TEST 39: Item 10 — Courtyard Graph Re-Entry, Wide-Orbit Watchdog & 4-Node Cycle Breaker ===\n");
+    {
+        jb_node_t cy_nodes[5];
+        int cy_grid[5];
+        int t;
+        edict_t *louie;
+
+        reset_world(VIP_MAP);
+        mock_trace_hook = NULL;
+        memset(cy_nodes, 0, sizeof(cy_nodes));
+        /* Mirror vip_imswat2 courtyard: ONLY N0 (N14) sits at courtyard door (-512, 50, -40);
+         * N1..N4 form a 4-node square loop outside the courtyard! */
+        VectorSet(cy_nodes[0].origin, -512.0f,  50.0f, -40.0f); cy_nodes[0].type = JB_NODE_WALK; cy_nodes[0].num_edges = 2;
+        VectorSet(cy_nodes[1].origin, -512.0f, -200.0f, -40.0f); cy_nodes[1].type = JB_NODE_WALK; cy_nodes[1].num_edges = 2;
+        VectorSet(cy_nodes[2].origin, -700.0f, -200.0f, -40.0f); cy_nodes[2].type = JB_NODE_WALK; cy_nodes[2].num_edges = 2;
+        VectorSet(cy_nodes[3].origin, -700.0f,  -40.0f, -40.0f); cy_nodes[3].type = JB_NODE_WALK; cy_nodes[3].num_edges = 2;
+        VectorSet(cy_nodes[4].origin, 1480.0f, -1224.0f, -112.0f); cy_nodes[4].type = JB_NODE_WALK; cy_nodes[4].num_edges = 1;
+        jb_nav.nodes = cy_nodes;
+        jb_nav.grid_next = cy_grid;
+        jb_nav.num_nodes = 5;
+        VectorSet(jb_nav.bounds_min, -1000.0f, -1600.0f, -200.0f);
+        VectorSet(jb_nav.bounds_max,  2000.0f,   800.0f,  200.0f);
+        jb_grid_rebuild();
+
+        /* 39A: Louie off-graph in courtyard at (200, 350, -40) -> 770u from N0! */
+        louie = setup_player(0, 1, true, CRASH_VIP, 200.0f, 350.0f, -40.0f);
+        jb_bots[0].goal_type = JB_GOAL_CR_VIP_ESCAPE;
+        VectorSet(jb_bots[0].goal_pos, 1480.0f, -1224.0f, -112.0f);
+        jb_bots[0].cur_node = JB_NavFindNearestNode(louie->s.origin, 220.0f, true, louie);
+        assert(jb_bots[0].cur_node == -1); /* Beyond normal 220u search radius! */
+        assert(JB_NavFindGraphReentryNode(louie, &jb_bots[0], jb_bots[0].goal_pos, 4) == 0); /* Finds courtyard door N0! */
+
+        /* 39B: 16-sample wide-orbit watchdog catches 800x360 courtyard orbiting over 14s WITHOUT blacklisting VIP escape! */
+        JB_NavResetBoxTrap(&jb_bots[0], louie->s.origin);
+        JB_NavResetMacroLoop(&jb_bots[0], louie->s.origin);
+        jb_bots[0].stuck_ref_time = level.time;
+        VectorCopy(louie->s.origin, jb_bots[0].stuck_ref_pos);
+        jb_bots[0].macro_loop_breaks = 0;
+
+        for (t = 1; t <= 16; t++)
+        {
+            float ang = (float)t * (2.0f * 3.14159265f / 7.0f);
+            level.time += 1.0f;
+            louie->s.origin[0] = 50.0f + cosf(ang) * 320.0f;
+            louie->s.origin[1] = 240.0f + sinf(ang) * 160.0f;
+            jb_update_stuck(louie, &jb_bots[0], 0.1f, true, false, 0.0f);
+            if (jb_bots[0].macro_loop_breaks > 0)
+                break;
+        }
+        assert(jb_bots[0].macro_loop_breaks >= 1);
+        assert(jb_bots[0].escape_until > level.time);
+        assert(jb_bots[0].escape_dir[0] < -0.5f); /* Escape heading points West back toward courtyard exit N0! */
+        assert(JB_NavIsGoalBlacklisted(&jb_bots[0], -1, NULL, jb_bots[0].goal_pos) == false); /* Mandatory VIP goal NEVER blacklisted! */
+
+        /* 39C: Non-mandatory 4-node square cycle A->B->C->D->A->B->C->D taboos all 4 loop nodes! */
+        {
+            static const int seq[8] = { 0, 1, 2, 3, 0, 1, 2, 3 };
+            edict_t *roam = setup_player(1, 2, true, CRASH_NORMAL, -512.0f, 50.0f, -40.0f);
+            jb_bots[1].goal_type = JB_GOAL_EXPLORE;
+            VectorSet(jb_bots[1].goal_pos, 1480.0f, -1224.0f, -112.0f);
+            JB_NavResetBoxTrap(&jb_bots[1], roam->s.origin);
+            JB_NavResetMacroLoop(&jb_bots[1], roam->s.origin);
+            jb_bots[1].stuck_ref_time = level.time;
+            VectorCopy(roam->s.origin, jb_bots[1].stuck_ref_pos);
+            for (t = 0; t < 8; t++)
+            {
+                level.time += 0.9f;
+                jb_bots[1].cur_node = seq[t];
+                VectorCopy(cy_nodes[seq[t]].origin, roam->s.origin);
+                jb_update_stuck(roam, &jb_bots[1], 0.1f, true, false, 0.0f);
+            }
+            assert(JB_NavIsTaboo(&jb_bots[1], 0) == true);
+            assert(JB_NavIsTaboo(&jb_bots[1], 1) == true);
+            assert(JB_NavIsTaboo(&jb_bots[1], 2) == true);
+            assert(JB_NavIsTaboo(&jb_bots[1], 3) == true);
+            assert(JB_NavIsGoalBlacklisted(&jb_bots[1], -1, NULL, jb_bots[1].goal_pos) == true);
+        }
+
+        jb_nav.nodes = NULL;
+        jb_nav.grid_next = NULL;
+        jb_nav.num_nodes = 0;
+        printf("  39 Off-graph courtyard re-entry (770u->N0), wide-orbit watchdog (mandatory safe) & 4-node cycle breaker: OK!\n");
+    }
+
 #ifdef _WIN32
     printf("\n=== TESTS 23-31 & 34: Live GetGameAPI End-to-End Verification on BOTH Crash DLLs ===\n");
     run_live_dll_suite("JoyBots Crash", "build-crash\\gamex86.dll", true);
     run_live_dll_suite("KPX Crash",     "C:\\Repos\\kpx\\deps\\crash\\build-kpx\\gamex86_kpx.dll", false);
 #endif
 
-    printf("\nALL 34 CRASH 0.6 + JOYBOTS & LIVE DUAL-DLL UNIT TESTS PASSED!\n");
+    printf("\nALL 39 CRASH 0.6 + JOYBOTS & LIVE DUAL-DLL UNIT TESTS PASSED!\n");
     return 0;
 }

@@ -333,6 +333,8 @@ void SP_pistol_mod_reload (edict_t *self);
 
 void SP_misc_model(edict_t *self);
 void misc_model_droptofloor(edict_t *self);
+void SP_christmas_snowman_thug (edict_t *self);
+void SP_christmas_snowman_runt (edict_t *self);
 
 void SP_trigger_unlock (edict_t *self);
 
@@ -726,6 +728,8 @@ spawn_t	spawns[] = {
 	{"dm_safebag", SP_dm_safebag},
 	{"dm_props_banner", SP_dm_props_banner},
 	{"misc_model", SP_misc_model}, //hypov8 add misc_model
+	{"christmas_snowman_thug", SP_christmas_snowman_thug}, // KPX: Crash Xmas compatibility
+	{"christmas_snowman_runt", SP_christmas_snowman_runt}, // KPX: Crash Xmas compatibility
 
 	{NULL, NULL}
 };

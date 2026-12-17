@@ -1088,6 +1088,7 @@ extern	cvar_t	*jb_crash_bot_vip;
 extern	cvar_t	*jb_crash_bot_bomb;
 extern	cvar_t	*crash_weap_order;
 extern	cvar_t	*crash_round_hold;
+extern	cvar_t	*sv_no_weapon_rng;
 
 void KPX_CrashBal_Init (void);
 void KPX_CrashBal_OnMapStart (void);
@@ -1425,6 +1426,7 @@ void MoveClientToCutSceneCamera (edict_t *camera, int fov);
 
 // MH:
 void UpdateRadarHUD (edict_t *ent);
+qboolean Crash_ShouldShowRadar (edict_t *ent);
 void SetExtendedHUD(edict_t *ent, char *string, qboolean reliable);
 
 //
@@ -1644,6 +1646,7 @@ typedef struct
 	int			scoreboard_frame; // MH: added to avoid multiple scoreboard updates and overflows
 	int			radarhint;	// MH: radar key display
 	qboolean	kpx_hold_sent;	// KPX: pre-round hold countdown active on client
+	qboolean	kpx_cradar_sent;	// KPX: smooth vector radar active on client (for instant off teardown)
 
 	int			checktime;	// MH: time for cvar checks
 
@@ -1812,6 +1815,9 @@ struct gclient_s
 	float		kpx_kick_sprint_frac;
 	int			kpx_kick_hit_count;
 	edict_t		*kpx_kick_hits[8];
+	int			kpx_burst_shot;
+	int			kpx_shot_seq;
+	int			kpx_last_shot_frame;
 
 	/* KPX Layer B 32-bit 29.3 pmove state (must remain at the end of gclient_s for v3 ABI compatibility) */
 	kpx_pmove_coords_t	kpx_pmove;

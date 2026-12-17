@@ -97,14 +97,34 @@ static qboolean jb_can_see(edict_t *self, edict_t *other)
     return jb_find_visible_target_z(self, other, NULL);
 }
 
-static qboolean jb_in_fov(edict_t *self, jb_bot_t *b, vec3_t target_pos, float half_fov_deg)
+static qboolean jb_in_fov(edict_t *self, jb_bot_t *b, vec3_t target_pos, float half_hfov_deg, float half_vfov_deg)
 {
-    vec3_t dir;
-    float target_yaw, dyaw;
-    VectorSubtract(target_pos, self->s.origin, dir);
+    vec3_t eye, targ, dir;
+    float target_yaw, dyaw, horiz, target_pitch, cur_pitch, dpitch;
+    float eff_vfov = half_vfov_deg;
+
+    VectorCopy(self->s.origin, eye);
+    eye[2] += (self->viewheight > 4) ? (float)self->viewheight : 22.0f;
+    VectorCopy(target_pos, targ);
+    targ[2] += 12.0f;
+    VectorSubtract(targ, eye, dir);
+
     target_yaw = vectoyaw(dir);
     dyaw = fabsf(JB_AngleDiff(target_yaw, b->cur_angles[YAW]));
-    return (dyaw <= half_fov_deg) ? true : false;
+    if (dyaw > half_hfov_deg)
+        return false;
+
+    /* Enforce realistic vertical FOV relative to the bot's CURRENT actual view pitch!
+     * Walking into a room looking horizontally (pitch ~0) MUST NOT auto-spot silent enemies
+     * perched steeply overhead on streetlamps/rafters unless the bot looks up, hears them,
+     * takes damage, or has recent combat memory! */
+    horiz = sqrtf(dir[0] * dir[0] + dir[1] * dir[1]);
+    target_pitch = (horiz > 1.0f || fabsf(dir[2]) > 1.0f) ? (-atan2f(dir[2], horiz) * (180.0f / JB_PI)) : 0.0f;
+    cur_pitch = JB_AngleDiff(b->cur_angles[PITCH], 0.0f);
+    if (dir[2] > 96.0f && cur_pitch > -14.0f && eff_vfov > 26.0f)
+        eff_vfov = 26.0f;
+    dpitch = fabsf(target_pitch - cur_pitch);
+    return (dpitch <= eff_vfov) ? true : false;
 }
 
 static int jb_count_alive_players(void)
@@ -265,13 +285,15 @@ void JB_CombatUpdateTarget(edict_t *bot_ent, jb_bot_t *b, float dt)
             }
         }
 
-        /* Honest perception cone: front ~130 deg FOV (widened at close quarters so bots never walk past
-         * an enemy beside them in tight corridors!), OR heard above noise floor, OR recently hurt us, OR current target */
+        /* Honest 3D perception cone (horizontal + vertical FOV relative to actual current gaze pitch!):
+         * bypasses FOV ONLY when heard above noise floor, recently hurt us, current target, or recent combat memory (<4s)! */
         {
-            float half_fov = (dist < 110.0f) ? 125.0f : ((dist < 240.0f) ? 90.0f : 65.0f);
-            in_cone = jb_in_fov(bot_ent, b, cand->s.origin, half_fov);
+            float half_hfov = (dist < 90.0f) ? 95.0f : ((dist < 220.0f) ? 75.0f : 62.0f);
+            float half_vfov = (dist < 130.0f && fabsf(cand->s.origin[2] - bot_ent->s.origin[2]) < 72.0f) ? 38.0f : 30.0f;
+            in_cone = jb_in_fov(bot_ent, b, cand->s.origin, half_hfov, half_vfov);
         }
         if (!in_cone && !heard_now && cand != b->enemy &&
+            !(cand == b->last_seen_enemy && (level.time - b->last_seen_enemy_time) < 4.0f) &&
             !(cand == b->last_attacker && (level.time - b->last_hurt_time) < 2.2f))
         {
             continue;
@@ -335,19 +357,54 @@ void JB_CombatUpdateTarget(edict_t *bot_ent, jb_bot_t *b, float dt)
         if (best != b->enemy)
         {
             qboolean was_in_fight = (b->enemy != NULL || (level.time - b->last_kill_time) < 0.85f) ? true : false;
+            qboolean recent_mem = (best == b->last_seen_enemy && (level.time - b->last_seen_enemy_time) < 2.0f) ? true : false;
             float eff_sk = JB_GetPersonaModeSkill(&b->profile, jb_combat_is_bagman()) * b->skill_mult * (jb_skill ? jb_skill->value : 1.0f);
-            vec3_t to_e;
-            float snap_dyaw;
+            vec3_t to_e, eye_p, targ_p;
+            float snap_dyaw, horiz_e, targ_pitch, cur_pitch, snap_dpitch, acq_d;
+
+            if (eff_sk < 0.25f) eff_sk = 0.25f;
+
+            VectorCopy(bot_ent->s.origin, eye_p);
+            eye_p[2] += (bot_ent->viewheight > 4) ? (float)bot_ent->viewheight : 22.0f;
+            VectorCopy(best->s.origin, targ_p);
+            targ_p[2] += 12.0f;
+            VectorSubtract(targ_p, eye_p, to_e);
+            snap_dyaw = JB_AngleDiff(vectoyaw(to_e), b->cur_angles[YAW]);
+            horiz_e = sqrtf(to_e[0] * to_e[0] + to_e[1] * to_e[1]);
+            targ_pitch = (horiz_e > 1.0f || fabsf(to_e[2]) > 1.0f) ? (-atan2f(to_e[2], horiz_e) * (180.0f / JB_PI)) : 0.0f;
+            cur_pitch = JB_AngleDiff(b->cur_angles[PITCH], 0.0f);
+            snap_dpitch = fabsf(targ_pitch - cur_pitch);
+
+            /* Realistic human visual perception + off-axis/elevated aim-acquisition delay
+             * (prevents bots from entering a room pre-firing on frame 0!) */
+            acq_d = 0.36f / (0.50f + eff_sk * 0.65f);
+            if (acq_d < 0.18f) acq_d = 0.18f;
+            if (acq_d > 0.50f) acq_d = 0.50f;
+            if (fabsf(snap_dyaw) > 25.0f)
+            {
+                float yaw_pen = (fabsf(snap_dyaw) - 25.0f) * 0.0022f;
+                if (yaw_pen > 0.16f) yaw_pen = 0.16f;
+                acq_d += yaw_pen;
+            }
+            if (snap_dpitch > 15.0f)
+            {
+                float pitch_pen = (snap_dpitch - 15.0f) * 0.0040f;
+                if (pitch_pen > 0.18f) pitch_pen = 0.18f;
+                acq_d += pitch_pen;
+            }
+            if (was_in_fight && fabsf(snap_dyaw) < 28.0f && snap_dpitch < 18.0f)
+                acq_d *= 0.72f;
+            else if (recent_mem && fabsf(snap_dyaw) < 35.0f && snap_dpitch < 20.0f)
+                acq_d *= 0.65f;
+            if (acq_d < 0.14f) acq_d = 0.14f;
+            if (acq_d > 0.68f) acq_d = 0.68f;
 
             b->enemy = best;
-            /* When already actively fighting and switching to a second visible target, don't reset
-             * full fresh-contact reaction delay on top of target_switch_until! */
-            b->enemy_first_seen = was_in_fight ? (level.time - 0.14f) : level.time;
+            b->enemy_first_seen = level.time;
+            b->enemy_acq_delay = acq_d;
             VectorCopy(best->velocity, b->enemy_prev_strafe_vel);
 
             /* Subtle flick overshoot & brief target-switch settle ONLY on wide snaps (> 22 deg) */
-            VectorSubtract(best->s.origin, bot_ent->s.origin, to_e);
-            snap_dyaw = JB_AngleDiff(vectoyaw(to_e), b->cur_angles[YAW]);
             if (was_in_fight && fabsf(snap_dyaw) > 22.0f)
             {
                 float sw = 0.20f - (eff_sk - 0.65f) * 0.08f;
@@ -401,6 +458,8 @@ void JB_CombatUpdateTarget(edict_t *bot_ent, jb_bot_t *b, float dt)
         b->threat_time = level.time;
         b->enemy_seen_time = level.time;
         b->enemy_lost_time = 0.0f;
+        b->last_seen_enemy = best;
+        b->last_seen_enemy_time = level.time;
     }
     else if (b->enemy)
     {
@@ -877,7 +936,7 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
         float lost_dt = (b->enemy_lost_time > 0.0f) ? (level.time - b->enemy_lost_time) : 0.0f;
         float ext_t = (lost_dt < 0.42f) ? lost_dt : 0.42f;
         vec3_t ext_pos, ext_vel;
-        trace_t tr_ext, tr_eye;
+        trace_t tr_ext;
 
         VectorSet(ext_vel, b->enemy_last_vel[0], b->enemy_last_vel[1], 0.0f);
         VectorMA(b->enemy_last_pos, ext_t, ext_vel, ext_pos);
@@ -885,8 +944,7 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
         VectorCopy(tr_ext.endpos, aim_pos);
         VectorCopy(ext_vel, track_vel);
 
-        tr_eye = gi.trace(eye, vec3_origin, vec3_origin, aim_pos, bot_ent, MASK_OPAQUE);
-        if (tr_eye.fraction < 0.90f || JB_NavLineBlockedByOpaqueWater(eye, aim_pos, bot_ent))
+        if (!JB_NavHasVisionLOS(eye, aim_pos, bot_ent, b->enemy))
             VectorCopy(b->enemy_last_pos, aim_pos);
 
         /* Corner-banking grenades & splash rockets around doorframes when enemy just ducked behind cover! */
@@ -1000,22 +1058,29 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
         return;
     }
 
+    react_delay = (b->enemy_acq_delay > 0.12f) ? b->enemy_acq_delay : (0.36f / (0.50f + eff_skill * 0.65f));
+    if (react_delay < 0.14f) react_delay = 0.14f;
+
+    /* Initial human visual-recognition beat (~first 42% of reaction delay): don't even snap crosshair
+     * onto a freshly spotted enemy on frame 0 unless they just shot us! */
+    if ((level.time - b->enemy_first_seen) < react_delay * 0.42f &&
+        !(b->enemy == b->last_attacker && (level.time - b->last_hurt_time) < 1.0f))
+    {
+        return;
+    }
+
     b->ideal_angles[YAW] = JB_AngleMod(target_ang[YAW] + b->aim_err_yaw + b->flick_overshoot_yaw);
     b->ideal_angles[PITCH] = target_ang[PITCH] + b->aim_err_pitch;
 
     if (!JB_BehavEnabled(JB_BEHAV_FIRE))
         return;
 
-    react_delay = 0.32f / (0.55f + eff_skill * 0.78f);
-    if (react_delay < 0.06f) react_delay = 0.06f;
     if ((level.time - b->enemy_first_seen < react_delay) ||
         level.time < b->target_switch_until ||
         bot_ent->client->weaponstate == WEAPON_RELOADING ||
         bot_ent->client->weaponstate == WEAPON_RELOAD_CYCLE ||
         bot_ent->client->weaponstate == WEAPON_RELOADING_SPISTOL)
     {
-        if (b->ideal_angles[PITCH] > 15.0f)  b->ideal_angles[PITCH] = 15.0f;
-        if (b->ideal_angles[PITCH] < -15.0f) b->ideal_angles[PITCH] = -15.0f;
         return;
     }
 

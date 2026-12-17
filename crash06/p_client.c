@@ -4585,7 +4585,7 @@ void ClientBeginServerFrame (edict_t *ent)
 		}
 
 		// wait for any button just going down
-		if ( !level.roundover) // MH: don't bother respawn at end of round
+		if (!level.roundover && level.modeset != STARTINGMATCH && level.modeset != FINALCOUNT && level.modeset != PUBLICROUNDSETUP) // MH/KPX: don't respawn or push corpse to bodyque during round transition
 		{
 			//snap, make the person that dies a spectator, but still on the team
 			if(ent->playing_ingame == TRUE && level.modeset == MATCH) // MH: only if in match mode

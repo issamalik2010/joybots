@@ -166,7 +166,7 @@ This is an internal support routine used for bullet/pellet based weapons.
 */
 void M_ReactToDamage (edict_t *targ, edict_t *attacker, float damage);
 // JOSEPH
-static void fire_lead (edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick, int te_impact, int hspread, int vspread, int mod)
+static void fire_lead_ex (edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick, int te_impact, int hspread, int vspread, int mod, qboolean use_fixed, float fixed_r, float fixed_u)
 {
 	trace_t		tr;//, mdx_tr;
 	vec3_t		dir;
@@ -195,10 +195,115 @@ static void fire_lead (edict_t *self, vec3_t start, vec3_t aimdir, int damage, i
 		vectoangles (aimdir, dir);
 		AngleVectors (dir, forward, right, up);
 
-		if (deathmatch->value && (mod == MOD_PISTOL || mod == MOD_SILENCER))
+		if (use_fixed)
+		{
+			r = fixed_r;
+			u = fixed_u;
+		}
+		else if (deathmatch->value && (mod == MOD_PISTOL || mod == MOD_SILENCER))
 		{
 			r = 0.0;
 			u = 0.0;
+		}
+		else if (sv_no_weapon_rng && sv_no_weapon_rng->value)
+		{
+			if (hspread == 0 && vspread == 0)
+			{
+				r = 0.0f;
+				u = 0.0f;
+			}
+			else if (mod == MOD_DRAG || mod == MOD_M4A1 || mod == MOD_MP5 || mod == MOD_UZI)
+			{
+				/* Deterministic Crash automatic burst curve:
+				 * Shot 0 (1-tap): dead center (0, 0).
+				 * Shots 1..13: smooth expanding burst as recoiltime climbs 1..7.
+				 * Shots 14+: full stock Crash max spread (+/-1.00 * 240 on both axes). */
+				static const float auto_ramp[14][2] = {
+					{  0.00f,  0.00f },
+					{  0.00f,  0.50f },
+					{  0.45f,  0.60f },
+					{ -0.55f,  0.65f },
+					{  0.65f,  0.75f },
+					{ -0.70f,  0.55f },
+					{  0.80f, -0.45f },
+					{ -0.85f,  0.75f },
+					{  0.90f,  0.60f },
+					{ -0.90f, -0.55f },
+					{  0.95f, -0.75f },
+					{ -0.95f,  0.85f },
+					{  1.00f,  0.80f },
+					{ -1.00f, -0.85f }
+				};
+				static const float auto_max[8][2] = {
+					{  1.00f,  0.85f },
+					{ -1.00f, -0.75f },
+					{  0.85f, -1.00f },
+					{ -0.85f,  1.00f },
+					{  0.95f,  0.40f },
+					{ -0.95f, -0.40f },
+					{  0.50f, -0.95f },
+					{ -0.50f,  0.95f }
+				};
+				int bshot = self->client ? self->client->kpx_burst_shot++ : 0;
+				if (self->client)
+					self->client->kpx_last_shot_frame = level.framenum;
+				if (bshot < 14)
+				{
+					r = auto_ramp[bshot][0] * (float)hspread;
+					u = auto_ramp[bshot][1] * (float)vspread;
+				}
+				else
+				{
+					int idx = (bshot - 14) & 7;
+					r = auto_max[idx][0] * (float)hspread;
+					u = auto_max[idx][1] * (float)vspread;
+				}
+			}
+			else if (mod == MOD_AWP || mod == MOD_MSG90 || (mod == MOD_DESERT && hspread > 80))
+			{
+				/* Unscoped/moving snipers (500 / 1000) and moving Desert Eagle (360 / 720):
+				 * never grant free (0,0) center shots; span full stock +/-1.00 penalty ring. */
+				static const float penalty_ring[8][2] = {
+					{  0.75f,  0.65f },
+					{ -0.80f, -0.60f },
+					{  0.60f, -0.95f },
+					{ -0.95f,  0.50f },
+					{  1.00f, -0.45f },
+					{ -0.55f,  1.00f },
+					{  0.85f,  0.85f },
+					{ -1.00f, -0.80f }
+				};
+				int idx = self->client ? (self->client->kpx_shot_seq++ & 7) : 0;
+				if (self->client)
+					self->client->kpx_last_shot_frame = level.framenum;
+				r = penalty_ring[idx][0] * (float)hspread;
+				u = penalty_ring[idx][1] * (float)vspread;
+			}
+			else
+			{
+				/* Still/ducked Desert Eagle (40 / 80) and fallback bullet weapons:
+				 * rested 1-tap is dead center (0,0); rapid follow-ups expand to full +/-1.00 stock spread. */
+				static const float semi_pat[8][2] = {
+					{  0.00f,  0.00f },
+					{  0.45f,  0.55f },
+					{ -0.55f,  0.65f },
+					{  0.75f, -0.55f },
+					{ -0.80f,  0.85f },
+					{  0.95f, -0.90f },
+					{ -1.00f,  0.45f },
+					{  0.65f,  1.00f }
+				};
+				int idx = 0;
+				if (self->client)
+				{
+					if (level.framenum > self->client->kpx_last_shot_frame + 4)
+						self->client->kpx_shot_seq = 0;
+					idx = self->client->kpx_shot_seq++ & 7;
+					self->client->kpx_last_shot_frame = level.framenum;
+				}
+				r = semi_pat[idx][0] * (float)hspread;
+				u = semi_pat[idx][1] * (float)vspread;
+			}
 		}
 		else
 		{
@@ -270,7 +375,7 @@ static void fire_lead (edict_t *self, vec3_t start, vec3_t aimdir, int damage, i
 		   || ((tr.contents & MASK_ALPHA))) 
 		{
 			if (strcmp(tr.ent->classname,"func_explosive")) // MH: fix for breakable grates
-		    if (crandom() < .93)
+		    if ((sv_no_weapon_rng && sv_no_weapon_rng->value) || crandom() < .93)
 			{
 				VectorCopy (tr.endpos, alpha_start);
 				
@@ -360,8 +465,16 @@ static void fire_lead (edict_t *self, vec3_t start, vec3_t aimdir, int damage, i
 				VectorSubtract (end, start, dir);
 				vectoangles (dir, dir);
 				AngleVectors (dir, forward, right, up);
-				r = crandom()*hspread*2;
-				u = crandom()*vspread*2;
+				if (sv_no_weapon_rng && sv_no_weapon_rng->value)
+				{
+					r *= 2.0f;
+					u *= 2.0f;
+				}
+				else
+				{
+					r = crandom()*hspread*2;
+					u = crandom()*vspread*2;
+				}
 				VectorMA (water_start, 8192, forward, end);
 				VectorMA (end, r, right, end);
 				VectorMA (end, u, up, end);
@@ -702,6 +815,11 @@ static void fire_lead (edict_t *self, vec3_t start, vec3_t aimdir, int damage, i
 }
 // END JOSEPH
 
+static void fire_lead (edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick, int te_impact, int hspread, int vspread, int mod)
+{
+	fire_lead_ex (self, start, aimdir, damage, kick, te_impact, hspread, vspread, mod, false, 0.0f, 0.0f);
+}
+
 /*
 =================
 fire_bullet
@@ -733,9 +851,28 @@ void fire_shotgun (edict_t *self, vec3_t start, vec3_t aimdir, int damage, int k
 
 	G_DoTimeShiftFor(self); // MH: antilag stuff
 
-	for (i = 0; i < count; i++)
-		// fire_lead (self, start, aimdir, damage, kick, TE_SHOTGUN, hspread, vspread, mod);
-	fire_lead (self, start, aimdir, damage, kick, TE_GUNSHOT, hspread, vspread, mod);
+	if (sv_no_weapon_rng && sv_no_weapon_rng->value && count > 0)
+	{
+		/* 1 center pellet + (count-1) evenly spaced outer ring at 0.90x spread:
+		 * matches stock uniform [-500,500]^2 RMS spread radius (411 vs 408) without over-tightening. */
+		for (i = 0; i < count; i++)
+		{
+			float r = 0.0f, u = 0.0f;
+			if (i > 0 && count > 1)
+			{
+				float ang = ((float)(i - 1) * (2.0f * (float)M_PI)) / (float)(count - 1);
+				r = (float)cos (ang) * 0.90f * (float)hspread;
+				u = (float)sin (ang) * 0.90f * (float)vspread;
+			}
+			fire_lead_ex (self, start, aimdir, damage, kick, TE_GUNSHOT, hspread, vspread, mod, true, r, u);
+		}
+	}
+	else
+	{
+		for (i = 0; i < count; i++)
+			// fire_lead (self, start, aimdir, damage, kick, TE_SHOTGUN, hspread, vspread, mod);
+			fire_lead (self, start, aimdir, damage, kick, TE_GUNSHOT, hspread, vspread, mod);
+	}
 
 	G_UndoTimeShiftFor(self); // MH: undo antilag stuff
 }

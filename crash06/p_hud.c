@@ -3329,10 +3329,40 @@ void MoveClientToPawnoMatic (edict_t *ent)
 
 }
 
-// MH:
+// KPX: return true when a player or spectator is eligible to see the Crash radar
+qboolean Crash_ShouldShowRadar (edict_t *ent)
+{
+	if (!ent || !ent->client)
+		return false;
+	if (level.intermissiontime)
+		return false;
+	if (level.modeset == ENDGAME || level.modeset == ENDGAMEVOTE
+		|| level.modeset == LEVEL_CHANGEING)
+		return false;
+	if (ent->client->showscores == SCORE_MOTD
+		|| ent->client->showscores == SCORE_MAP_VOTE
+		|| ent->client->showscores == SCORE_TEAM1_WIN
+		|| ent->client->showscores == SCORE_TEAM2_WIN
+		|| ent->client->showscores == SCORE_TIE_WIN)
+		return false;
+#ifdef SCORE_JB_MENU
+	if (ent->client->showscores == SCORE_JB_MENU)
+		return false;
+#endif
+	if (level.modeset == MATCH || level.modeset == PRE_MATCH
+		|| level.modeset == STARTINGMATCH || level.modeset == FINALCOUNT)
+		return true;
+	if (level.modeset == PUBLICROUNDSETUP && level.roundnum > 0)
+		return true;
+	return false;
+}
+
+// MH/KPX:
 void UpdateRadarHUD (edict_t *ent)
 {
 	edict_t		*e;
+	edict_t		*chase = NULL;
+	edict_t		*ref;
 	int         k;
 	char	entry[1024];
 	char	string[1400];
@@ -3340,9 +3370,39 @@ void UpdateRadarHUD (edict_t *ent)
 	int		j;
 	vec3_t	v, v2 = { 9999 };
 	float	len;
+	float	ref_yaw;
 	int		maxlen = (CS_SERVER_VERSION - level.cs_statusbarex) * MAX_QPATH;
 	int		players[2] = { 0 }; // MH: count players on each team
 	qboolean use_kpx_radar = ent->client->pers.kpx_crdr;
+	qboolean is_spec = (!ent->playing_ingame || ent->client->pers.spectator == SPECTATING) ? true : false;
+	qboolean is_team0_spec = (is_spec && ent->client->pers.team == 0) ? true : false;
+	qboolean neutral_spec;
+	int		view_team;
+
+	if (is_spec && ent->client->chase_target
+		&& ent->client->chase_target->inuse
+		&& ent->client->chase_target->client
+		&& ent->client->chase_target->playing_ingame)
+	{
+		if (is_team0_spec || ent->client->chase_target->client->pers.team == ent->client->pers.team)
+			chase = ent->client->chase_target;
+	}
+
+	ref = chase ? chase : ent;
+	neutral_spec = (is_team0_spec && !chase) ? true : false;
+	if (neutral_spec)
+		view_team = 0;
+	else if (chase)
+		view_team = chase->client->pers.team;
+	else
+		view_team = ent->client->pers.team;
+
+	if (chase && ent->client->chasemode != CHASE_FREE)
+		ref_yaw = chase->client->v_angle[YAW];
+	else if (ent->client)
+		ref_yaw = ent->client->v_angle[YAW];
+	else
+		ref_yaw = ref->s.angles[YAW];
 
 	string[0] = 0;
 	stringlength = 0;
@@ -3355,82 +3415,117 @@ void UpdateRadarHUD (edict_t *ent)
 		int blips_len = 0;
 		int blip_count = 0;
 		int rflags = 0;
-		int yaw_deg = (int)ent->s.angles[YAW];
+		int yaw_deg = (int)ref_yaw;
 		int range_u = 2400;
 
 		blips_buf[0] = 0;
-		if (ent->client->pers.team == 1) rflags |= 1;
-		else if (ent->client->pers.team == 2) rflags |= 2;
+		if (view_team == 1) rflags |= 1;
+		else if (view_team == 2) rflags |= 2;
 		if (level.bomb_activated) rflags |= 4;
-		if (ent->crashType == CRASH_BOMBHOLDER) rflags |= 8;
+		if (!neutral_spec && ref->crashType == CRASH_BOMBHOLDER) rflags |= 8;
 		if (level.crash_gametype == VIP_MAP) rflags |= 16;
+		if (is_spec) rflags |= 0x20;
+		if (chase) rflags |= 0x40;
 
 		/* Bomb targets (type 6) or VIP escape (type 4) */
-		k = 0;
-		e = NULL;
-		while (e = G_Find(e, FOFS(classname), level.crash_gametype == BOMB_MAP ? "trigger_bomb" : "trigger_vip"))
+		if (level.crash_gametype == BOMB_MAP || level.crash_gametype == VIP_MAP)
 		{
-			int btype = (level.crash_gametype == BOMB_MAP) ? 6 : 4;
-			vec3_t org;
-			VectorSet(org, (e->mins[0] + e->maxs[0]) * 0.5f, (e->mins[1] + e->maxs[1]) * 0.5f, (e->mins[2] + e->maxs[2]) * 0.5f);
-			if (v2[0] != 9999 && VectorDistance(org, v2) < 500)
-				continue;
-			VectorCopy(org, v2);
-			if (blip_count < 48 && blips_len < (int)sizeof(blips_buf) - 40)
+			k = 0;
+			e = NULL;
+			while (e = G_Find(e, FOFS(classname), level.crash_gametype == BOMB_MAP ? "trigger_bomb" : "trigger_vip"))
 			{
-				Com_sprintf(blips_buf + blips_len, sizeof(blips_buf) - blips_len,
-					" %d,%d,%d,%d", btype,
-					(int)(org[0] - ent->s.origin[0]),
-					(int)(org[1] - ent->s.origin[1]),
-					(int)(org[2] - ent->s.origin[2]));
-				blips_len += (int)strlen(blips_buf + blips_len);
-				blip_count++;
+				int btype = (level.crash_gametype == BOMB_MAP) ? 6 : 4;
+				vec3_t org;
+				VectorSet(org, (e->mins[0] + e->maxs[0]) * 0.5f, (e->mins[1] + e->maxs[1]) * 0.5f, (e->mins[2] + e->maxs[2]) * 0.5f);
+				if (v2[0] != 9999 && VectorDistance(org, v2) < 500)
+					continue;
+				VectorCopy(org, v2);
+				if (blip_count < 48 && blips_len < (int)sizeof(blips_buf) - 40)
+				{
+					Com_sprintf(blips_buf + blips_len, sizeof(blips_buf) - blips_len,
+						" %d,%d,%d,%d", btype,
+						(int)(org[0] - ref->s.origin[0]),
+						(int)(org[1] - ref->s.origin[1]),
+						(int)(org[2] - ref->s.origin[2]));
+					blips_len += (int)strlen(blips_buf + blips_len);
+					blip_count++;
+				}
+				if (++k == 2)
+					break;
 			}
-			if (++k == 2)
-				break;
 		}
 
-		/* Teammates (type 0), bomb carrier (type 1), VIP (type 3) */
+		/* Alive player counts & blips (fairplay team-scoped for alive/dead teammates; full overview for team-0 spectators) */
 		for_each_player (e, k)
 		{
-			if (e->playing_ingame)
-				players[e->client->pers.team != ent->client->pers.team]++;
-			if (e->client->pers.team != ent->client->pers.team || e == ent || e->playing_ingame == FALSE)
-				continue;
-			if (blip_count < 48 && blips_len < (int)sizeof(blips_buf) - 40)
+			if (e->playing_ingame && !e->deadflag && e->health > 0
+				&& (e->client->pers.team == 1 || e->client->pers.team == 2))
 			{
-				int btype = 0;
-				if (e->crashType == CRASH_VIP) btype = 3;
-				else if (e->crashType == CRASH_BOMBHOLDER) btype = 1;
-				if (btype == 0 && crash_radar_teammates && !crash_radar_teammates->value)
+				if (neutral_spec)
+					players[e->client->pers.team == 2 ? 1 : 0]++;
+				else
+					players[e->client->pers.team != view_team]++;
+			}
+			if (e == ref || e->playing_ingame == FALSE || e->deadflag || e->health <= 0)
+				continue;
+			if (e->client->pers.team != 1 && e->client->pers.team != 2)
+				continue;
+
+			if (is_team0_spec)
+			{
+				if (blip_count < 48 && blips_len < (int)sizeof(blips_buf) - 40)
+				{
+					int btype = (e->client->pers.team == 1) ? 7 : 8;
+					if (e->crashType == CRASH_VIP) btype = 3;
+					else if (e->crashType == CRASH_BOMBHOLDER) btype = 1;
+					Com_sprintf(blips_buf + blips_len, sizeof(blips_buf) - blips_len,
+						" %d,%d,%d,%d", btype,
+						(int)(e->s.origin[0] - ref->s.origin[0]),
+						(int)(e->s.origin[1] - ref->s.origin[1]),
+						(int)(e->s.origin[2] - ref->s.origin[2]));
+					blips_len += (int)strlen(blips_buf + blips_len);
+					blip_count++;
+				}
+			}
+			else
+			{
+				if (e->client->pers.team != view_team)
 					continue;
-				Com_sprintf(blips_buf + blips_len, sizeof(blips_buf) - blips_len,
-					" %d,%d,%d,%d", btype,
-					(int)(e->s.origin[0] - ent->s.origin[0]),
-					(int)(e->s.origin[1] - ent->s.origin[1]),
-					(int)(e->s.origin[2] - ent->s.origin[2]));
-				blips_len += (int)strlen(blips_buf + blips_len);
-				blip_count++;
+				if (blip_count < 48 && blips_len < (int)sizeof(blips_buf) - 40)
+				{
+					int btype = 0;
+					if (e->crashType == CRASH_VIP) btype = 3;
+					else if (e->crashType == CRASH_BOMBHOLDER) btype = 1;
+					if (btype == 0 && crash_radar_teammates && !crash_radar_teammates->value)
+						continue;
+					Com_sprintf(blips_buf + blips_len, sizeof(blips_buf) - blips_len,
+						" %d,%d,%d,%d", btype,
+						(int)(e->s.origin[0] - ref->s.origin[0]),
+						(int)(e->s.origin[1] - ref->s.origin[1]),
+						(int)(e->s.origin[2] - ref->s.origin[2]));
+					blips_len += (int)strlen(blips_buf + blips_len);
+					blip_count++;
+				}
 			}
 		}
 
-		/* Dropped or planted bomb for Team 2 (type 2) */
-		if (ent->client->pers.team == 2 && level.crash_gametype == BOMB_MAP
+		/* Dropped or planted bomb for Team 2 or Team-0 spectators (type 2) */
+		if ((is_team0_spec || view_team == 2) && level.crash_gametype == BOMB_MAP
 			&& (e = G_Find(NULL, FOFS(classname), "weapon_bomb")))
 		{
 			if (blip_count < 48 && blips_len < (int)sizeof(blips_buf) - 40)
 			{
 				Com_sprintf(blips_buf + blips_len, sizeof(blips_buf) - blips_len,
 					" 2,%d,%d,%d",
-					(int)(e->s.origin[0] - ent->s.origin[0]),
-					(int)(e->s.origin[1] - ent->s.origin[1]),
-					(int)(e->s.origin[2] - ent->s.origin[2]));
+					(int)(e->s.origin[0] - ref->s.origin[0]),
+					(int)(e->s.origin[1] - ref->s.origin[1]),
+					(int)(e->s.origin[2] - ref->s.origin[2]));
 				blips_len += (int)strlen(blips_buf + blips_len);
 				blip_count++;
 			}
 		}
 
-		/* Pack alive player counts (friendly vs enemy) into upper rflags bits so KPX
+		/* Pack alive player counts (friendly vs enemy, or Team 1 vs Team 2 in neutral spec) into upper rflags bits so KPX
 		 * draws them centered directly beneath the vector radar at any resolution/HUD scale. */
 		{
 			int p0 = players[0] < 0 ? 0 : (players[0] > 99 ? 99 : players[0]);
@@ -3443,6 +3538,7 @@ void UpdateRadarHUD (edict_t *ent)
 		gi.WriteByte(svc_stufftext);
 		gi.WriteString(pkt);
 		gi.unicast(ent, false);
+		ent->client->resp.kpx_cradar_sent = true;
 	}
 	else
 	{
@@ -3455,6 +3551,8 @@ void UpdateRadarHUD (edict_t *ent)
 	stringlength += j;
 
 	// MH: show bomb targets or VIP escape point (KPX: clamp far targets to rim)
+	if (level.crash_gametype == BOMB_MAP || level.crash_gametype == VIP_MAP)
+	{
 	k = 0;
 	e = NULL;
 	while (e = G_Find(e, FOFS(classname), level.crash_gametype == BOMB_MAP ? "trigger_bomb" : "trigger_vip"))
@@ -3463,7 +3561,7 @@ void UpdateRadarHUD (edict_t *ent)
 		if (v2[0] != 9999 && VectorDistance(v, v2) < 500) // some maps have a cluster of trigger_bomb
 			continue;
 		VectorCopy(v, v2);
-		VectorSubtract (ent->s.origin, v, v);
+		VectorSubtract (ref->s.origin, v, v);
 		v[2] = 0;
 		len = VectorLength (v);
 		if (len > SCANNER_RANGE)
@@ -3471,8 +3569,8 @@ void UpdateRadarHUD (edict_t *ent)
 		{
 			int		sx, sy;
 			vec3_t	dp;
-			float sn = sin(-ent->s.angles[1] / 180 * M_PI);
-			float cs = cos(-ent->s.angles[1] / 180 * M_PI);
+			float sn = sin(-ref_yaw / 180 * M_PI);
+			float cs = cos(-ref_yaw / 180 * M_PI);
 			VectorScale(v, 60.0 / SCANNER_RANGE, v);
 			dp[0] = v[0] * cs - v[1] * sn;
 			dp[1] = v[0] * sn + v[1] * cs;
@@ -3491,20 +3589,27 @@ void UpdateRadarHUD (edict_t *ent)
 		if (++k == 2)
 			break;
 	}
+	}
 
 	for_each_player (e,k)
 	{
-		if (e->playing_ingame)
-			players[e->client->pers.team != ent->client->pers.team]++; // MH: count players
+		if (e->playing_ingame && !e->deadflag && e->health > 0
+			&& (e->client->pers.team == 1 || e->client->pers.team == 2))
+		{
+			if (neutral_spec)
+				players[e->client->pers.team == 2 ? 1 : 0]++;
+			else
+				players[e->client->pers.team != view_team]++; // MH: count players
+		}
 
-		if (e->client->pers.team != ent->client->pers.team || e == ent || e->playing_ingame == FALSE)
+		if (e->client->pers.team != view_team || e == ref || e->playing_ingame == FALSE || e->deadflag || e->health <= 0)
 			continue;
 
 		if (e->crashType != CRASH_VIP && e->crashType != CRASH_BOMBHOLDER
 			&& crash_radar_teammates && !crash_radar_teammates->value)
 			continue;
 
-		VectorSubtract (ent->s.origin, e->s.origin, v);
+		VectorSubtract (ref->s.origin, e->s.origin, v);
 
 		v[2] = 0;
 
@@ -3514,8 +3619,8 @@ void UpdateRadarHUD (edict_t *ent)
 		{
 			int		sx, sy;
 			vec3_t	dp;
-			float sn = sin(-ent->s.angles[1] / 180 * M_PI);
-			float cs = cos(-ent->s.angles[1] / 180 * M_PI);
+			float sn = sin(-ref_yaw / 180 * M_PI);
+			float cs = cos(-ref_yaw / 180 * M_PI);
 			VectorScale(v, 60.0 / SCANNER_RANGE, v);
 			dp[0] = v[0] * cs - v[1] * sn;
 			dp[1] = v[0] * sn + v[1] * cs;
@@ -3541,9 +3646,9 @@ void UpdateRadarHUD (edict_t *ent)
 	}
 
 	// MH: show dropped bomb
-	if (ent->client->pers.team == 2 && level.crash_gametype == BOMB_MAP && (level.framenum % 10) < 5 && (e = G_Find(NULL, FOFS(classname), "weapon_bomb")))
+	if (view_team == 2 && level.crash_gametype == BOMB_MAP && (level.framenum % 10) < 5 && (e = G_Find(NULL, FOFS(classname), "weapon_bomb")))
 	{
-		VectorSubtract (ent->s.origin, e->s.origin, v);
+		VectorSubtract (ref->s.origin, e->s.origin, v);
 		v[2] = 0;
 		len = VectorLength (v);
 		if (len > SCANNER_RANGE)
@@ -3551,8 +3656,8 @@ void UpdateRadarHUD (edict_t *ent)
 		{
 			int		sx, sy;
 			vec3_t	dp;
-			float sn = sin(-ent->s.angles[1] / 180 * M_PI);
-			float cs = cos(-ent->s.angles[1] / 180 * M_PI);
+			float sn = sin(-ref_yaw / 180 * M_PI);
+			float cs = cos(-ref_yaw / 180 * M_PI);
 			VectorScale(v, 60.0 / SCANNER_RANGE, v);
 			dp[0] = v[0] * cs - v[1] * sn;
 			dp[1] = v[0] * sn + v[1] * cs;
@@ -3572,20 +3677,20 @@ void UpdateRadarHUD (edict_t *ent)
 	} /* end legacy CS_STATUSBAR radar */
 
 	// MH: show radar key (omitted for KPX vector radar; 150 ticks @ 10Hz = 15s for legacy)
-	if (!use_kpx_radar && level.crash_gametype != DM_MAP && (level.modeset == PRE_MATCH || ++ent->client->resp.radarhint < 150))
+	if (!use_kpx_radar && level.crash_gametype != DM_MAP && (level.modeset == PRE_MATCH || (!is_spec && ++ent->client->resp.radarhint < 150)))
 	{
 		if (level.crash_gametype == VIP_MAP)
 		{
 			strcpy(entry, "xl 8 yt 190 string \"blue = teammate\" "
 				"yt 200 string \"red = VIP escape point\" ");
-			if (ent->client->pers.team == 1)
+			if (view_team == 1)
 				strcat(entry, "yt 210 string \"flashing red = VIP\" ");
 		}
 		else if (level.crash_gametype == BOMB_MAP)
 		{
 			strcpy(entry, "xl 8 yt 190 string \"blue = teammate\" "
 				"yt 200 string \"red = bomb target\" ");
-			if (ent->client->pers.team == 2)
+			if (view_team == 2)
 				strcat(entry, "yt 210 string \"flashing red = bomb\" ");
 		}
 
@@ -3608,8 +3713,8 @@ void UpdateRadarHUD (edict_t *ent)
 		}
 	}
 
-	// MH: show sniper scope hint
-	if ( !ent->client->pers.usedscope && ent->client->pers.weapon && (!strcmp(ent->client->pers.weapon->classname, "weapon_awp") || !strcmp(ent->client->pers.weapon->classname, "weapon_msg90")))
+	// MH: show sniper scope hint (alive players only)
+	if (!is_spec && !ent->client->pers.usedscope && ent->client->pers.weapon && (!strcmp(ent->client->pers.weapon->classname, "weapon_awp") || !strcmp(ent->client->pers.weapon->classname, "weapon_msg90")))
 	{
 		strcpy(entry, "xm -120 yb -68 dmstr 999 \"Press Z to use the scope\"");
 		j = strlen(entry);
@@ -3620,7 +3725,8 @@ void UpdateRadarHUD (edict_t *ent)
 		}
 	}
 
-	SetExtendedHUD(ent, string, !ent->client->resp.exhud[0]);
+	if (string[0] || ent->client->resp.exhud[0])
+		SetExtendedHUD(ent, string, !ent->client->resp.exhud[0]);
 }
 
 // MH: set extended HUD content

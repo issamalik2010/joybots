@@ -2093,14 +2093,19 @@ static void jb_update_gaze(edict_t *bot_ent, jb_bot_t *b, const vec3_t steer_tar
                                   bot_ent->client->weaponstate == WEAPON_RELOAD_CYCLE ||
                                   bot_ent->client->weaponstate == WEAPON_RELOADING_SPISTOL) ? true : false;
             float eff_sk = b->profile.skill * b->skill_mult * (jb_skill ? jb_skill->value : 1.0f);
-            float react_d = 0.34f / (0.55f + (eff_sk > 0.25f ? eff_sk : 0.25f) * 0.75f);
-            if (react_d < 0.06f) react_d = 0.06f;
+            float react_d = (b->enemy_acq_delay > 0.12f)
+                            ? b->enemy_acq_delay
+                            : (0.36f / (0.50f + (eff_sk > 0.25f ? eff_sk : 0.25f) * 0.65f));
+            if (react_d < 0.14f) react_d = 0.14f;
 
             if (reloading || ((level.time - b->enemy_first_seen) < react_d &&
                               bot_ent->client->weaponstate != WEAPON_FIRING))
             {
-                if (b->ideal_angles[PITCH] > 15.0f)  b->ideal_angles[PITCH] = 15.0f;
-                if (b->ideal_angles[PITCH] < -15.0f) b->ideal_angles[PITCH] = -15.0f;
+                if (reloading)
+                {
+                    if (b->ideal_angles[PITCH] > 15.0f)  b->ideal_angles[PITCH] = 15.0f;
+                    if (b->ideal_angles[PITCH] < -15.0f) b->ideal_angles[PITCH] = -15.0f;
+                }
                 b->gaze_mode = JB_GAZE_ALERT;
             }
             else
@@ -2128,8 +2133,10 @@ static void jb_update_gaze(edict_t *bot_ent, jb_bot_t *b, const vec3_t steer_tar
             vectoangles(dir, tang);
             while (tang[PITCH] > 180.0f)  tang[PITCH] -= 360.0f;
             while (tang[PITCH] < -180.0f) tang[PITCH] += 360.0f;
-            if (tang[PITCH] > 24.0f)  tang[PITCH] = 24.0f;
-            if (tang[PITCH] < -24.0f) tang[PITCH] = -24.0f;
+            /* Allow +-60 deg pitch so bots on a lower floor/roof can look up cleanly at elevated
+             * helicopter/vehicle doors (e.g. +41u cabin doors requiring ~-48 deg pitch for Cmd_Activate_f)! */
+            if (tang[PITCH] > 60.0f)  tang[PITCH] = 60.0f;
+            if (tang[PITCH] < -60.0f) tang[PITCH] = -60.0f;
             b->ideal_angles[YAW] = JB_AngleMod(tang[YAW]);
             b->ideal_angles[PITCH] = tang[PITCH];
             b->gaze_mode = JB_GAZE_ALERT;
@@ -2147,8 +2154,9 @@ static void jb_update_gaze(edict_t *bot_ent, jb_bot_t *b, const vec3_t steer_tar
             vectoangles(dir, tang);
             while (tang[PITCH] > 180.0f)  tang[PITCH] -= 360.0f;
             while (tang[PITCH] < -180.0f) tang[PITCH] += 360.0f;
-            if (tang[PITCH] > 15.0f)  tang[PITCH] = 15.0f;
-            if (tang[PITCH] < -15.0f) tang[PITCH] = -15.0f;
+            /* Allow looking up/down +-55 deg at an unseen attacker who just shot us from an overhead perch! */
+            if (tang[PITCH] > 55.0f)  tang[PITCH] = 55.0f;
+            if (tang[PITCH] < -55.0f) tang[PITCH] = -55.0f;
             b->ideal_angles[YAW] = JB_AngleMod(tang[YAW]);
             b->ideal_angles[PITCH] = tang[PITCH];
         }
@@ -2168,8 +2176,9 @@ static void jb_update_gaze(edict_t *bot_ent, jb_bot_t *b, const vec3_t steer_tar
             vectoangles(dir, tang);
             while (tang[PITCH] > 180.0f)  tang[PITCH] -= 360.0f;
             while (tang[PITCH] < -180.0f) tang[PITCH] += 360.0f;
-            if (tang[PITCH] > 15.0f)  tang[PITCH] = 15.0f;
-            if (tang[PITCH] < -15.0f) tang[PITCH] = -15.0f;
+            /* Allow looking up/down +-55 deg at an unseen attacker who just shot us from an overhead perch! */
+            if (tang[PITCH] > 55.0f)  tang[PITCH] = 55.0f;
+            if (tang[PITCH] < -55.0f) tang[PITCH] = -55.0f;
             b->ideal_angles[YAW] = JB_AngleMod(tang[YAW]);
             b->ideal_angles[PITCH] = tang[PITCH];
             b->gaze_mode = JB_GAZE_ALERT;
@@ -2182,6 +2191,8 @@ static void jb_update_gaze(edict_t *bot_ent, jb_bot_t *b, const vec3_t steer_tar
      *    so never let Step 9 anti-wall-stare turn the bot's gaze away from a canal/pit ladder wall! */
     if (b->air_jumping || b->trick_phase != JB_TPHASE_NONE ||
         (b->ladder_time > 0.0f && (level.time - b->ladder_time) < 0.25f) ||
+        (!bot_ent->groundentity && b->ladder_was_climbing && b->ladder_fwd_clear &&
+         b->ladder_time > 0.0f && (level.time - b->ladder_time) < 0.70f) ||
         (b->waterjump_time > 0.0f && (level.time - b->waterjump_time) < 0.25f))
     {
         /* Use smooth JB_GAZE_ALERT (never CRUISE with its 10.5 deg deadzone!) during curved trick-jump
@@ -3252,11 +3263,42 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
     VectorCopy(b->goal_pos, nav_goal_pos);
     nav_goal_ent = b->goal_ent;
 #ifdef JB_MOD_CRASH
-    /* Keep moving Crash targets (VIP / bomber / planted or dropped bomb) live and honor trigger_unlock overrides */
+    /* Keep moving Crash targets (VIP / bomber / planted or dropped bomb) live, resolve enclosed
+     * vehicle/helicopter/booth site entry portals live, and honor trigger_unlock overrides */
     if (b->goal_type == JB_GOAL_CR_RETRIEVE_BOMB && cr_sr.dropped_bomb)
         VectorCopy(cr_sr.dropped_bomb->s.origin, nav_goal_pos);
     else if (b->goal_type == JB_GOAL_CR_DEFUSE && cr_sr.planted_bomb)
         VectorCopy(cr_sr.bomb_pos, nav_goal_pos);
+    else if (b->goal_type == JB_GOAL_CR_VIP_ESCAPE && b->goal_ent)
+    {
+        int vz;
+        for (vz = 0; vz < jb_nav.num_cr_vip_zones; vz++)
+        {
+            if (jb_nav.cr_vip_zones[vz].ent == b->goal_ent)
+            {
+                int portal_node = -1;
+                if (JB_CrashResolveSiteTarget(bot_ent, &jb_nav.cr_vip_zones[vz], nav_goal_pos, &portal_node, NULL) &&
+                    portal_node < 0 && jb_nav.cr_vip_zones[vz].enclosed)
+                {
+                    /* Aligned right in front of open doorway/back -> step/jump straight in without A* detour! */
+                    b->path_len = 0;
+                    b->path_idx = 0;
+                }
+                break;
+            }
+        }
+    }
+    else if (b->goal_type == JB_GOAL_CR_PLANT &&
+             b->cr_target_site >= 0 && b->cr_target_site < jb_nav.num_cr_bomb_sites)
+    {
+        int portal_node = -1;
+        if (JB_CrashResolveSiteTarget(bot_ent, &jb_nav.cr_bomb_sites[b->cr_target_site], nav_goal_pos, &portal_node, NULL) &&
+            portal_node < 0 && jb_nav.cr_bomb_sites[b->cr_target_site].enclosed)
+        {
+            b->path_len = 0;
+            b->path_idx = 0;
+        }
+    }
     else if ((b->goal_type == JB_GOAL_CR_ESCORT_VIP || b->goal_type == JB_GOAL_CR_ASSASSINATE_VIP) &&
              cr_sr.vip_ent && JB_ModIsPlayerAlive(cr_sr.vip_ent))
     {
@@ -3605,22 +3647,45 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         else if (!nav_overridden && b->goal_type == JB_GOAL_CR_VIP_ESCAPE && b->goal_ent)
         {
             int vz;
+            qboolean direct_portal_entry = false;
             for (vz = 0; vz < jb_nav.num_cr_vip_zones; vz++)
             {
-                if (jb_nav.cr_vip_zones[vz].ent == b->goal_ent && jb_nav.cr_vip_zones[vz].node >= 0)
+                if (jb_nav.cr_vip_zones[vz].ent == b->goal_ent)
                 {
-                    goal_node = jb_nav.cr_vip_zones[vz].node;
+                    int pnode = -1;
+                    if (jb_nav.cr_vip_zones[vz].enclosed)
+                    {
+                        JB_CrashResolveSiteTarget(bot_ent, &jb_nav.cr_vip_zones[vz], nav_goal_pos, &pnode, NULL);
+                        if (pnode < 0)
+                            direct_portal_entry = true;
+                        else
+                            goal_node = pnode;
+                    }
+                    else if (jb_nav.cr_vip_zones[vz].node >= 0)
+                    {
+                        goal_node = jb_nav.cr_vip_zones[vz].node;
+                    }
                     break;
                 }
             }
-            if (goal_node < 0)
+            if (!direct_portal_entry && goal_node < 0)
                 goal_node = JB_NavFindNearestNode(nav_goal_pos, 320.0f, true, nav_goal_ent);
         }
         else if (!nav_overridden && b->goal_type == JB_GOAL_CR_PLANT &&
-                 b->cr_target_site >= 0 && b->cr_target_site < jb_nav.num_cr_bomb_sites &&
-                 jb_nav.cr_bomb_sites[b->cr_target_site].node >= 0)
+                 b->cr_target_site >= 0 && b->cr_target_site < jb_nav.num_cr_bomb_sites)
         {
-            goal_node = jb_nav.cr_bomb_sites[b->cr_target_site].node;
+            jb_cr_site_t *bs = &jb_nav.cr_bomb_sites[b->cr_target_site];
+            if (bs->enclosed)
+            {
+                int pnode = -1;
+                JB_CrashResolveSiteTarget(bot_ent, bs, nav_goal_pos, &pnode, NULL);
+                if (pnode >= 0)
+                    goal_node = pnode;
+            }
+            else if (bs->node >= 0)
+            {
+                goal_node = bs->node;
+            }
         }
 #endif
         else
@@ -3704,6 +3769,43 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
                 JB_NavBlacklistGoal(b, b->goal_item_idx, b->goal_ent, b->goal_pos, 16.0f);
                 b->goal_lock_until = 0.0f;
                 b->next_goal_time = level.time + 0.15f;
+            }
+        }
+        else if (b->cur_node < 0 && jb_nav.num_nodes > 0 && goal_node >= 0 &&
+                 !JB_NavCanWalkDirect(bot_ent, bot_ent->s.origin, nav_goal_pos))
+        {
+            /* Off-graph courtyard/room recovery: bot wandered >220u from any nav node (so cur_node == -1).
+             * Locate the best reachable graph re-entry node up to 1200u away and route back onto the graph! */
+            int reentry = JB_NavFindGraphReentryNode(bot_ent, b, nav_goal_pos, goal_node);
+            b->path_len = 0;
+            b->path_idx = 0;
+            b->last_path_idx = 0;
+            b->path_progress_time = level.time;
+            if (reentry >= 0)
+            {
+                if (reentry != goal_node)
+                {
+                    int sub_path[JB_MAX_PATH];
+                    int sub_len = JB_NavFindPath(b, reentry, goal_node, sub_path, JB_MAX_PATH - 1);
+                    if (sub_len > 0)
+                    {
+                        int pi;
+                        b->path[0] = reentry;
+                        b->path_len = 1;
+                        for (pi = (sub_path[0] == reentry ? 1 : 0); pi < sub_len && b->path_len < JB_MAX_PATH; pi++)
+                            b->path[b->path_len++] = sub_path[pi];
+                    }
+                    else
+                    {
+                        b->path[0] = reentry;
+                        b->path_len = 1;
+                    }
+                }
+                else
+                {
+                    b->path[0] = reentry;
+                    b->path_len = 1;
+                }
             }
         }
         else
@@ -4199,7 +4301,20 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
                 {
                     reached = true;
                 }
-                else if (b->path_idx + 1 < b->path_len)
+                else if (b->ladder_was_climbing && b->ladder_time > 0.0f &&
+                         (level.time - b->ladder_time) < 0.85f &&
+                         VectorLength(b->last_ladder_dir) > 0.1f &&
+                         b->path_idx + 1 < b->path_len && d2d < 96.0f && dz < 56.0f)
+                {
+                    /* After climbing a ladder top, immediately skip any stale waypoint sitting BEHIND the ladder
+                     * so the bot never turns backward off the ledge/parapet! */
+                    vec3_t to_wp;
+                    VectorSubtract(jb_nav.nodes[wn].origin, bot_ent->s.origin, to_wp);
+                    to_wp[2] = 0.0f;
+                    if (VectorNormalize(to_wp) > 4.0f && DotProduct(to_wp, b->last_ladder_dir) < -0.15f)
+                        reached = true;
+                }
+                if (!reached && b->path_idx + 1 < b->path_len)
                 {
                     /* While climbing up/down a dry ladder shaft, advance smoothly past off-center
                      * intermediate/top ladder nodes once we reach or pass their Z height so bots
@@ -4291,6 +4406,22 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
             {
                 reached = true;
             }
+        }
+
+        /* After climbing a ladder top, immediately skip any stale waypoint sitting BEHIND the ladder
+         * (whether typed JB_NODE_LADDER or JB_NODE_WALK, e.g. a mid-air node behind a parapet top)
+         * so the bot never turns backward and falls off the ledge! */
+        if (!reached && b->ladder_was_climbing && b->ladder_time > 0.0f &&
+            (level.time - b->ladder_time) < 0.85f &&
+            VectorLength(b->last_ladder_dir) > 0.1f &&
+            jb_nav.nodes[wn].type != JB_NODE_AIR &&
+            b->path_idx + 1 < b->path_len && d2d < 96.0f && dz < 56.0f)
+        {
+            vec3_t to_wp;
+            VectorSubtract(jb_nav.nodes[wn].origin, bot_ent->s.origin, to_wp);
+            to_wp[2] = 0.0f;
+            if (VectorNormalize(to_wp) > 4.0f && DotProduct(to_wp, b->last_ladder_dir) < -0.15f)
+                reached = true;
         }
 
         if (reached)
@@ -4719,11 +4850,32 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         JB_NavSteer(bot_ent, b, dt, steer_target, has_steer_target, ucmd, wish_move);
         }
     }
+    /* Sustained Crash defensive hold ("Hold this ground" / bomb site anchor / defuse cover):
+     * Actually hold ground at the defensive post while anchor_hold_until is active! */
+    else if ((b->goal_type == JB_GOAL_CR_HOLD_SITE ||
+              b->goal_type == JB_GOAL_CR_GUARD_BOMB ||
+              b->goal_type == JB_GOAL_CR_COVER_DEFUSE) &&
+             !b->enemy && !nav_overridden &&
+             level.time < b->anchor_hold_until &&
+             VectorDistance(bot_ent->s.origin, b->goal_pos) < 110.0f)
+    {
+        defender_holding = true;
+        ucmd->forwardmove = 0;
+        ucmd->sidemove = 0;
+        ucmd->upmove = (b->profile.crouch_rate >= 0.48f) ? -400 : 0;
+        b->stuck_ref_time = level.time;
+        b->stuck_accum = 0.0f;
+        JB_NavResetBoxTrap(b, bot_ent->s.origin);
+        JB_NavResetMacroLoop(b, bot_ent->s.origin);
+    }
     else
     {
         if (b->goal_type == JB_GOAL_BM_DEFEND_SAFE)
             b->explore_lock_until = 0.0f;
-        if (b->goal_type != JB_GOAL_BM_ANCHOR)
+        if (b->goal_type != JB_GOAL_BM_ANCHOR &&
+            b->goal_type != JB_GOAL_CR_HOLD_SITE &&
+            b->goal_type != JB_GOAL_CR_GUARD_BOMB &&
+            b->goal_type != JB_GOAL_CR_COVER_DEFUSE)
             b->anchor_hold_until = 0.0f;
         JB_NavSteer(bot_ent, b, dt, steer_target, has_steer_target, ucmd, wish_move);
     }

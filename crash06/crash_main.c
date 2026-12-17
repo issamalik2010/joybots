@@ -23,6 +23,23 @@ void apply_kick (edict_t *ent, int amount){
 
 	if(amt > 3)
 		amt = 3;
+
+	if (sv_no_weapon_rng && sv_no_weapon_rng->value)
+	{
+		int max_k = amt - 1;
+		int seq = ent->client ? ent->client->kpx_burst_shot : 0;
+		if (max_k <= 0)
+		{
+			ent->client->kick_angles[0] = 0;
+			ent->client->kick_angles[1] = 0;
+			ent->client->kick_angles[2] = 0;
+			return;
+		}
+		ent->client->kick_angles[0] = -((seq & 1) ? max_k : (max_k > 1 ? max_k - 1 : 1));
+		ent->client->kick_angles[1] = ((seq & 1) ? 1 : -1) * ((seq & 2) ? max_k : 1);
+		ent->client->kick_angles[2] = ((seq & 2) ? 1 : -1) * (max_k > 1 ? 1 : 0);
+		return;
+	}
 	
 	for(i=0; i<=2; i++){
 		kickamt = rand()%amt;

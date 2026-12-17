@@ -656,6 +656,7 @@ edict_t *JB_SpawnBot(const char *name_or_generic, int team, float skill_mult, qb
     b->switch_opener_idx = -1;
     b->gate_idx = -1;
     b->flank_partner = -1;
+    b->goal_best_dist = 1e9f;
     JB_NavResetWaterState(b);
     b->water_escape_cooldown = 0.0f;
     b->strafe_dir = (rand() & 1) ? 1.0f : -1.0f;

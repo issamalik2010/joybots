@@ -156,6 +156,316 @@ static edict_t *jb_cr_find_bomb_ent(qboolean armed_only, qboolean unarmed_only)
 }
 
 /* =========================================================================
+ * General Walkable Entry-Portal Probing for Enclosed Objectives
+ * (Trucks, helicopters, booths, rooms with solid exterior walls on 1-3 sides)
+ * ========================================================================= */
+static qboolean jb_cr_ent_is_openable_door(const edict_t *e)
+{
+    if (!e || !e->inuse || !e->classname)
+        return false;
+    if (strcmp(e->classname, "func_door") != 0 && strcmp(e->classname, "func_door_rotating") != 0)
+        return false;
+    if ((e->activate_flags & ACTIVATE_GENERAL) || !e->targetname || e->key == -1)
+        return true;
+    return false;
+}
+
+static void jb_cr_probe_site_entries(jb_cr_site_t *site)
+{
+    static const float side_nx[4] = {  1.0f, -1.0f,  0.0f,  0.0f };
+    static const float side_ny[4] = {  0.0f,  0.0f,  1.0f, -1.0f };
+    static const float tang_fracs[5] = { 0.0f, -0.25f, 0.25f, -0.35f, 0.35f };
+    static const float ext_dists[3]  = { 64.0f, 104.0f, 136.0f };
+    float cx, cy, sx, sy, inner_z;
+    int sd, blocked_sides = 0;
+
+    if (!site)
+        return;
+
+    site->enclosed = false;
+    site->num_entries = 0;
+    {
+        int k;
+        for (k = 0; k < JB_MAX_SITE_ENTRIES; k++)
+            site->entry_node[k] = -1;
+    }
+
+    if (!gi.trace)
+        return;
+
+    cx = 0.5f * (site->absmin[0] + site->absmax[0]);
+    cy = 0.5f * (site->absmin[1] + site->absmax[1]);
+    sx = site->absmax[0] - site->absmin[0];
+    sy = site->absmax[1] - site->absmin[1];
+    if (sx < 16.0f || sy < 16.0f)
+        return;
+
+    /* Find true interior floor standing Z inside trigger (e.g. truck bed or helicopter cabin floor) */
+    inner_z = site->center[2];
+    {
+        vec3_t fs, fe;
+        trace_t ftr;
+        VectorSet(fs, cx, cy, site->absmax[2] - 4.0f);
+        VectorSet(fe, cx, cy, site->absmin[2] - 48.0f);
+        ftr = gi.trace(fs, tv(-10.0f, -10.0f, 0.0f), tv(10.0f, 10.0f, 4.0f), fe, site->ent, MASK_SOLID);
+        if (!ftr.startsolid && ftr.fraction < 1.0f && ftr.plane.normal[2] >= 0.70f)
+            inner_z = ftr.endpos[2] + 24.0f;
+    }
+
+    for (sd = 0; sd < 4; sd++)
+    {
+        float nx = side_nx[sd], ny = side_ny[sd];
+        float tx = -ny, ty = nx;
+        float face_span = (nx != 0.0f) ? sy : sx;
+        float face_half = 0.5f * ((nx != 0.0f) ? sx : sy);
+        int ti, di;
+        qboolean found_side = false;
+        float best_sc = -1e9f;
+        vec3_t best_ext, best_in;
+        qboolean best_jump = false, best_door = false;
+
+        VectorClear(best_ext);
+        VectorClear(best_in);
+
+        for (ti = 0; ti < 5; ti++)
+        {
+            float t_off = tang_fracs[ti] * face_span;
+            float max_off = (face_span > 44.0f) ? (0.5f * face_span - 18.0f) : 0.0f;
+            float fx, fy;
+            vec3_t in_pt;
+            float in_z = inner_z;
+
+            if (t_off > max_off)  t_off = max_off;
+            if (t_off < -max_off) t_off = -max_off;
+            if (ti > 0 && fabsf(t_off) < 8.0f)
+                continue;
+
+            fx = cx + nx * face_half + tx * t_off;
+            fy = cy + ny * face_half + ty * t_off;
+
+            /* Interior point inset 24u inside this face along inward normal (-nx, -ny) */
+            {
+                float inset = (face_half > 28.0f) ? 24.0f : (face_half * 0.6f);
+                vec3_t ifs, ife;
+                trace_t iftr;
+                VectorSet(in_pt, fx - nx * inset, fy - ny * inset, in_z);
+                VectorSet(ifs, in_pt[0], in_pt[1], site->absmax[2] - 4.0f);
+                VectorSet(ife, in_pt[0], in_pt[1], site->absmin[2] - 48.0f);
+                iftr = gi.trace(ifs, tv(-10.0f, -10.0f, 0.0f), tv(10.0f, 10.0f, 4.0f), ife, site->ent, MASK_SOLID);
+                if (!iftr.startsolid && iftr.fraction < 1.0f && iftr.plane.normal[2] >= 0.70f)
+                    in_pt[2] = iftr.endpos[2] + 24.0f;
+            }
+
+            for (di = 0; di < 3; di++)
+            {
+                float ed = ext_dists[di];
+                vec3_t ext_top, ext_bot, ext_pos, h_start, h_end;
+                trace_t flr, head, tr_in;
+                float rise, sc;
+                qboolean has_door = false, lat_open = false;
+
+                VectorSet(ext_top, fx + nx * ed, fy + ny * ed,
+                          (site->absmax[2] > in_pt[2] + 32.0f ? site->absmax[2] : in_pt[2] + 32.0f));
+                VectorSet(ext_bot, ext_top[0], ext_top[1], in_pt[2] - 96.0f);
+                flr = gi.trace(ext_top, tv(-15.0f, -15.0f, -24.0f), tv(15.0f, 15.0f, 4.0f),
+                               ext_bot, site->ent, MASK_PLAYERSOLID);
+                if (flr.startsolid || flr.fraction >= 1.0f || flr.plane.normal[2] < 0.70f)
+                    continue;
+                if (gi.pointcontents && (gi.pointcontents(flr.endpos) & (CONTENTS_LAVA | CONTENTS_SLIME | MASK_WATER)))
+                    continue;
+
+                VectorCopy(flr.endpos, ext_pos);
+                /* Standing/crouched headroom at exterior approach point */
+                head = gi.trace(ext_pos, tv(-15.0f, -15.0f, -22.0f), tv(15.0f, 15.0f, 34.0f),
+                                ext_pos, site->ent, MASK_PLAYERSOLID);
+                if (head.startsolid || head.allsolid)
+                    continue;
+
+                rise = in_pt[2] - ext_pos[2];
+                if (rise > 45.5f || rise < -120.0f)
+                    continue;
+
+                /* Test horizontal player-width passability FROM ext_pos INTO in_pt at clear entry Z */
+                VectorCopy(ext_pos, h_start);
+                VectorCopy(in_pt, h_end);
+                if (rise > 18.0f)
+                {
+                    /* Jumping up into a raised vehicle/cabin: raise hull to landing Z to clear threshold lip */
+                    h_start[2] = in_pt[2];
+                    h_end[2] = in_pt[2];
+                }
+                else
+                {
+                    float z_hi = (ext_pos[2] > in_pt[2]) ? ext_pos[2] : in_pt[2];
+                    h_start[2] = z_hi;
+                    h_end[2] = z_hi;
+                }
+
+                /* Also confirm we can actually rise up to h_start[2] at ext_pos without hitting an awning/ceiling */
+                if (h_start[2] > ext_pos[2] + 4.0f)
+                {
+                    trace_t up_tr = gi.trace(ext_pos, tv(-15.0f, -15.0f, -20.0f), tv(15.0f, 15.0f, 32.0f),
+                                             h_start, site->ent, MASK_PLAYERSOLID);
+                    if (up_tr.startsolid || up_tr.fraction < 0.90f)
+                        continue;
+                }
+
+                tr_in = gi.trace(h_start, tv(-15.0f, -15.0f, -20.0f), tv(15.0f, 15.0f, 32.0f),
+                                 h_end, site->ent, MASK_PLAYERSOLID);
+                if (tr_in.startsolid)
+                    continue;
+                if (tr_in.fraction < 0.90f)
+                {
+                    /* Allow pass-through ONLY if blocked by an openable func_door / func_door_rotating
+                     * AND the space behind that door into the trigger interior is genuinely clear! */
+                    if (jb_cr_ent_is_openable_door(tr_in.ent))
+                    {
+                        trace_t tr_after = gi.trace(h_start, tv(-15.0f, -15.0f, -20.0f), tv(15.0f, 15.0f, 32.0f),
+                                                    h_end, tr_in.ent, MASK_PLAYERSOLID);
+                        if (tr_after.startsolid || tr_after.fraction < 0.90f)
+                            continue;
+                        has_door = true;
+                    }
+                    else
+                    {
+                        continue;
+                    }
+                }
+
+                /* Check lateral approach openness at ext_pos (prefers points outside flanking open rear doors!) */
+                {
+                    vec3_t lp, rp;
+                    trace_t tl, tr_r;
+                    VectorSet(lp, ext_pos[0] + tx * 36.0f, ext_pos[1] + ty * 36.0f, ext_pos[2]);
+                    VectorSet(rp, ext_pos[0] - tx * 36.0f, ext_pos[1] - ty * 36.0f, ext_pos[2]);
+                    tl   = gi.trace(ext_pos, tv(-14.0f, -14.0f, -16.0f), tv(14.0f, 14.0f, 32.0f), lp, site->ent, MASK_PLAYERSOLID);
+                    tr_r = gi.trace(ext_pos, tv(-14.0f, -14.0f, -16.0f), tv(14.0f, 14.0f, 32.0f), rp, site->ent, MASK_PLAYERSOLID);
+                    if (!tl.startsolid && tl.fraction >= 0.85f && !tr_r.startsolid && tr_r.fraction >= 0.85f)
+                        lat_open = true;
+                }
+
+                sc = (has_door ? 40.0f : 120.0f) + (lat_open ? 45.0f : 0.0f) - fabsf(t_off) * 0.15f - ed * 0.20f;
+                if (rise > 18.0f)
+                    sc -= rise * 0.35f;
+
+                if (sc > best_sc)
+                {
+                    best_sc = sc;
+                    VectorCopy(ext_pos, best_ext);
+                    VectorCopy(in_pt, best_in);
+                    best_jump = (rise > 18.0f) ? true : false;
+                    best_door = has_door;
+                    found_side = true;
+                }
+            }
+        }
+
+        if (found_side && site->num_entries < JB_MAX_SITE_ENTRIES)
+        {
+            int ei = site->num_entries++;
+            VectorCopy(best_ext, site->entry_pos[ei]);
+            VectorCopy(best_in, site->entry_inner[ei]);
+            VectorSet(site->entry_in_dir[ei], -nx, -ny, 0.0f);
+            site->entry_needs_jump[ei] = best_jump;
+            site->entry_has_door[ei] = best_door;
+            site->entry_node[ei] = JB_NavFindNearestNode(best_ext, 260.0f, true, NULL);
+            if (site->entry_node[ei] < 0)
+                site->entry_node[ei] = JB_NavFindNearestNode(best_ext, 260.0f, false, NULL);
+        }
+        else
+        {
+            blocked_sides++;
+        }
+    }
+
+    if (blocked_sides >= 1 && site->num_entries > 0)
+    {
+        int best_en = -1, k;
+        site->enclosed = true;
+        for (k = 0; k < site->num_entries; k++)
+        {
+            if (site->entry_node[k] >= 0)
+            {
+                best_en = site->entry_node[k];
+                break;
+            }
+        }
+        /* For enclosed triggers (e.g. truck/heli), site->node MUST point to the open doorway/back
+         * rather than a closer nav node sitting behind a solid exterior side wall! */
+        if (best_en >= 0)
+            site->node = best_en;
+    }
+}
+
+qboolean JB_CrashResolveSiteTarget(const edict_t *bot_ent, const jb_cr_site_t *site,
+                                   vec3_t out_pos, int *out_node, qboolean *out_needs_jump)
+{
+    int k, best_k = -1;
+    float best_sc = 1e9f;
+
+    if (out_needs_jump) *out_needs_jump = false;
+    if (!site)
+        return false;
+
+    if (!site->enclosed || site->num_entries <= 0 || !bot_ent)
+    {
+        if (out_pos) VectorCopy(site->center, out_pos);
+        if (out_node) *out_node = site->node;
+        return false;
+    }
+
+    /* Already inside trigger bounds -> drive directly to center! */
+    if (jb_cr_point_in_box(bot_ent->s.origin, site->absmin, site->absmax, 6.0f))
+    {
+        if (out_pos) VectorCopy(site->center, out_pos);
+        if (out_node) *out_node = -1;
+        return true;
+    }
+
+    for (k = 0; k < site->num_entries; k++)
+    {
+        float d = jb_cr_dist3d(bot_ent->s.origin, site->entry_pos[k]);
+        float sc = d + (site->entry_has_door[k] ? 32.0f : 0.0f);
+        if (sc < best_sc)
+        {
+            best_sc = sc;
+            best_k = k;
+        }
+    }
+    if (best_k < 0)
+    {
+        if (out_pos) VectorCopy(site->center, out_pos);
+        if (out_node) *out_node = site->node;
+        return false;
+    }
+
+    /* Check if bot is ALREADY positioned cleanly in front of this open entry portal:
+     * if aligned within the doorway corridor, step/jump straight into entry_inner;
+     * otherwise route around solid exterior walls to entry_pos first! */
+    {
+        vec3_t rel;
+        float along_out, lat_err, dz;
+        VectorSubtract(bot_ent->s.origin, site->entry_inner[best_k], rel);
+        along_out = -(rel[0] * site->entry_in_dir[best_k][0] + rel[1] * site->entry_in_dir[best_k][1]);
+        lat_err = fabsf(rel[0] * (-site->entry_in_dir[best_k][1]) + rel[1] * site->entry_in_dir[best_k][0]);
+        dz = fabsf(bot_ent->s.origin[2] - site->entry_pos[best_k][2]);
+
+        if (along_out >= -16.0f && along_out <= 148.0f && lat_err <= 36.0f && dz <= 56.0f)
+        {
+            if (out_pos) VectorCopy(site->entry_inner[best_k], out_pos);
+            if (out_node) *out_node = -1;
+            if (out_needs_jump) *out_needs_jump = site->entry_needs_jump[best_k];
+            return true;
+        }
+    }
+
+    if (out_pos) VectorCopy(site->entry_pos[best_k], out_pos);
+    if (out_node) *out_node = site->entry_node[best_k];
+    if (out_needs_jump) *out_needs_jump = false;
+    return true;
+}
+
+/* =========================================================================
  * Level Init & Landmark Discovery (trigger_bomb, trigger_vip, trigger_unlock)
  * ========================================================================= */
 void JB_CrashLevelInit(void)
@@ -211,6 +521,7 @@ void JB_CrashLevelInit(void)
             if (!dup && jb_nav.num_cr_bomb_sites < JB_MAX_CR_SITES)
             {
                 int idx = jb_nav.num_cr_bomb_sites++;
+                memset(&jb_nav.cr_bomb_sites[idx], 0, sizeof(jb_nav.cr_bomb_sites[idx]));
                 jb_nav.cr_bomb_sites[idx].ent = e;
                 VectorCopy(ctr, jb_nav.cr_bomb_sites[idx].center);
                 VectorCopy(e->absmin, jb_nav.cr_bomb_sites[idx].absmin);
@@ -235,6 +546,7 @@ void JB_CrashLevelInit(void)
             if (!dup && jb_nav.num_cr_vip_zones < JB_MAX_CR_SITES)
             {
                 int idx = jb_nav.num_cr_vip_zones++;
+                memset(&jb_nav.cr_vip_zones[idx], 0, sizeof(jb_nav.cr_vip_zones[idx]));
                 jb_nav.cr_vip_zones[idx].ent = e;
                 VectorCopy(ctr, jb_nav.cr_vip_zones[idx].center);
                 VectorCopy(e->absmin, jb_nav.cr_vip_zones[idx].absmin);
@@ -296,6 +608,12 @@ void JB_CrashLevelInit(void)
         }
     }
 
+    /* Probe walkable perimeter entry portals for all bomb sites & VIP zones (handles trucks/helicopters/booths) */
+    for (i = 0; i < jb_nav.num_cr_bomb_sites; i++)
+        jb_cr_probe_site_entries(&jb_nav.cr_bomb_sites[i]);
+    for (i = 0; i < jb_nav.num_cr_vip_zones; i++)
+        jb_cr_probe_site_entries(&jb_nav.cr_vip_zones[i]);
+
     gi.dprintf("Joybots Crash: gametype=%d (%s) | bomb_sites=%d vip_zones=%d unlocks=%d spawns=%d/%d\n",
                level.crash_gametype,
                (level.crash_gametype == BOMB_MAP) ? "BOMB" :
@@ -333,7 +651,12 @@ void JB_CrashOnRoundStart(void)
         b->last_attacker = NULL;
         b->enemy_seen_time = 0.0f;
         b->enemy_first_seen = 0.0f;
+        b->enemy_acq_delay = 0.0f;
         b->enemy_lost_time = 0.0f;
+        b->last_seen_enemy = NULL;
+        b->last_seen_enemy_time = 0.0f;
+        b->ladder_was_climbing = false;
+        b->ladder_fwd_clear = false;
         b->goal_type = JB_GOAL_EXPLORE;
         b->goal_lock_until = 0.0f;
         b->next_goal_time = level.time + 0.15f + random() * 0.25f;
@@ -372,6 +695,8 @@ void JB_CrashOnRoundStart(void)
         b->cr_unlock_until = 0.0f;
         b->cr_vip_progress_dist = 99999.0f;
         b->cr_vip_progress_time = level.time;
+        b->cr_hold_callout_until = 0.0f;
+        b->anchor_hold_until = 0.0f;
         b->recent_node_head = 0;
         b->recent_node_count = 0;
         b->flank_partner = -1;
@@ -389,6 +714,7 @@ void JB_CrashOnRoundStart(void)
             VectorCopy(ent->s.origin, b->last_frame_pos);
             b->stuck_ref_time = level.time;
             JB_NavResetBoxTrap(b, ent->s.origin);
+            JB_NavResetMacroLoop(b, ent->s.origin);
         }
     }
 }
@@ -1608,6 +1934,41 @@ qboolean JB_CrashSelectGoal(edict_t *bot_ent, jb_bot_t *b, const jb_crash_sitrep
         }
     }
 
+    /* 1a. Sustained defensive hold commitment after calling "Hold this ground":
+     *     Once a bot calls "hold", genuinely hold that ground until the hold timer expires
+     *     (broken ONLY by active combat, urgent bomb defuse/dropped-bomb recovery, or VIP under fire)! */
+    if (level.time < b->cr_hold_callout_until && bot_ent->crashType == CRASH_NORMAL &&
+        !b->cr_planting && !b->cr_defusing)
+    {
+        qboolean urgent_break = false;
+        if (b->enemy && b->enemy_lost_time <= 0.0f)
+            urgent_break = true;
+        else if (sr->gametype == BOMB_MAP && my_team == 1 && sr->planted_bomb &&
+                 (sr->mates_defusing == 0 || sr->bomb_fuse_rem < 18.0f))
+            urgent_break = true;
+        else if (sr->gametype == BOMB_MAP && my_team == 2 && sr->dropped_bomb && !sr->planted_bomb &&
+                 jb_cr_dist3d(bot_ent->s.origin, sr->dropped_bomb->s.origin) < 420.0f)
+            urgent_break = true;
+        else if (sr->gametype == VIP_MAP && my_team == 1 && jb_cr_vip_attacker &&
+                 (level.time - jb_cr_vip_hurt_time) < 4.0f && JB_ModIsPlayerAlive(jb_cr_vip_attacker))
+            urgent_break = true;
+
+        if (urgent_break)
+        {
+            b->cr_hold_callout_until = 0.0f;
+        }
+        else
+        {
+            if (b->goal_type != JB_GOAL_CR_GUARD_BOMB && b->goal_type != JB_GOAL_CR_COVER_DEFUSE)
+                b->goal_type = JB_GOAL_CR_HOLD_SITE;
+            b->goal_item_idx = -1;
+            VectorCopy(b->cr_hold_callout_pos, b->goal_pos);
+            b->anchor_hold_until = b->cr_hold_callout_until;
+            b->goal_lock_until = level.time + 1.5f;
+            return true;
+        }
+    }
+
     /* 1b. Unknown-level explorer ("wanderer") role:
      *     When the level isn't well known yet, at least 1 non-VIP, non-bomber bot per team explores
      *     low-visit / unexplored areas and alternate corridors (still fighting enemies encountered,
@@ -1704,7 +2065,8 @@ qboolean JB_CrashSelectGoal(edict_t *bot_ent, jb_bot_t *b, const jb_crash_sitrep
                 b->goal_type = JB_GOAL_CR_PLANT;
                 b->goal_ent = jb_nav.cr_bomb_sites[b->cr_target_site].ent;
                 b->goal_item_idx = -1;
-                VectorCopy(jb_nav.cr_bomb_sites[b->cr_target_site].center, b->goal_pos);
+                JB_CrashResolveSiteTarget(bot_ent, &jb_nav.cr_bomb_sites[b->cr_target_site],
+                                          b->goal_pos, NULL, NULL);
                 b->goal_lock_until = level.time + 2.5f;
                 return true;
             }
@@ -2007,7 +2369,7 @@ qboolean JB_CrashSelectGoal(edict_t *bot_ent, jb_bot_t *b, const jb_crash_sitrep
             float threat_d = 99999.0f;
 
             if (mc > MAX_CLIENTS) mc = MAX_CLIENTS;
-            VectorCopy(jb_nav.cr_vip_zones[best_v].center, esc_pos);
+            JB_CrashResolveSiteTarget(bot_ent, &jb_nav.cr_vip_zones[best_v], esc_pos, NULL, NULL);
             VectorSubtract(esc_pos, bot_ent->s.origin, to_esc);
             vip_to_esc = VectorNormalize(to_esc);
             VectorClear(guard_center);
@@ -2155,7 +2517,7 @@ qboolean JB_CrashSelectGoal(edict_t *bot_ent, jb_bot_t *b, const jb_crash_sitrep
                 vec3_t esc_pos, escort_pt;
                 float d_to_vip, d_me_esc, d_ve;
 
-                VectorCopy(jb_nav.cr_vip_zones[best_v].center, esc_pos);
+                JB_CrashResolveSiteTarget(bot_ent, &jb_nav.cr_vip_zones[best_v], esc_pos, NULL, NULL);
 
                 if (b->goal_type == JB_GOAL_FLANK && JB_StepFlankGoal(bot_ent, b))
                     return true;
@@ -2794,8 +3156,32 @@ float JB_CrashGetTargetBonus(const edict_t *bot_ent, const jb_bot_t *b, const ed
 }
 
 /* =========================================================================
- * Contextual Bot Radio Callouts (throttled & radius-deduplicated cleanly!)
+ * Contextual Bot Radio Callouts (throttled, goal-consistent & radius-deduplicated!)
  * ========================================================================= */
+qboolean JB_CrashCanCallHold(const edict_t *bot_ent, const jb_bot_t *b, const jb_crash_sitrep_t *sr)
+{
+    if (!bot_ent || !b || !sr || !bot_ent->client)
+        return false;
+    if (bot_ent->crashType != CRASH_NORMAL)
+        return false;
+    if (b->cr_planting || b->cr_defusing)
+        return false;
+    if (b->enemy && b->enemy_lost_time <= 0.0f)
+        return false;
+    if (b->goal_type != JB_GOAL_CR_HOLD_SITE &&
+        b->goal_type != JB_GOAL_CR_GUARD_BOMB &&
+        b->goal_type != JB_GOAL_CR_COVER_DEFUSE)
+        return false;
+    /* Must actually be AT/near the defensive post (NEVER yell "Hold this ground" while running out of spawn!) */
+    if (jb_cr_dist3d(bot_ent->s.origin, b->goal_pos) > 240.0f)
+        return false;
+    /* If bomb is planted and we're Crash Squad, only hold if explicitly covering a defuser */
+    if (sr->gametype == BOMB_MAP && bot_ent->client->pers.team == 1 &&
+        sr->planted_bomb && b->goal_type != JB_GOAL_CR_COVER_DEFUSE)
+        return false;
+    return true;
+}
+
 static qboolean jb_cr_try_emit_radio(edict_t *bot_ent, jb_bot_t *b, const char *chan, float next_cd)
 {
     if (JB_CrashRadioShouldSuppress(bot_ent, chan))
@@ -2841,19 +3227,35 @@ void JB_CrashUpdateRadioEmit(edict_t *bot_ent, jb_bot_t *b, const jb_crash_sitre
         return;
     }
 
-    /* Round-start push/hold callout (use valid crash_radio.c channel "hold", not invalid "inpos"!) */
-    if (sr->alive_my > 1 && (level.time - jb_cr_round_start_time) > 2.5f &&
-        (level.time - jb_cr_round_start_time) < 9.0f && random() < 0.04f)
-    {
-        const char *ch = (bot_ent->client->pers.team == 2) ? "letsgo" : "hold";
-        jb_cr_try_emit_radio(bot_ent, b, ch, 22.0f + random() * 10.0f);
-        return;
-    }
-
     /* Fresh enemy contact callout (deduplicated across nearby teammates!) */
     if (b->enemy && b->enemy_lost_time <= 0.0f && sr->alive_my > 1 && random() < 0.08f)
     {
         jb_cr_try_emit_radio(bot_ent, b, "icenemy", 16.0f + random() * 8.0f);
+        return;
+    }
+
+    /* Sustained defensive hold callout ("Hold this ground"):
+     * ONLY emitted when genuinely on-site in a holding posture, and immediately locks a real hold timer! */
+    if (sr->alive_my > 1 && level.time >= b->cr_hold_callout_until &&
+        JB_CrashCanCallHold(bot_ent, b, sr) && random() < 0.04f)
+    {
+        if (jb_cr_try_emit_radio(bot_ent, b, "hold", 22.0f + random() * 10.0f))
+        {
+            float hold_dur = 7.5f + b->profile.cr_patience * 3.5f;
+            b->cr_hold_callout_until = level.time + hold_dur;
+            VectorCopy(b->goal_pos, b->cr_hold_callout_pos);
+            b->anchor_hold_until = b->cr_hold_callout_until;
+            b->goal_lock_until = level.time + 5.0f;
+        }
+        return;
+    }
+
+    /* Round-start pushout callout: moving/escorting/flanking bots call "letsgo", NEVER "hold"! */
+    if (sr->alive_my > 1 && (level.time - jb_cr_round_start_time) > 2.5f &&
+        (level.time - jb_cr_round_start_time) < 9.0f && !JB_CrashCanCallHold(bot_ent, b, sr) &&
+        random() < 0.04f)
+    {
+        jb_cr_try_emit_radio(bot_ent, b, "letsgo", 22.0f + random() * 10.0f);
         return;
     }
 }
@@ -2966,6 +3368,23 @@ float JB_CrashGetTargetBonus(const edict_t *bot_ent, const jb_bot_t *b, const ed
 qboolean JB_CrashCheckLockedDoor(edict_t *bot_ent, jb_bot_t *b, edict_t *door_ent)
 {
     (void)bot_ent; (void)b; (void)door_ent;
+    return false;
+}
+qboolean JB_CrashCanCallHold(const edict_t *bot_ent, const jb_bot_t *b, const jb_crash_sitrep_t *sr)
+{
+    (void)bot_ent; (void)b; (void)sr;
+    return false;
+}
+qboolean JB_CrashResolveSiteTarget(const edict_t *bot_ent, const jb_cr_site_t *site,
+                                   vec3_t out_pos, int *out_node, qboolean *out_needs_jump)
+{
+    (void)bot_ent;
+    if (out_needs_jump) *out_needs_jump = false;
+    if (site)
+    {
+        if (out_pos) VectorCopy(site->center, out_pos);
+        if (out_node) *out_node = site->node;
+    }
     return false;
 }
 void JB_CrashUpdateRadioEmit(edict_t *bot_ent, jb_bot_t *b, const jb_crash_sitrep_t *sr)

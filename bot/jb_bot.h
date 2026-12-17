@@ -32,6 +32,7 @@ void cprintf(edict_t *ent, int printlevel, char *fmt, ...);
 #define JB_MAX_MAP_ZONES        96
 #define JB_MAX_CR_MAP_ZONES     48
 #define JB_MAX_CR_SITES         8
+#define JB_MAX_SITE_ENTRIES     4
 #define JB_MAX_CR_UNLOCKS       24
 #define JB_CR_RADIO_RING        16
 
@@ -43,6 +44,7 @@ void cprintf(edict_t *ent, int printlevel, char *fmt, ...);
 #define JB_MAX_TABOO            16
 #define JB_MAX_BAD_GOALS        8
 #define JB_BOX_HIST_LEN         30
+#define JB_MACRO_HIST_LEN       16
 #define JB_RECENT_NODES_LEN     12
 #define JB_GRID_DIM             64
 #define JB_MAX_SAFES            8
@@ -554,6 +556,24 @@ typedef struct {
     int         dry_node;       /* graph node on dry bank (-1 if none) */
 } jb_water_exit_t;
 
+/* Phase 2: Crash Squad objective site with probed walkable perimeter entry portals
+ * (prevents bots pushing against solid exterior walls of trucks/helicopters/booths) */
+typedef struct {
+    edict_t     *ent;
+    vec3_t      center;
+    vec3_t      absmin;
+    vec3_t      absmax;
+    int         node;
+    qboolean    enclosed;
+    int         num_entries;
+    vec3_t      entry_pos[JB_MAX_SITE_ENTRIES];     /* exterior walkable approach point facing open doorway */
+    vec3_t      entry_inner[JB_MAX_SITE_ENTRIES];   /* aligned interior target inside trigger */
+    vec3_t      entry_in_dir[JB_MAX_SITE_ENTRIES];  /* unit 2D vector pointing from entry_pos into trigger */
+    int         entry_node[JB_MAX_SITE_ENTRIES];    /* nearest nav node to entry_pos */
+    qboolean    entry_needs_jump[JB_MAX_SITE_ENTRIES];
+    qboolean    entry_has_door[JB_MAX_SITE_ENTRIES];
+} jb_cr_site_t;
+
 typedef struct {
     qboolean        loaded;
     qboolean        dirty;
@@ -649,22 +669,10 @@ typedef struct {
 
     /* Phase 2: Crash Squad objective landmarks (rebuilt fresh on every map load) */
     int             num_cr_bomb_sites;
-    struct {
-        edict_t     *ent;
-        vec3_t      center;
-        vec3_t      absmin;
-        vec3_t      absmax;
-        int         node;
-    } cr_bomb_sites[JB_MAX_CR_SITES];
+    jb_cr_site_t    cr_bomb_sites[JB_MAX_CR_SITES];
 
     int             num_cr_vip_zones;
-    struct {
-        edict_t     *ent;
-        vec3_t      center;
-        vec3_t      absmin;
-        vec3_t      absmax;
-        int         node;
-    } cr_vip_zones[JB_MAX_CR_SITES];
+    jb_cr_site_t    cr_vip_zones[JB_MAX_CR_SITES];
 
     int             num_cr_unlocks;
     struct {
@@ -850,6 +858,10 @@ typedef struct {
     float           crouch_tap_until;
     float           next_crouch_tap_time;
     float           ladder_time;
+    vec3_t          last_ladder_dir;    /* committed climb facing carried through airborne top dismount */
+    float           last_ladder_top_z;  /* top rung Z of active/recent ladder */
+    qboolean        ladder_was_climbing;/* true when ascending (prevents parapet descent flip & guides dismount) */
+    qboolean        ladder_fwd_clear;   /* true when stepping straight forward over top lip is open */
     float           waterjump_time;
 
     /* Water-exit commitment & demo-verified opaque-water sneaky escape state */
@@ -886,6 +898,17 @@ typedef struct {
     int             box_hist_count;
     float           box_hist_time;
     vec3_t          box_last_pos;
+    float           macro_hist_x[JB_MACRO_HIST_LEN];
+    float           macro_hist_y[JB_MACRO_HIST_LEN];
+    float           macro_hist_step[JB_MACRO_HIST_LEN];
+    int             macro_hist_head;
+    int             macro_hist_count;
+    float           macro_hist_time;
+    vec3_t          macro_last_pos;
+    float           goal_best_dist;
+    float           goal_progress_time;
+    vec3_t          goal_track_pos;
+    int             macro_loop_breaks;
     int             recent_nodes[JB_RECENT_NODES_LEN];
     float           recent_node_times[JB_RECENT_NODES_LEN];
     int             recent_node_head;
@@ -924,7 +947,10 @@ typedef struct {
     float           flick_overshoot_yaw;
     float           enemy_seen_time;
     float           enemy_first_seen;   /* for realistic reaction delay */
+    float           enemy_acq_delay;    /* per-acquisition human perception + off-axis aim delay */
     float           enemy_lost_time;
+    edict_t         *last_seen_enemy;   /* recent combat memory for vertical/peripheral re-acquisition */
+    float           last_seen_enemy_time;
     vec3_t          threat_pos;         /* recent gunfire / safe-raid / acoustic cue */
     float           threat_time;
     float           last_hurt_time;
@@ -1030,6 +1056,8 @@ typedef struct {
     int             cr_radio_obeyed;
     float           cr_vip_progress_dist;
     float           cr_vip_progress_time;
+    float           cr_hold_callout_until;  /* sustained hold commitment after calling "Hold this ground" */
+    vec3_t          cr_hold_callout_pos;
 
     /* Partnered flanking & roaming duo state (Crash + Teamplay) */
     int             flank_partner;      /* client slot (0..MAX_CLIENTS-1) of paired flank buddy, or -1 */
@@ -1128,6 +1156,8 @@ qboolean    JB_CrashApplyObjectiveControls(edict_t *bot_ent, jb_bot_t *b, const 
 qboolean    JB_CrashSelectWeapon(edict_t *bot_ent, jb_bot_t *b, float enemy_dist);
 float       JB_CrashGetTargetBonus(const edict_t *bot_ent, const jb_bot_t *b, const edict_t *cand);
 qboolean    JB_CrashCheckLockedDoor(edict_t *bot_ent, jb_bot_t *b, edict_t *door_ent);
+qboolean    JB_CrashCanCallHold(const edict_t *bot_ent, const jb_bot_t *b, const jb_crash_sitrep_t *sr);
+qboolean    JB_CrashResolveSiteTarget(const edict_t *bot_ent, const jb_cr_site_t *site, vec3_t out_pos, int *out_node, qboolean *out_needs_jump);
 void        JB_CrashUpdateRadioEmit(edict_t *bot_ent, jb_bot_t *b, const jb_crash_sitrep_t *sr);
 void        JB_CrashNoteVipHurt(edict_t *vip, edict_t *attacker);
 void        JB_CrashGetStats(int *plants, int *defuses, int *vip_escapes, int *radio_sent, int *radio_obeyed);
@@ -1224,6 +1254,8 @@ qboolean    JB_NavIsTaboo(const jb_bot_t *b, int node);
 void        JB_NavBlacklistGoal(jb_bot_t *b, int item_idx, edict_t *ent, const vec3_t pos, float duration);
 qboolean    JB_NavIsGoalBlacklisted(const jb_bot_t *b, int item_idx, const edict_t *ent, const vec3_t pos);
 void        JB_NavResetBoxTrap(jb_bot_t *b, const vec3_t origin);
+void        JB_NavResetMacroLoop(jb_bot_t *b, const vec3_t origin);
+int         JB_NavFindGraphReentryNode(edict_t *bot_ent, const jb_bot_t *b, const vec3_t goal_pos, int goal_node);
 void        JB_NavRecordEdgeResult(int from_node, int to_node, qboolean success);
 unsigned int JB_HashSlug(const char *s);
 qboolean    JB_NavTrickHasPerformer(const jb_trick_meta_t *tm, const char *slug);
