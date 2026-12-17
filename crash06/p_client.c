@@ -693,16 +693,13 @@ void TossClientWeapon (edict_t *self)
 		if (!strcmp(item->classname, "weapon_bomb") && G_Find(NULL, FOFS(classname), "weapon_bomb"))
 			return;
 
-		// MH: drop a primed grenade or molotov (supports both 0.6d ANIM_NAD and classic 0.6 frames)
+		// MH: drop a primed grenade or molotov (stock Crash 0.6 frames)
 		if (self->client->weaponstate == WEAPON_FIRING)
 		{
-			qboolean use_hypo = KPX_ClientUsesHypov8Weapons(self);
-			int nade_live_f = use_hypo ? ((crash_nade_sync && crash_nade_sync->value) ? 15 : 18)
-				: ((crash_nade_sync && crash_nade_sync->value) ? 18 : 21);
-			int nade_rel_f = use_hypo ? 23 : 26;
-			int molo_live_f = use_hypo ? ((crash_nade_sync && crash_nade_sync->value) ? 10 : 12)
-				: ((crash_nade_sync && crash_nade_sync->value) ? 13 : 14);
-			int molo_rel_f = use_hypo ? 23 : 21;
+			int nade_live_f = (crash_nade_sync && crash_nade_sync->value) ? 18 : 21;
+			int nade_rel_f = 26;
+			int molo_live_f = (crash_nade_sync && crash_nade_sync->value) ? 13 : 14;
+			int molo_rel_f = 21;
 			if (!strcmp(self->client->pers.weapon->pickup_name, "grenade") && self->client->ps.gunframe >= nade_live_f)
 			{
 				if (self->client->ps.gunframe <= nade_rel_f)
@@ -2773,13 +2770,11 @@ void ClientUserinfoChanged (edict_t *ent, char *userinfo)
 		}
 	}
 
-	// KPX client capability userinfo flags (crdr=smooth radar, clzs=native FOV zoom sens, chyp=hypov8 weapons, ctrm=team/model arms, cgmn=HD G-Man VIP, ver=kpx)
+	// KPX client capability userinfo flags (crdr=smooth radar, clzs=native FOV zoom sens, ctrm=team/model arms, cgmn=HD G-Man VIP 1P arms, ver=kpx)
 	s = Info_ValueForKey (userinfo, "crdr");
 	ent->client->pers.kpx_crdr = (s && atoi(s) != 0) ? true : false;
 	s = Info_ValueForKey (userinfo, "clzs");
 	ent->client->pers.kpx_clzs = (s && atoi(s) != 0) ? true : false;
-	s = Info_ValueForKey (userinfo, "chyp");
-	ent->client->pers.kpx_chyp = (s && atoi(s) != 0) ? true : false;
 	s = Info_ValueForKey (userinfo, "ctrm");
 	ent->client->pers.kpx_ctrm = (s && atoi(s) != 0) ? true : false;
 	s = Info_ValueForKey (userinfo, "cgmn");
@@ -2788,7 +2783,7 @@ void ClientUserinfoChanged (edict_t *ent, char *userinfo)
 		const char *pnas = Info_ValueForKey (userinfo, "pnas");
 		const char *ver_s = Info_ValueForKey (userinfo, "ver");
 		ent->client->pers.kpx_client = (ent->client->pers.kpx_crdr || ent->client->pers.kpx_clzs
-			|| ent->client->pers.kpx_chyp || ent->client->pers.kpx_ctrm || ent->client->pers.kpx_cgmn
+			|| ent->client->pers.kpx_ctrm || ent->client->pers.kpx_cgmn
 			|| (pnas && pnas[0])
 			|| (ver_s && ver_s[0] && (strstr (ver_s, "kpx") || strstr (ver_s, "KPX")))) ? true : false;
 	}
@@ -2916,36 +2911,9 @@ void ClientUserinfoChanged (edict_t *ent, char *userinfo)
 	// now check it again after the filtering, and set the Gender accordingly
 	s = Info_ValueForKey (userinfo, "skin");
 
-	// MH/0.6d: set VIP skin (default OFF for G-Man even in Full KPX: only send 001/gm1 051 when
-	// ALL connected human clients explicitly enabled cl_crash_gman_vip (cgmn=1) or native pakversion>=7;
-	// otherwise always send stock 001/056/057, and opted-in clients still render G-Man locally via kpx_crash_gman.pak)
+	// Standard Crash 0.6 VIP skin (G-Man VIP is strictly client-side optional via cl_crash_gman_vip)
 	if (ent->client->pers.team == 1 && ent->crashType == CRASH_VIP)
-	{
-		qboolean all_gman = true;
-		qboolean any_human = false;
-		edict_t *cl_e;
-		int ci;
-		for_each_player (cl_e, ci)
-		{
-			if (JB_IsBot(cl_e))
-				continue;
-			any_human = true;
-			if (!cl_e->client->pers.kpx_cgmn && !(cl_e->client->pers.pakversion >= 7 && !cl_e->client->pers.kpx_client))
-			{
-				all_gman = false;
-				break;
-			}
-		}
-		if (any_human && all_gman)
-		{
-			if (ent->s.number & 1)
-				s = "male_vip/001 001 051";
-			else
-				s = "male_vip/gm1 gm1 051";
-		}
-		else
-			s = "male_vip/001 056 057";
-	}
+		s = "male_vip/001 056 057";
 
 	if ((strstr(s, "female") == s))
 		ent->gender = GENDER_FEMALE;
@@ -3771,11 +3739,13 @@ void ClientThink (edict_t *ent, usercmd_t *ucmd)
 			ent->s.sound = gi.soundindex("weapons/flame_thrower/flamepilot.wav");	// this should go into G_SetClientSound()
 		}
 		else */
-		if (ent->playing_ingame && ((level.modeset == MATCH && level.framenum < level.startframe + MATCH_HOLD_DELAY) || !level.is_spawn))
+		if (ent->playing_ingame && Crash_IsRoundHoldActive ())
 		{
-			// 0.6d: hold movement during start delay, allow weapon switching;
+			// Pre-round hold: block movement and firing, allow weapon switching;
 			// set PMF_NO_PREDICTION so high-ping clients don't predict forward and rubberband back
 			ucmd->buttons &= ~BUTTON_ATTACK;
+			client->buttons &= ~BUTTON_ATTACK;
+			client->latched_buttons &= ~BUTTON_ATTACK;
 			ucmd->forwardmove = 0;
 			ucmd->sidemove = 0;
 			ucmd->upmove = 0;
@@ -4354,7 +4324,7 @@ car_resume:
 	ent->light_level = ucmd->lightlevel;
 	
 	// KPX crash_easy_bomb: crouch + hold +activate in bomb site or over armed bomb auto-switches & arms/disarms
-	if (crash_easy_bomb && crash_easy_bomb->value && ent->playing_ingame && !ent->deadflag && ent->health > 0)
+	if (crash_easy_bomb && crash_easy_bomb->value && !Crash_IsRoundHoldActive () && ent->playing_ingame && !ent->deadflag && ent->health > 0)
 	{
 		qboolean act_crouch = ((client->kpx_activate_held || ((client->latched_buttons|client->buttons) & BUTTON_ACTIVATE))
 			&& (client->ps.pmove.pm_flags & PMF_DUCKED));

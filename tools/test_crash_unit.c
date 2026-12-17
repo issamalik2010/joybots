@@ -52,6 +52,7 @@ cvar_t cvar_flood_msgs, cvar_flood_persecond, cvar_flood_waitdelay;
 cvar_t cvar_name_prefix, cvar_sv_reload_cancel, cvar_sv_gravity, cvar_g_cashspawndelay;
 cvar_t cvar_explore_pacifist;
 cvar_t cvar_jb_crash_bot_vip, cvar_jb_crash_bot_bomb;
+cvar_t cvar_crash_round_hold;
 
 cvar_t *maxclients       = &cvar_maxclients;
 cvar_t *teamplay         = &cvar_teamplay;
@@ -72,6 +73,7 @@ cvar_t *flood_persecond  = &cvar_flood_persecond;
 cvar_t *flood_waitdelay  = &cvar_flood_waitdelay;
 cvar_t *jb_crash_bot_vip = &cvar_jb_crash_bot_vip;
 cvar_t *jb_crash_bot_bomb = &cvar_jb_crash_bot_bomb;
+cvar_t *crash_round_hold = &cvar_crash_round_hold;
 
 jb_bot_t           jb_bots[MAX_CLIENTS];
 jb_trail_t         jb_trails[MAX_CLIENTS];
@@ -305,7 +307,9 @@ void M_droptofloor(edict_t *ent) { (void)ent; }
 #include "../crash06/crash_main.c"
 #include "../bot/jb_nav.c"
 
-/* Live GetGameAPI Init() cvar-default capture harness for Test 23 */
+/* =========================================================================
+ * Live GetGameAPI Harness for BOTH Crash DLLs (Tests 23-29)
+ * ========================================================================= */
 typedef struct {
     char   name[64];
     char   val[64];
@@ -315,6 +319,49 @@ typedef struct {
 static dll_cvar_rec_t g_dll_cvars[256];
 static int            g_dll_cvar_count = 0;
 static jmp_buf        g_dll_err_jmp;
+static game_export_t *g_dll_ge = NULL;
+
+static char           g_dll_cs[4096][256];
+static char           g_dll_models[512][128];
+static int            g_dll_model_count = 0;
+static char           g_dll_sounds[512][128];
+static int            g_dll_sound_count = 0;
+static char           g_dll_images[512][128];
+static int            g_dll_image_count = 0;
+
+static int            g_dll_msg_cmd = -1;
+static char           g_dll_msg_str[2048];
+static char           g_dll_last_layout[16][2048];
+static int            g_dll_layout_count[16];
+static char           g_dll_ver_check[64];
+static char           g_dll_last_addcmd[256];
+static char           g_dll_last_bprintf[512];
+static char           g_dll_last_cprintf[512];
+
+static int            g_dll_argc = 0;
+static char           g_dll_argv_buf[8][128];
+static char           g_dll_args_buf[512];
+
+/* Trace modes:
+ * 0 = normal world floor at z=0 + SOLID_BBOX player intersection
+ * 1 = tree floor drop (solid floor 44u below start[2] -> drops 29u with -15 mins[2])
+ * 2 = ladder brush at x >= 66 (normal -1,0,0) + SOLID_BBOX player intersection */
+static int            g_dll_trace_mode = 0;
+static vec3_t         g_dll_last_shot_start;
+static vec3_t         g_dll_last_shot_end;
+static int            g_dll_shot_trace_count = 0;
+
+static edict_t *dll_ent(game_export_t *ge, int num)
+{
+    return (edict_t *)((byte *)ge->edicts + num * ge->edict_size);
+}
+
+static int dll_ent_num(game_export_t *ge, const edict_t *ent)
+{
+    if (!ge || !ge->edicts || !ent || ge->edict_size <= 0)
+        return -1;
+    return (int)(((const byte *)ent - (const byte *)ge->edicts) / ge->edict_size);
+}
 
 static cvar_t *dll_find_or_set_cvar(const char *name, const char *val, qboolean overwrite)
 {
@@ -329,6 +376,7 @@ static cvar_t *dll_find_or_set_cvar(const char *name, const char *val, qboolean 
                 g_dll_cvars[i].val[sizeof(g_dll_cvars[i].val) - 1] = '\0';
                 g_dll_cvars[i].cv.string = g_dll_cvars[i].val;
                 g_dll_cvars[i].cv.value = (float)atof(g_dll_cvars[i].val);
+                g_dll_cvars[i].cv.modified = true;
             }
             return &g_dll_cvars[i].cv;
         }
@@ -357,16 +405,393 @@ static cvar_t *dll_gi_cvar_set(char *var_name, char *value)
     return dll_find_or_set_cvar(var_name, value, true);
 }
 static void dll_gi_dprintf(char *fmt, ...) { (void)fmt; }
-static void dll_gi_bprintf(int level_p, char *fmt, ...) { (void)level_p; (void)fmt; }
-static void dll_gi_cprintf(edict_t *ent, int level_p, char *fmt, ...) { (void)ent; (void)level_p; (void)fmt; }
+static void dll_gi_bprintf(int level_p, char *fmt, ...)
+{
+    va_list ap;
+    (void)level_p;
+    va_start(ap, fmt);
+    _vsnprintf(g_dll_last_bprintf, sizeof(g_dll_last_bprintf) - 1, fmt, ap);
+    va_end(ap);
+    g_dll_last_bprintf[sizeof(g_dll_last_bprintf) - 1] = '\0';
+}
+static void dll_gi_cprintf(edict_t *ent, int level_p, char *fmt, ...)
+{
+    va_list ap;
+    (void)ent; (void)level_p;
+    va_start(ap, fmt);
+    _vsnprintf(g_dll_last_cprintf, sizeof(g_dll_last_cprintf) - 1, fmt, ap);
+    va_end(ap);
+    g_dll_last_cprintf[sizeof(g_dll_last_cprintf) - 1] = '\0';
+}
 static void dll_gi_centerprintf(edict_t *ent, char *fmt, ...) { (void)ent; (void)fmt; }
-static void dll_gi_error(char *fmt, ...) { (void)fmt; longjmp(g_dll_err_jmp, 1); }
-static void dll_gi_configstring(int num, char *str) { (void)num; (void)str; }
-static int  dll_gi_idx(char *name) { (void)name; return 1; }
+static void dll_gi_sound(edict_t *ent, int channel, int soundindex, float volume, float attenuation, float timeofs)
+{
+    (void)ent; (void)channel; (void)soundindex; (void)volume; (void)attenuation; (void)timeofs;
+}
+static void dll_gi_positioned_sound(vec3_t origin, edict_t *ent, int channel, int soundindex, float volume, float attenuation, float timeofs)
+{
+    (void)origin; (void)ent; (void)channel; (void)soundindex; (void)volume; (void)attenuation; (void)timeofs;
+}
+static void dll_gi_error(char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    fprintf(stderr, "DLL ERROR: ");
+    vfprintf(stderr, fmt, ap);
+    fprintf(stderr, "\n");
+    fflush(stderr);
+    va_end(ap);
+    longjmp(g_dll_err_jmp, 1);
+}
+static void dll_gi_configstring(int num, char *str)
+{
+    if (num >= 0 && num < 4096)
+    {
+        strncpy(g_dll_cs[num], str ? str : "", sizeof(g_dll_cs[num]) - 1);
+        g_dll_cs[num][sizeof(g_dll_cs[num]) - 1] = '\0';
+    }
+}
+static int dll_gi_modelindex(char *name)
+{
+    int i;
+    if (!name || !name[0]) return 0;
+    for (i = 1; i <= g_dll_model_count; i++)
+        if (Q_stricmp(g_dll_models[i], name) == 0)
+            return i;
+    if (g_dll_model_count < 511)
+    {
+        g_dll_model_count++;
+        strncpy(g_dll_models[g_dll_model_count], name, sizeof(g_dll_models[0]) - 1);
+        g_dll_models[g_dll_model_count][sizeof(g_dll_models[0]) - 1] = '\0';
+        return g_dll_model_count;
+    }
+    return 1;
+}
+static int dll_gi_soundindex(char *name)
+{
+    int i;
+    if (!name || !name[0]) return 0;
+    for (i = 1; i <= g_dll_sound_count; i++)
+        if (Q_stricmp(g_dll_sounds[i], name) == 0)
+            return i;
+    if (g_dll_sound_count < 511)
+    {
+        g_dll_sound_count++;
+        strncpy(g_dll_sounds[g_dll_sound_count], name, sizeof(g_dll_sounds[0]) - 1);
+        g_dll_sounds[g_dll_sound_count][sizeof(g_dll_sounds[0]) - 1] = '\0';
+        return g_dll_sound_count;
+    }
+    return 1;
+}
+static int dll_gi_imageindex(char *name)
+{
+    int i;
+    if (!name || !name[0]) return 0;
+    for (i = 1; i <= g_dll_image_count; i++)
+        if (Q_stricmp(g_dll_images[i], name) == 0)
+            return i;
+    if (g_dll_image_count < 511)
+    {
+        g_dll_image_count++;
+        strncpy(g_dll_images[g_dll_image_count], name, sizeof(g_dll_images[0]) - 1);
+        g_dll_images[g_dll_image_count][sizeof(g_dll_images[0]) - 1] = '\0';
+        return g_dll_image_count;
+    }
+    return 1;
+}
+static int dll_gi_skinindex(int modelindex, char *name) { (void)modelindex; (void)name; return 1; }
+static void dll_gi_setmodel(edict_t *ent, char *name)
+{
+    if (!ent) return;
+    ent->model = name;
+    ent->s.modelindex = dll_gi_modelindex(name);
+    if (name && name[0] == '*')
+    {
+        VectorSet(ent->mins, -64.0f, -64.0f, -64.0f);
+        VectorSet(ent->maxs,  64.0f,  64.0f,  64.0f);
+    }
+}
+static void dll_gi_linkentity(edict_t *ent)
+{
+    if (!ent) return;
+    VectorAdd(ent->s.origin, ent->mins, ent->absmin);
+    VectorAdd(ent->s.origin, ent->maxs, ent->absmax);
+    VectorSubtract(ent->maxs, ent->mins, ent->size);
+    ent->area.prev = (link_t *)1;
+    ent->linkcount++;
+}
+static void dll_gi_unlinkentity(edict_t *ent)
+{
+    if (!ent) return;
+    ent->area.prev = NULL;
+}
+static int dll_gi_pointcontents(vec3_t point)
+{
+    if (g_dll_trace_mode == 2 && point[0] >= 66.0f && point[0] <= 80.0f && fabsf(point[1]) <= 40.0f)
+        return CONTENTS_LADDER;
+    return 0;
+}
+static qboolean dll_gi_inPVS(vec3_t p1, vec3_t p2) { (void)p1; (void)p2; return true; }
+static qboolean dll_gi_inPHS(vec3_t p1, vec3_t p2) { (void)p1; (void)p2; return true; }
+static void dll_gi_SetAreaPortalState(int portalnum, qboolean open) { (void)portalnum; (void)open; }
+static qboolean dll_gi_AreasConnected(int area1, int area2) { (void)area1; (void)area2; return true; }
+static int dll_gi_BoxEdicts(vec3_t mins, vec3_t maxs, edict_t **list, int maxcount, int areatype)
+{
+    int i, count = 0;
+    if (!g_dll_ge || !g_dll_ge->edicts) return 0;
+    for (i = 1; i < g_dll_ge->num_edicts && count < maxcount; i++)
+    {
+        edict_t *e = dll_ent(g_dll_ge, i);
+        if (!e->inuse || !e->area.prev) continue;
+        if (areatype == AREA_TRIGGERS && e->solid != SOLID_TRIGGER) continue;
+        if (areatype == AREA_SOLID && (e->solid == SOLID_NOT || e->solid == SOLID_TRIGGER)) continue;
+        if (e->absmin[0] > maxs[0] || e->absmax[0] < mins[0] ||
+            e->absmin[1] > maxs[1] || e->absmax[1] < mins[1] ||
+            e->absmin[2] > maxs[2] || e->absmax[2] < mins[2])
+            continue;
+        list[count++] = e;
+    }
+    return count;
+}
+static trace_t dll_gi_trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *passent, int contentmask)
+{
+    static csurface_t default_surf;
+    trace_t tr;
+    vec3_t bmins, bmaxs;
+    memset(&tr, 0, sizeof(tr));
+    tr.fraction = 1.0f;
+    tr.surface = &default_surf;
+    VectorCopy(end, tr.endpos);
+    if (mins) VectorCopy(mins, bmins); else VectorClear(bmins);
+    if (maxs) VectorCopy(maxs, bmaxs); else VectorClear(bmaxs);
+
+    if (g_dll_trace_mode == 1)
+    {
+        /* Tree floor drop: terrain sits 44u below start[2] -> -15 mins[2] stops at start[2] - 29 */
+        if (end[2] < start[2] - 10.0f)
+        {
+            float floor_z = start[2] - 44.0f;
+            float hit_z = floor_z - bmins[2];
+            if (hit_z >= end[2] && hit_z <= start[2])
+            {
+                tr.fraction = (start[2] - hit_z) / (start[2] - end[2]);
+                tr.endpos[0] = start[0];
+                tr.endpos[1] = start[1];
+                tr.endpos[2] = hit_z;
+                tr.plane.normal[2] = 1.0f;
+                tr.ent = g_dll_ge ? g_dll_ge->edicts : NULL;
+                return tr;
+            }
+        }
+        return tr;
+    }
+
+    /* Mode 2: ladder brush at x >= 66 (face normal (-1, 0, 0)) */
+    if (g_dll_trace_mode == 2 && (contentmask & CONTENTS_LADDER))
+    {
+        float x_max_start = start[0] + bmaxs[0];
+        float x_max_end   = end[0]   + bmaxs[0];
+        if (x_max_end >= 66.0f && fabsf(start[1]) <= 40.0f)
+        {
+            float dx = x_max_end - x_max_start;
+            tr.fraction = (dx > 0.001f) ? ((66.0f - x_max_start) / dx) : 0.0f;
+            if (tr.fraction < 0.0f) tr.fraction = 0.0f;
+            if (tr.fraction > 1.0f) tr.fraction = 1.0f;
+            tr.endpos[0] = start[0] + (end[0] - start[0]) * tr.fraction;
+            tr.endpos[1] = start[1] + (end[1] - start[1]) * tr.fraction;
+            tr.endpos[2] = start[2] + (end[2] - start[2]) * tr.fraction;
+            tr.plane.normal[0] = -1.0f;
+            tr.plane.normal[1] = 0.0f;
+            tr.plane.normal[2] = 0.0f;
+            tr.contents = CONTENTS_LADDER;
+            tr.ent = g_dll_ge ? g_dll_ge->edicts : NULL;
+            return tr;
+        }
+        if (contentmask == CONTENTS_LADDER)
+            return tr;
+    }
+
+    /* Record long MASK_SHOT rays (for sniper spread verification) */
+    if ((contentmask & MASK_SHOT) == MASK_SHOT && VectorDistance(start, end) > 200.0f)
+    {
+        VectorCopy(start, g_dll_last_shot_start);
+        VectorCopy(end, g_dll_last_shot_end);
+        g_dll_shot_trace_count++;
+    }
+
+    /* Ray/swept-AABB hit test against active SOLID_BBOX entities != passent */
+    if (g_dll_ge && g_dll_ge->edicts && (contentmask & (MASK_SHOT | MASK_SOLID)))
+    {
+        int i;
+        float best_t = 1.0f;
+        edict_t *best_ent = NULL;
+        vec3_t best_norm = { 0, 0, 0 };
+        vec3_t d;
+        VectorSubtract(end, start, d);
+
+        for (i = 1; i < g_dll_ge->num_edicts; i++)
+        {
+            edict_t *e = dll_ent(g_dll_ge, i);
+            float tmin = 0.0f, tmax = 1.0f;
+            int hit_axis = -1;
+            float hit_sign = 0.0f;
+            int a;
+            if (!e->inuse || !e->area.prev || e == passent || e->solid != SOLID_BBOX)
+                continue;
+            if (passent && e->owner == passent)
+                continue;
+            for (a = 0; a < 3; a++)
+            {
+                float lo = e->absmin[a] - bmaxs[a];
+                float hi = e->absmax[a] - bmins[a];
+                if (fabsf(d[a]) < 1e-6f)
+                {
+                    if (start[a] < lo || start[a] > hi) { tmin = 2.0f; break; }
+                }
+                else
+                {
+                    float inv = 1.0f / d[a];
+                    float t1 = (lo - start[a]) * inv;
+                    float t2 = (hi - start[a]) * inv;
+                    float sgn = -1.0f;
+                    if (t1 > t2) { float tmp = t1; t1 = t2; t2 = tmp; sgn = 1.0f; }
+                    if (t1 > tmin) { tmin = t1; hit_axis = a; hit_sign = sgn; }
+                    if (t2 < tmax) tmax = t2;
+                    if (tmin > tmax) { tmin = 2.0f; break; }
+                }
+            }
+            if (tmin <= tmax && tmin >= 0.0f && tmin < best_t)
+            {
+                best_t = tmin;
+                best_ent = e;
+                VectorClear(best_norm);
+                if (hit_axis >= 0) best_norm[hit_axis] = hit_sign;
+            }
+        }
+        if (best_ent)
+        {
+            tr.fraction = best_t;
+            tr.endpos[0] = start[0] + d[0] * best_t;
+            tr.endpos[1] = start[1] + d[1] * best_t;
+            tr.endpos[2] = start[2] + d[2] * best_t;
+            VectorCopy(best_norm, tr.plane.normal);
+            tr.ent = best_ent;
+            return tr;
+        }
+    }
+
+    /* Flat floor at z=0 for downward traces */
+    if (end[2] < start[2] && (contentmask & MASK_SOLID))
+    {
+        float hit_z = 0.0f - bmins[2];
+        if (start[2] >= hit_z && end[2] <= hit_z)
+        {
+            tr.fraction = (start[2] - hit_z) / (start[2] - end[2]);
+            tr.endpos[0] = start[0] + (end[0] - start[0]) * tr.fraction;
+            tr.endpos[1] = start[1] + (end[1] - start[1]) * tr.fraction;
+            tr.endpos[2] = hit_z;
+            tr.plane.normal[2] = 1.0f;
+            tr.ent = g_dll_ge ? g_dll_ge->edicts : NULL;
+        }
+    }
+    return tr;
+}
+static void dll_gi_Pmove(pmove_t *pm)
+{
+    VectorSet(pm->mins, -16.0f, -16.0f, -24.0f);
+    if (pm->cmd.upmove < 0)
+    {
+        VectorSet(pm->maxs, 16.0f, 16.0f, 24.0f);
+        pm->viewheight = 14.0f;
+        pm->s.pm_flags |= PMF_DUCKED;
+    }
+    else
+    {
+        VectorSet(pm->maxs, 16.0f, 16.0f, 48.0f);
+        pm->viewheight = 22.0f;
+        pm->s.pm_flags &= ~PMF_DUCKED;
+    }
+    if (pm->s.pm_type == PM_NORMAL)
+    {
+        pm->s.origin[0] = (short)(pm->s.origin[0] + (pm->cmd.forwardmove / 4));
+        pm->s.origin[1] = (short)(pm->s.origin[1] + (pm->cmd.sidemove / 4));
+    }
+    if ((pm->s.pm_flags & PMF_TIME_LAND) || pm->s.velocity[2] > 80)
+        pm->groundentity = NULL;
+    else
+        pm->groundentity = g_dll_ge ? g_dll_ge->edicts : NULL;
+}
+static void dll_gi_WriteChar(int c) { (void)c; }
+static void dll_gi_WriteByte(int c)
+{
+    if (g_dll_msg_cmd < 0)
+        g_dll_msg_cmd = c;
+}
+static void dll_gi_WriteShort(int c) { (void)c; }
+static void dll_gi_WriteLong(int c) { (void)c; }
+static void dll_gi_WriteFloat(float f) { (void)f; }
+static void dll_gi_WriteString(char *s)
+{
+    if (s)
+    {
+        strncpy(g_dll_msg_str, s, sizeof(g_dll_msg_str) - 1);
+        g_dll_msg_str[sizeof(g_dll_msg_str) - 1] = '\0';
+    }
+}
+static void dll_gi_WritePosition(vec3_t pos) { (void)pos; }
+static void dll_gi_WriteDir(vec3_t pos) { (void)pos; }
+static void dll_gi_WriteAngle(float f) { (void)f; }
+static void dll_gi_multicast(vec3_t origin, multicast_t to)
+{
+    (void)origin; (void)to;
+    g_dll_msg_cmd = -1;
+    g_dll_msg_str[0] = '\0';
+}
+static void dll_gi_unicast(edict_t *ent, qboolean reliable)
+{
+    int num = dll_ent_num(g_dll_ge, ent);
+    (void)reliable;
+    if (g_dll_msg_cmd == svc_layout && num >= 1 && num <= 16)
+    {
+        strncpy(g_dll_last_layout[num - 1], g_dll_msg_str, sizeof(g_dll_last_layout[0]) - 1);
+        g_dll_last_layout[num - 1][sizeof(g_dll_last_layout[0]) - 1] = '\0';
+        g_dll_layout_count[num - 1]++;
+    }
+    else if (g_dll_msg_cmd == 13 && strstr(g_dll_msg_str, "$cv") != NULL)
+    {
+        /* Capture randomized ver_check token from check_version() stufftext "<tok> $cv\n" */
+        char *sp = strchr(g_dll_msg_str, ' ');
+        if (sp)
+        {
+            size_t n = (size_t)(sp - g_dll_msg_str);
+            if (n >= sizeof(g_dll_ver_check)) n = sizeof(g_dll_ver_check) - 1;
+            memcpy(g_dll_ver_check, g_dll_msg_str, n);
+            g_dll_ver_check[n] = '\0';
+        }
+    }
+    g_dll_msg_cmd = -1;
+    g_dll_msg_str[0] = '\0';
+}
 static void *dll_gi_tagmalloc(int size, int tag) { (void)tag; return calloc(1, (size_t)(size > 0 ? size : 1)); }
 static void dll_gi_tagfree(void *block) { free(block); }
 static void dll_gi_freetags(int tag) { (void)tag; }
-static void dll_gi_addcmd(char *text) { (void)text; }
+static void dll_gi_ClearObjectBoundsCached(void) {}
+static void dll_gi_StopRender(void) {}
+static int  dll_gi_argc(void) { return g_dll_argc; }
+static char *dll_gi_argv(int n) { return (n >= 0 && n < g_dll_argc) ? g_dll_argv_buf[n] : ""; }
+static char *dll_gi_args(void) { return g_dll_args_buf; }
+static void dll_gi_addcmd(char *text)
+{
+    if (text)
+    {
+        strncpy(g_dll_last_addcmd, text, sizeof(g_dll_last_addcmd) - 1);
+        g_dll_last_addcmd[sizeof(g_dll_last_addcmd) - 1] = '\0';
+    }
+}
+static void dll_gi_DebugGraph(float value, int color) { (void)value; (void)color; }
+static void dll_gi_GetObjectBounds(char *mdx_filename, model_part_t *model_part) { (void)mdx_filename; (void)model_part; }
+static void dll_gi_SaveCurrentGame(void) {}
+
 static const char *dll_get_cvar_str(const char *name)
 {
     int i;
@@ -374,6 +799,1150 @@ static const char *dll_get_cvar_str(const char *name)
         if (Q_stricmp(g_dll_cvars[i].name, name) == 0)
             return g_dll_cvars[i].val;
     return NULL;
+}
+
+static void dll_init_gi(game_import_t *dgi)
+{
+    memset(dgi, 0, sizeof(*dgi));
+    g_dll_cvar_count = 0;
+    g_dll_model_count = 0;
+    g_dll_sound_count = 0;
+    g_dll_image_count = 0;
+    g_dll_msg_cmd = -1;
+    g_dll_msg_str[0] = '\0';
+    g_dll_ver_check[0] = '\0';
+    g_dll_last_addcmd[0] = '\0';
+    g_dll_last_bprintf[0] = '\0';
+    g_dll_last_cprintf[0] = '\0';
+    g_dll_trace_mode = 0;
+    g_dll_shot_trace_count = 0;
+    memset(g_dll_cs, 0, sizeof(g_dll_cs));
+    memset(g_dll_last_layout, 0, sizeof(g_dll_last_layout));
+    memset(g_dll_layout_count, 0, sizeof(g_dll_layout_count));
+
+    dgi->bprintf = dll_gi_bprintf;
+    dgi->dprintf = dll_gi_dprintf;
+    dgi->cprintf = dll_gi_cprintf;
+    dgi->centerprintf = dll_gi_centerprintf;
+    dgi->sound = dll_gi_sound;
+    dgi->positioned_sound = dll_gi_positioned_sound;
+    dgi->configstring = dll_gi_configstring;
+    dgi->error = dll_gi_error;
+    dgi->modelindex = dll_gi_modelindex;
+    dgi->soundindex = dll_gi_soundindex;
+    dgi->imageindex = dll_gi_imageindex;
+    dgi->skinindex = dll_gi_skinindex;
+    dgi->setmodel = dll_gi_setmodel;
+    dgi->trace = dll_gi_trace;
+    dgi->pointcontents = dll_gi_pointcontents;
+    dgi->inPVS = dll_gi_inPVS;
+    dgi->inPHS = dll_gi_inPHS;
+    dgi->SetAreaPortalState = dll_gi_SetAreaPortalState;
+    dgi->AreasConnected = dll_gi_AreasConnected;
+    dgi->linkentity = dll_gi_linkentity;
+    dgi->unlinkentity = dll_gi_unlinkentity;
+    dgi->BoxEdicts = dll_gi_BoxEdicts;
+    dgi->Pmove = dll_gi_Pmove;
+    dgi->multicast = dll_gi_multicast;
+    dgi->unicast = dll_gi_unicast;
+    dgi->WriteChar = dll_gi_WriteChar;
+    dgi->WriteByte = dll_gi_WriteByte;
+    dgi->WriteShort = dll_gi_WriteShort;
+    dgi->WriteLong = dll_gi_WriteLong;
+    dgi->WriteFloat = dll_gi_WriteFloat;
+    dgi->WriteString = dll_gi_WriteString;
+    dgi->WritePosition = dll_gi_WritePosition;
+    dgi->WriteDir = dll_gi_WriteDir;
+    dgi->WriteAngle = dll_gi_WriteAngle;
+    dgi->TagMalloc = dll_gi_tagmalloc;
+    dgi->TagFree = dll_gi_tagfree;
+    dgi->FreeTags = dll_gi_freetags;
+    dgi->ClearObjectBoundsCached = dll_gi_ClearObjectBoundsCached;
+    dgi->StopRender = dll_gi_StopRender;
+    dgi->cvar = dll_gi_cvar;
+    dgi->cvar_set = dll_gi_cvar_set;
+    dgi->cvar_forceset = dll_gi_cvar_set;
+    dgi->argc = dll_gi_argc;
+    dgi->argv = dll_gi_argv;
+    dgi->args = dll_gi_args;
+    dgi->AddCommandString = dll_gi_addcmd;
+    dgi->DebugGraph = dll_gi_DebugGraph;
+    dgi->GetObjectBounds = dll_gi_GetObjectBounds;
+    dgi->SaveCurrentGame = dll_gi_SaveCurrentGame;
+}
+
+static void dll_exec_cmd(game_export_t *ge, edict_t *ent, const char *cmdline)
+{
+    const char *p = cmdline;
+    g_dll_argc = 0;
+    g_dll_args_buf[0] = '\0';
+    while (*p && g_dll_argc < 8)
+    {
+        int len = 0;
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p) break;
+        if (g_dll_argc == 1)
+        {
+            strncpy(g_dll_args_buf, p, sizeof(g_dll_args_buf) - 1);
+            g_dll_args_buf[sizeof(g_dll_args_buf) - 1] = '\0';
+        }
+        while (*p && *p != ' ' && *p != '\t' && len < 127)
+            g_dll_argv_buf[g_dll_argc][len++] = *p++;
+        g_dll_argv_buf[g_dll_argc][len] = '\0';
+        g_dll_argc++;
+    }
+    ge->ClientCommand(ent);
+}
+
+static void dll_step_clients_and_frame(game_export_t *ge, int num_clients, usercmd_t *cmds)
+{
+    int i;
+    usercmd_t zero_cmd;
+    memset(&zero_cmd, 0, sizeof(zero_cmd));
+    zero_cmd.msec = 100;
+    for (i = 0; i < num_clients; i++)
+    {
+        edict_t *e = dll_ent(ge, i + 1);
+        if (e->inuse && e->client && e->client->pers.connected)
+        {
+            usercmd_t *u = (cmds) ? &cmds[i] : &zero_cmd;
+            if (u->msec == 0) u->msec = 100;
+            ge->ClientThink(e, u);
+        }
+    }
+    ge->RunFrame();
+}
+
+static void dll_connect_client(game_export_t *ge, int slot, const char *name, const char *extra_info)
+{
+    char uinfo[512];
+    edict_t *e = dll_ent(ge, slot + 1);
+    Com_sprintf(uinfo, sizeof(uinfo), "\\name\\%s\\skin\\male_thug/001 001 001\\ip\\127.0.0.1:27901\\fov\\90\\hand\\0\\ver\\121%s",
+        name, extra_info ? extra_info : "");
+    assert(ge->ClientConnect(e, uinfo) == true);
+    ge->ClientBegin(e);
+    if (g_dll_ver_check[0])
+    {
+        char vcmd[96];
+        Com_sprintf(vcmd, sizeof(vcmd), "%s 6", g_dll_ver_check);
+        dll_exec_cmd(ge, e, vcmd);
+    }
+}
+
+/* Measure exact 10Hz ticks for Draw, Hide, Reload, and Fire/Throw on a live weapon */
+static void dll_equip_instant(game_export_t *ge, edict_t *ent, const char *wname, int num_clients)
+{
+    char cmd[64];
+    int guard;
+    Com_sprintf(cmd, sizeof(cmd), "use %s", wname);
+    dll_exec_cmd(ge, ent, cmd);
+    for (guard = 0; guard < 60; guard++)
+    {
+        dll_step_clients_and_frame(ge, num_clients, NULL);
+        if (ent->client->pers.weapon &&
+            Q_stricmp(ent->client->pers.weapon->pickup_name, wname) == 0 &&
+            ent->client->weaponstate == WEAPON_READY &&
+            !ent->client->newweapon)
+            break;
+    }
+    if (!ent->client->pers.weapon || Q_stricmp(ent->client->pers.weapon->pickup_name, wname) != 0)
+    {
+        int j;
+        fprintf(stderr, "EQUIP FAIL: want='%s' got='%s' new='%s' state=%d spec=%d show=%d playing=%d cprintf='%s' bprintf='%s' inv=",
+            wname,
+            ent->client->pers.weapon ? ent->client->pers.weapon->pickup_name : "NULL",
+            ent->client->newweapon ? ent->client->newweapon->pickup_name : "NULL",
+            ent->client->weaponstate, ent->client->pers.spectator, ent->client->showscores,
+            ent->playing_ingame, g_dll_last_cprintf, g_dll_last_bprintf);
+        for (j = 0; j < 40; j++)
+            if (ent->client->pers.inventory[j])
+                fprintf(stderr, "%d:%d ", j, ent->client->pers.inventory[j]);
+        fprintf(stderr, "\n");
+    }
+    assert(ent->client->pers.weapon && Q_stricmp(ent->client->pers.weapon->pickup_name, wname) == 0);
+    assert(ent->client->weaponstate == WEAPON_READY);
+}
+
+static void dll_measure_gun_pair_ticks(game_export_t *ge, edict_t *ent, int slot, int num_clients,
+    const char *wname, const char *other_wname,
+    int *out_draw, int *out_hide, int *out_reload, int *out_fire)
+{
+    usercmd_t cmds[4];
+    int ticks;
+    char cmd[64];
+
+    /* Start from other_wname READY, switch to wname, count Hide of other (ignored) then Draw of wname */
+    dll_equip_instant(ge, ent, other_wname, num_clients);
+    Com_sprintf(cmd, sizeof(cmd), "use %s", wname);
+    dll_exec_cmd(ge, ent, cmd);
+    /* Wait until ChangeWeapon happens (weapon becomes wname, state WEAPON_ACTIVATING, gunframe 0) */
+    for (ticks = 0; ticks < 40; ticks++)
+    {
+        dll_step_clients_and_frame(ge, num_clients, NULL);
+        if (ent->client->pers.weapon && Q_stricmp(ent->client->pers.weapon->pickup_name, wname) == 0)
+            break;
+    }
+    assert(ent->client->weaponstate == WEAPON_ACTIVATING);
+    ticks = 0;
+    while (ent->client->weaponstate == WEAPON_ACTIVATING && ticks < 50)
+    {
+        dll_step_clients_and_frame(ge, num_clients, NULL);
+        ticks++;
+    }
+    assert(ent->client->weaponstate == WEAPON_READY);
+    *out_draw = ticks;
+
+    /* Measure Fire cycle (shot-to-shot cadence or time to return READY) */
+    memset(cmds, 0, sizeof(cmds));
+    cmds[slot].buttons = BUTTON_ATTACK;
+    {
+        int clip_before = ent->client->pers.weapon_clip[ent->client->clip_index];
+        dll_step_clients_and_frame(ge, num_clients, cmds);
+        assert(ent->client->pers.weapon_clip[ent->client->clip_index] == clip_before - 1);
+        /* Measure shot-to-shot cadence while holding BUTTON_ATTACK */
+        ticks = 0;
+        while (ent->client->pers.weapon_clip[ent->client->clip_index] == clip_before - 1 && ticks < 40)
+        {
+            dll_step_clients_and_frame(ge, num_clients, cmds);
+            ticks++;
+        }
+        *out_fire = ticks;
+    }
+    /* Release fire and let weapon settle back to READY */
+    for (ticks = 0; ticks < 40 && ent->client->weaponstate != WEAPON_READY; ticks++)
+        dll_step_clients_and_frame(ge, num_clients, NULL);
+    assert(ent->client->weaponstate == WEAPON_READY);
+
+    /* Measure Reload ticks */
+    dll_exec_cmd(ge, ent, "reload");
+    dll_step_clients_and_frame(ge, num_clients, NULL); /* enters WEAPON_RELOADING at RELOAD_FIRST */
+    assert(ent->client->weaponstate == WEAPON_RELOADING);
+    ticks = 0;
+    while (ent->client->weaponstate == WEAPON_RELOADING && ticks < 60)
+    {
+        dll_step_clients_and_frame(ge, num_clients, NULL);
+        ticks++;
+    }
+    assert(ent->client->weaponstate == WEAPON_READY);
+    *out_reload = ticks;
+
+    /* Measure Hide ticks */
+    Com_sprintf(cmd, sizeof(cmd), "use %s", other_wname);
+    dll_exec_cmd(ge, ent, cmd);
+    dll_step_clients_and_frame(ge, num_clients, NULL); /* enters WEAPON_DROPPING at HIDE_FIRST */
+    assert(ent->client->weaponstate == WEAPON_DROPPING);
+    ticks = 0;
+    while (ent->client->pers.weapon && Q_stricmp(ent->client->pers.weapon->pickup_name, wname) == 0 && ticks < 40)
+    {
+        dll_step_clients_and_frame(ge, num_clients, NULL);
+        ticks++;
+    }
+    *out_hide = ticks;
+}
+
+static void dll_measure_throwable_ticks(game_export_t *ge, edict_t *ent, int slot, int num_clients,
+    const char *wname, const char *other_wname,
+    int *out_draw, int *out_hide, int *out_arm, int *out_release)
+{
+    usercmd_t cmds[4];
+    int ticks;
+    char cmd[64];
+
+    /* Draw */
+    dll_equip_instant(ge, ent, other_wname, num_clients);
+    Com_sprintf(cmd, sizeof(cmd), "use %s", wname);
+    dll_exec_cmd(ge, ent, cmd);
+    for (ticks = 0; ticks < 40; ticks++)
+    {
+        dll_step_clients_and_frame(ge, num_clients, NULL);
+        if (ent->client->pers.weapon && Q_stricmp(ent->client->pers.weapon->pickup_name, wname) == 0)
+            break;
+    }
+    assert(ent->client->weaponstate == WEAPON_ACTIVATING);
+    ticks = 0;
+    while (ent->client->weaponstate == WEAPON_ACTIVATING && ticks < 40)
+    {
+        dll_step_clients_and_frame(ge, num_clients, NULL);
+        ticks++;
+    }
+    assert(ent->client->weaponstate == WEAPON_READY);
+    *out_draw = ticks;
+
+    /* Hide */
+    Com_sprintf(cmd, sizeof(cmd), "use %s", other_wname);
+    dll_exec_cmd(ge, ent, cmd);
+    dll_step_clients_and_frame(ge, num_clients, NULL);
+    assert(ent->client->weaponstate == WEAPON_DROPPING);
+    ticks = 0;
+    while (ent->client->pers.weapon && Q_stricmp(ent->client->pers.weapon->pickup_name, wname) == 0 && ticks < 40)
+    {
+        dll_step_clients_and_frame(ge, num_clients, NULL);
+        ticks++;
+    }
+    *out_hide = ticks;
+
+    /* Arm & Release/Switch-back */
+    dll_equip_instant(ge, ent, wname, num_clients);
+    ent->client->grenade_time = 0.0f;
+    memset(cmds, 0, sizeof(cmds));
+    cmds[slot].buttons = BUTTON_ATTACK;
+    dll_step_clients_and_frame(ge, num_clients, cmds); /* Tick 0: enters WEAPON_FIRING at frame 7 */
+    assert(ent->client->weaponstate == WEAPON_FIRING);
+    *out_arm = 0;
+    *out_release = 0;
+    for (ticks = 1; ticks <= 35; ticks++)
+    {
+        dll_step_clients_and_frame(ge, num_clients, NULL);
+        if (*out_arm == 0 && ent->client->grenade_time > 0.0f)
+            *out_arm = ticks;
+        if (!ent->client->pers.weapon || Q_stricmp(ent->client->pers.weapon->pickup_name, wname) != 0)
+        {
+            *out_release = ticks;
+            break;
+        }
+    }
+    assert(*out_arm > 0 && *out_release > 0);
+}
+
+static const char *TEST_BOMB_MAP_ENTS =
+    "{\n\"classname\" \"worldspawn\"\n\"message\" \"bom_unit\"\n}\n"
+    "{\n\"classname\" \"info_player_start\"\n\"origin\" \"0 0 24\"\n}\n"
+    "{\n\"classname\" \"info_crash_start\"\n\"origin\" \"0 0 24\"\n\"angle\" \"0\"\n}\n"
+    "{\n\"classname\" \"info_gang_start\"\n\"origin\" \"200 0 24\"\n\"angle\" \"180\"\n}\n"
+    "{\n\"classname\" \"trigger_bomb\"\n\"model\" \"*1\"\n\"origin\" \"100 0 24\"\n}\n";
+
+static const char *TEST_VIP_MAP_ENTS =
+    "{\n\"classname\" \"worldspawn\"\n\"message\" \"vip_unit\"\n}\n"
+    "{\n\"classname\" \"info_player_start\"\n\"origin\" \"0 0 24\"\n}\n"
+    "{\n\"classname\" \"info_crash_start\"\n\"origin\" \"0 0 24\"\n\"angle\" \"0\"\n}\n"
+    "{\n\"classname\" \"info_gang_start\"\n\"origin\" \"200 0 24\"\n\"angle\" \"180\"\n}\n"
+    "{\n\"classname\" \"trigger_vip\"\n\"model\" \"*1\"\n\"origin\" \"400 0 24\"\n}\n";
+
+static const char *TEST_TREES_MAP_ENTS =
+    "{\n\"classname\" \"worldspawn\"\n\"message\" \"bom_cold\"\n}\n"
+    "{\n\"classname\" \"info_player_start\"\n\"origin\" \"0 0 24\"\n}\n"
+    "{\n\"classname\" \"trigger_bomb\"\n\"model\" \"*1\"\n\"origin\" \"100 0 24\"\n}\n"
+    /* 5 exact bom_cold item_pack trees (models/egypt/spru.md2) */
+    "{\n\"angle\" \"0\"\n\"model\" \"models/egypt/spru.md2\"\n\"origin\" \"-352 -416 324\"\n\"classname\" \"item_pack\"\n}\n"
+    "{\n\"classname\" \"item_pack\"\n\"origin\" \"304 3040 196\"\n\"model\" \"models/egypt/spru.md2\"\n\"angle\" \"0\"\n}\n"
+    "{\n\"classname\" \"item_pack\"\n\"origin\" \"16 672 68\"\n\"model\" \"models/egypt/spru.md2\"\n\"angle\" \"0\"\n}\n"
+    "{\n\"angle\" \"0\"\n\"model\" \"models/egypt/spru.md2\"\n\"origin\" \"-798 352 324\"\n\"classname\" \"item_pack\"\n}\n"
+    "{\n\"angle\" \"0\"\n\"model\" \"models/egypt/spru.md2\"\n\"origin\" \"-990 3216 196\"\n\"classname\" \"item_pack\"\n}\n"
+    /* 5 exact bom_heat item_pack trees (models/egypt/tree.md2) */
+    "{\n\"angle\" \"0\"\n\"model\" \"models/egypt/tree.md2\"\n\"origin\" \"-352 -416 324\"\n\"classname\" \"item_pack\"\n}\n"
+    "{\n\"classname\" \"item_pack\"\n\"origin\" \"304 3040 196\"\n\"model\" \"models/egypt/tree.md2\"\n\"angle\" \"0\"\n}\n"
+    "{\n\"classname\" \"item_pack\"\n\"origin\" \"16 672 68\"\n\"model\" \"models/egypt/tree.md2\"\n\"angle\" \"0\"\n}\n"
+    "{\n\"angle\" \"0\"\n\"model\" \"models/egypt/tree.md2\"\n\"origin\" \"-798 352 324\"\n\"classname\" \"item_pack\"\n}\n"
+    "{\n\"angle\" \"0\"\n\"model\" \"models/egypt/tree.md2\"\n\"origin\" \"-990 3216 196\"\n\"classname\" \"item_pack\"\n}\n"
+    /* Native misc_model to verify MH 0.6c 8-byte rounding on height/distance & no forced drop */
+    "{\n\"classname\" \"misc_model\"\n\"model\" \"models/egypt/tree.md2\"\n\"origin\" \"100 100 200\"\n\"height\" \"35\"\n\"distance\" \"25\"\n\"spawnflags\" \"8\"\n}\n";
+
+static void dll_boot_match_bomb(game_export_t *ge, edict_t **out_p1, edict_t **out_p2, edict_t **out_spec)
+{
+    int i;
+    edict_t *p1, *p2, *spec;
+    ge->SpawnEntities("bom_unit", (char *)TEST_BOMB_MAP_ENTS, "");
+    dll_connect_client(ge, 0, "CrashHuman", "\\chyp\\1\\cgmn\\1\\cv\\7");
+    dll_connect_client(ge, 1, "MafiaHuman", "\\chyp\\1\\cgmn\\1\\cv\\7");
+    dll_connect_client(ge, 2, "SpecWatcher", "");
+    p1 = dll_ent(ge, 1);
+    p2 = dll_ent(ge, 2);
+    spec = dll_ent(ge, 3);
+    dll_exec_cmd(ge, p1, "join crash");
+    dll_exec_cmd(ge, p2, "join crenshaw");
+    /* Advance until both teams are spawned into a real MATCH round (bomber assigned + weapons equipped) */
+    for (i = 0; i < 300; i++)
+    {
+        dll_step_clients_and_frame(ge, 3, NULL);
+        if (p1->playing_ingame == TRUE && p2->playing_ingame == TRUE &&
+            p2->crashType == CRASH_BOMBHOLDER &&
+            p1->client->pers.weapon && p2->client->pers.weapon &&
+            p1->client->showscores == NO_SCOREBOARD)
+            break;
+    }
+    assert(p1->playing_ingame == TRUE && p2->playing_ingame == TRUE && p2->crashType == CRASH_BOMBHOLDER);
+    assert(spec->client->pers.team == 0 && spec->client->pers.spectator == SPECTATING);
+    if (out_p1) *out_p1 = p1;
+    if (out_p2) *out_p2 = p2;
+    if (out_spec) *out_spec = spec;
+}
+
+static void run_live_dll_suite(const char *label, const char *dll_path, qboolean is_joybots_dll)
+{
+    typedef game_export_t *(*getgameapi_fn)(game_import_t *);
+    void *hmod;
+    getgameapi_fn pGetGameAPI;
+    game_import_t dgi;
+    game_export_t *ge;
+    edict_t *p1, *p2, *spec;
+    int i;
+
+    printf("\n--- Live GetGameAPI Suite [%s]: %s ---\n", label, dll_path);
+    hmod = LoadLibraryA(dll_path);
+    assert(hmod != NULL);
+    pGetGameAPI = (getgameapi_fn)GetProcAddress(hmod, "GetGameAPI");
+    assert(pGetGameAPI != NULL);
+
+    dll_init_gi(&dgi);
+    /* Write minimal crash.cfg in build-crash/ so InitGame() loads cleanly without gi.error */
+    {
+        FILE *cf = fopen("build-crash\\crash.cfg", "w");
+        if (cf)
+        {
+            fprintf(cf, "// unit test crash.cfg\ndefault_map bom_unit\ndefault_timelimit 4\ndefault_map_timelimit 30\n");
+            fclose(cf);
+        }
+    }
+    /* Engine-level cvars (maxclients/deathmatch/teamplay/game) */
+    dll_gi_cvar_set("game", "build-crash");
+    dll_gi_cvar_set("maxclients", "8");
+    dll_gi_cvar_set("deathmatch", "1");
+    dll_gi_cvar_set("teamplay", "4");
+
+    ge = pGetGameAPI(&dgi);
+    assert(ge != NULL && ge->Init != NULL);
+    g_dll_ge = ge;
+    if (setjmp(g_dll_err_jmp) != 0)
+        assert(!"Unexpected gi.error during live DLL suite");
+
+    ge->Init();
+
+    /* ===== TEST 23A: Cvar Defaults ===== */
+    assert(dll_get_cvar_str("crash_weap_order")      && strcmp(dll_get_cvar_str("crash_weap_order"), "1") == 0);
+    assert(dll_get_cvar_str("crash_round_hold")      && strcmp(dll_get_cvar_str("crash_round_hold"), "1") == 0);
+    assert(dll_get_cvar_str("sv_reload_cancel")      && strcmp(dll_get_cvar_str("sv_reload_cancel"), "1") == 0);
+    assert(dll_get_cvar_str("sv_killer_health")      && strcmp(dll_get_cvar_str("sv_killer_health"), "1") == 0);
+    assert(dll_get_cvar_str("sv_killer_armor")       && strcmp(dll_get_cvar_str("sv_killer_armor"), "1") == 0);
+    assert(dll_get_cvar_str("crash_team_outline")    && strcmp(dll_get_cvar_str("crash_team_outline"), "0") == 0);
+    assert(dll_get_cvar_str("crash_radar_teammates") && strcmp(dll_get_cvar_str("crash_radar_teammates"), "1") == 0);
+    assert(dll_get_cvar_str("crash_kick")            && strcmp(dll_get_cvar_str("crash_kick"), "1") == 0);
+    assert(dll_get_cvar_str("crash_fast_equip")      && strcmp(dll_get_cvar_str("crash_fast_equip"), "1") == 0);
+    assert(dll_get_cvar_str("crash_nade_sync")       && strcmp(dll_get_cvar_str("crash_nade_sync"), "1") == 0);
+    assert(dll_get_cvar_str("crash_easy_bomb")       && strcmp(dll_get_cvar_str("crash_easy_bomb"), "1") == 0);
+    assert(dll_get_cvar_str("crash_bomb_retract")    && strcmp(dll_get_cvar_str("crash_bomb_retract"), "1") == 0);
+    assert(dll_get_cvar_str("crash_pointblank_2x")   && strcmp(dll_get_cvar_str("crash_pointblank_2x"), "1") == 0);
+    assert(dll_get_cvar_str("crash_melee_50")        && strcmp(dll_get_cvar_str("crash_melee_50"), "1") == 0);
+    assert(dll_get_cvar_str("crash_backstab")        && strcmp(dll_get_cvar_str("crash_backstab"), "1") == 0);
+    assert(dll_get_cvar_str("crash_sniper_hs")       && strcmp(dll_get_cvar_str("crash_sniper_hs"), "0") == 0);
+    assert(dll_get_cvar_str("bm_team_grenades")      && strcmp(dll_get_cvar_str("bm_team_grenades"), "0") == 0);
+    assert(dll_get_cvar_str("sv_stealth_doors")      && strcmp(dll_get_cvar_str("sv_stealth_doors"), "1") == 0);
+    assert(dll_get_cvar_str("sv_pull_doors")         && strcmp(dll_get_cvar_str("sv_pull_doors"), "1") == 0);
+    if (is_joybots_dll)
+    {
+        assert(dll_get_cvar_str("jb_crash_bot_vip")  && strcmp(dll_get_cvar_str("jb_crash_bot_vip"), "0") == 0);
+        assert(dll_get_cvar_str("jb_crash_bot_bomb") && strcmp(dll_get_cvar_str("jb_crash_bot_bomb"), "1") == 0);
+        /* Disable autofill bots for deterministic live human-client tests */
+        dll_gi_cvar_set("jb_enable", "0");
+        dll_gi_cvar_set("jb_autofill", "0");
+    }
+    printf("  [%s] 23A Cvar defaults verified: OK!\n", label);
+
+    /* ===== TEST 23B: All 10 bom_cold/bom_heat trees grounded via misc_model in g_misc.c + MH 0.6c 8-byte rounding + zero hypov8 molotov ===== */
+    {
+        static const float orig_z[10] = { 324, 196, 68, 324, 196, 324, 196, 68, 324, 196 };
+        int tree_ents[10];
+        int tree_count = 0;
+        int native_ent = -1;
+        qboolean saw_stock_molotov = false;
+        qboolean saw_hypo_molotov = false;
+
+        g_dll_trace_mode = 1;
+        g_dll_model_count = 0;
+        ge->SpawnEntities("bom_cold", (char *)TEST_TREES_MAP_ENTS, "");
+
+        for (i = 1; i <= g_dll_model_count; i++)
+        {
+            if (strstr(g_dll_models[i], "v_molotov/molotov.mdx")) saw_stock_molotov = true;
+            if (strstr(g_dll_models[i], "v_molotov/v_molotov.mdx") || strstr(g_dll_models[i], "v_molotov/hand.mdx"))
+                saw_hypo_molotov = true;
+        }
+        assert(saw_stock_molotov == true);
+        assert(saw_hypo_molotov == false);
+
+        for (i = 9; i < ge->num_edicts; i++)
+        {
+            edict_t *e = dll_ent(ge, i);
+            if (!e->inuse || !e->classname || strcmp(e->classname, "misc_model") != 0)
+                continue;
+            if (e->spawnflags & 8)
+                native_ent = i;
+            else if (tree_count < 10)
+                tree_ents[tree_count++] = i;
+        }
+        assert(tree_count == 10);
+        assert(native_ent >= 0);
+
+        /* Verify MH 0.6c 8-byte rounding on native misc_model: height 35 -> 40, distance 25 -> +-32 */
+        {
+            edict_t *ne = dll_ent(ge, native_ent);
+            assert(fabsf(ne->maxs[2] - 40.0f) < 0.01f);
+            assert(fabsf(ne->mins[0] - (-32.0f)) < 0.01f && fabsf(ne->maxs[0] - 32.0f) < 0.01f);
+            assert(fabsf(ne->mins[1] - (-32.0f)) < 0.01f && fabsf(ne->maxs[1] - 32.0f) < 0.01f);
+        }
+
+        /* Run 4 frames so deferred misc_model_droptofloor executes at +2 FRAMETIME */
+        for (i = 0; i < 4; i++)
+            ge->RunFrame();
+
+        for (i = 0; i < 10; i++)
+        {
+            edict_t *te = dll_ent(ge, tree_ents[i]);
+            assert(te->inuse == true);
+            assert((te->s.effects & EF_ROTATE) == 0);
+            assert(te->think == NULL);
+            /* Dropped 29u from orig_z onto simulated terrain 44u below origin */
+            assert(fabsf(te->s.origin[2] - (orig_z[i] - 29.0f)) < 0.1f);
+        }
+        /* Native misc_model did NOT drop */
+        assert(fabsf(dll_ent(ge, native_ent)->s.origin[2] - 200.0f) < 0.1f);
+        g_dll_trace_mode = 0;
+        printf("  [%s] 23B All 10 bom_cold/bom_heat trees grounded via g_misc.c misc_model + 8-byte rounding + stock molotov.mdx: OK!\n", label);
+    }
+
+    /* ===== TEST 24: Key-number weapnext/weapprev order (crash_weap_order=1 vs 0) ===== */
+    {
+        static const char *t1_order[8] = { "Pipe", "Pistol", "Shotgun", "mp5", "m4a1", "grenade", "msg90", "defuse" };
+        static const char *t2_order[8] = { "Pipe", "Pistol", "Shotgun", "uzi", "dragunov", "molotov", "awsm", "bomb" };
+        int k;
+
+        dll_gi_cvar_set("crash_weap_order", "1");
+        dll_gi_cvar_set("crash_round_hold", "0");
+        dll_boot_match_bomb(ge, &p1, &p2, &spec);
+        for (i = 0; i < 15; i++) dll_step_clients_and_frame(ge, 3, NULL); /* clear 1s hold */
+
+        /* Team 1 forward 1..8 + wrap */
+        dll_equip_instant(ge, p1, "Pipe", 3);
+        for (k = 1; k <= 8; k++)
+        {
+            const char *want = t1_order[k % 8];
+            dll_exec_cmd(ge, p1, "weapnext");
+            assert(p1->client->newweapon && Q_stricmp(p1->client->newweapon->pickup_name, want) == 0);
+            dll_equip_instant(ge, p1, want, 3);
+        }
+        /* Team 1 backward wrap 1->8->7..->1 */
+        for (k = 7; k >= 0; k--)
+        {
+            const char *want = t1_order[k];
+            dll_exec_cmd(ge, p1, "weapprev");
+            assert(p1->client->newweapon && Q_stricmp(p1->client->newweapon->pickup_name, want) == 0);
+            dll_equip_instant(ge, p1, want, 3);
+        }
+        /* Empty-ammo skip check: empty Shotgun (clip=0 & shells=0) while holding Pistol -> weapnext skips Shotgun to mp5! */
+        {
+            int sh_clip_idx, sh_ammo_idx;
+            dll_equip_instant(ge, p1, "Shotgun", 3);
+            sh_clip_idx = p1->client->clip_index;
+            sh_ammo_idx = p1->client->ammo_index;
+            dll_equip_instant(ge, p1, "Pistol", 3);
+            p1->client->pers.weapon_clip[sh_clip_idx] = 0;
+            p1->client->pers.inventory[sh_ammo_idx] = 0;
+            dll_exec_cmd(ge, p1, "weapnext");
+            assert(p1->client->newweapon && Q_stricmp(p1->client->newweapon->pickup_name, "mp5") == 0);
+            /* Restore Shotgun ammo for later tests */
+            p1->client->pers.weapon_clip[sh_clip_idx] = 8;
+        }
+        /* Team 2 forward 1..8 + wrap */
+        dll_equip_instant(ge, p2, "Pipe", 3);
+        for (k = 1; k <= 8; k++)
+        {
+            const char *want = t2_order[k % 8];
+            dll_exec_cmd(ge, p2, "weapnext");
+            assert(p2->client->newweapon && Q_stricmp(p2->client->newweapon->pickup_name, want) == 0);
+            dll_equip_instant(ge, p2, want, 3);
+        }
+        /* crash_weap_order = 0: falls back to stock itemlist[] order (from m4a1 -> msg90, NOT grenade!) */
+        dll_gi_cvar_set("crash_weap_order", "0");
+        dll_equip_instant(ge, p1, "m4a1", 3);
+        dll_exec_cmd(ge, p1, "weapnext");
+        assert(p1->client->newweapon && Q_stricmp(p1->client->newweapon->pickup_name, "msg90") == 0);
+        dll_gi_cvar_set("crash_weap_order", "1");
+        printf("  [%s] 24 Key-number weapnext/weapprev order (1..8 wrap, empty-ammo skip, stock fallback): OK!\n", label);
+    }
+
+    /* ===== TEST 25: Pre-round spawn hold (crash_round_hold=1 -> 30f/3s, 0 -> 10f/1s) ===== */
+    {
+        int mode;
+        for (mode = 1; mode >= 0; mode--)
+        {
+            int hold_frames = mode ? 30 : 10;
+            int f;
+            float start_x;
+            int clip0;
+            usercmd_t cmds[4];
+
+            dll_gi_cvar_set("crash_round_hold", mode ? "1" : "0");
+            ge->SpawnEntities("bom_unit", (char *)TEST_BOMB_MAP_ENTS, "");
+            dll_connect_client(ge, 0, "HoldCrash", "");
+            dll_connect_client(ge, 1, "HoldMafia", "");
+            p1 = dll_ent(ge, 1);
+            p2 = dll_ent(ge, 2);
+            dll_exec_cmd(ge, p1, "join crash");
+            dll_exec_cmd(ge, p2, "join crenshaw");
+            /* Step until the EXACT frame SpawnPlayers spawns players into MATCH (bomber assigned) */
+            for (f = 0; f < 300; f++)
+            {
+                dll_step_clients_and_frame(ge, 2, NULL);
+                if (p1->playing_ingame == TRUE && p2->playing_ingame == TRUE &&
+                    p2->crashType == CRASH_BOMBHOLDER && p1->client->pers.weapon)
+                    break;
+            }
+            assert(p1->playing_ingame == TRUE && p2->crashType == CRASH_BOMBHOLDER);
+            start_x = p1->s.origin[0];
+            clip0 = p1->client->pers.weapon_clip[p1->client->clip_index];
+
+            /* During hold: try moving + shooting + quicknade + doorkick -> ALL blocked, while weapon swap SUCCEEDS! */
+            dll_exec_cmd(ge, p1, "use Pistol");
+            for (f = 2; f < hold_frames; f++)
+            {
+                memset(cmds, 0, sizeof(cmds));
+                cmds[0].forwardmove = 400;
+                cmds[0].buttons = BUTTON_ATTACK;
+                dll_step_clients_and_frame(ge, 2, cmds);
+                assert((p1->client->ps.pmove.pm_flags & PMF_NO_PREDICTION) != 0);
+                assert(fabsf(p1->s.origin[0] - start_x) < 0.01f);
+            }
+            /* Weapon swap to Pistol MUST have completed cleanly during hold, and Pistol MUST NOT have fired! */
+            assert(p1->client->pers.weapon && Q_stricmp(p1->client->pers.weapon->pickup_name, "Pistol") == 0);
+            assert(p1->client->pers.weapon_clip[p1->client->clip_index] == 10);
+            assert(p1->client->weaponstate == WEAPON_READY);
+
+            /* Quicknade & doorkick blocked during hold */
+            dll_exec_cmd(ge, p1, "quicknade");
+            assert(!p1->client->newweapon);
+            p1->client->kpx_kick_next_time = 0.0f;
+            dll_exec_cmd(ge, p1, "doorkick");
+            assert(p1->client->kpx_kick_next_time == 0.0f);
+
+            /* Advance past hold_frames -> PMF_NO_PREDICTION clears, player moves AND fires! */
+            for (f = 0; f < 3; f++)
+            {
+                memset(cmds, 0, sizeof(cmds));
+                cmds[0].forwardmove = 400;
+                cmds[0].buttons = BUTTON_ATTACK;
+                dll_step_clients_and_frame(ge, 2, cmds);
+            }
+            assert((p1->client->ps.pmove.pm_flags & PMF_NO_PREDICTION) == 0);
+            assert(p1->s.origin[0] > start_x + 1.0f);
+            assert(p1->client->pers.weapon_clip[p1->client->clip_index] < 10);
+        }
+        dll_gi_cvar_set("crash_round_hold", "1");
+        printf("  [%s] 25 Pre-round hold (30f/3s & 10f/1s: move/fire/nade/kick blocked, weapon swap allowed): OK!\n", label);
+    }
+
+    /* ===== TEST 26: Mid-fire switch blocked, reload cancel & reload queue kept, clips, sniper 150/spread, molotov 24u, pakversion=6, VIP skin ===== */
+    {
+        usercmd_t cmds[4];
+        dll_gi_cvar_set("crash_round_hold", "0");
+        dll_boot_match_bomb(ge, &p1, &p2, &spec);
+        for (i = 0; i < 15; i++) dll_step_clients_and_frame(ge, 3, NULL);
+
+        /* 26A: Stock 0.6 clip sizes */
+        dll_equip_instant(ge, p1, "Pistol", 3);   assert(p1->client->pers.weapon_clip[p1->client->clip_index] == 10);
+        dll_equip_instant(ge, p1, "Shotgun", 3);  assert(p1->client->pers.weapon_clip[p1->client->clip_index] == 8);
+        dll_equip_instant(ge, p1, "mp5", 3);      assert(p1->client->pers.weapon_clip[p1->client->clip_index] == 30);
+        dll_equip_instant(ge, p1, "m4a1", 3);     assert(p1->client->pers.weapon_clip[p1->client->clip_index] == 30);
+        dll_equip_instant(ge, p1, "msg90", 3);    assert(p1->client->pers.weapon_clip[p1->client->clip_index] == 5);
+        dll_equip_instant(ge, p2, "uzi", 3);      assert(p2->client->pers.weapon_clip[p2->client->clip_index] == 30);
+        dll_equip_instant(ge, p2, "dragunov", 3); assert(p2->client->pers.weapon_clip[p2->client->clip_index] == 30);
+        dll_equip_instant(ge, p2, "awsm", 3);     assert(p2->client->pers.weapon_clip[p2->client->clip_index] == 5);
+
+        /* 26B: Mid-fire weapon switch BLOCKED on New_Weapon_Generic (AWP), Weapon_Generic (Pistol), and Shotgun */
+        dll_equip_instant(ge, p2, "awsm", 3);
+        memset(cmds, 0, sizeof(cmds));
+        cmds[1].buttons = BUTTON_ATTACK;
+        dll_step_clients_and_frame(ge, 3, cmds); /* fires AWP, enters WEAPON_FIRING (frame 7 of 6..24) */
+        assert(p2->client->weaponstate == WEAPON_FIRING);
+        dll_exec_cmd(ge, p2, "use Pistol");
+        dll_step_clients_and_frame(ge, 3, NULL);
+        assert(p2->client->weaponstate == WEAPON_FIRING); /* MUST NOT cancel mid-shot! */
+        assert(Q_stricmp(p2->client->pers.weapon->pickup_name, "awsm") == 0);
+        /* Wait for shot to finish -> then swaps to Pistol cleanly */
+        for (i = 0; i < 30; i++)
+        {
+            dll_step_clients_and_frame(ge, 3, NULL);
+            if (Q_stricmp(p2->client->pers.weapon->pickup_name, "Pistol") == 0) break;
+        }
+        assert(Q_stricmp(p2->client->pers.weapon->pickup_name, "Pistol") == 0);
+
+        /* Pistol mid-fire switch blocked */
+        dll_equip_instant(ge, p1, "Pistol", 3);
+        memset(cmds, 0, sizeof(cmds));
+        cmds[0].buttons = BUTTON_ATTACK;
+        dll_step_clients_and_frame(ge, 3, cmds);
+        assert(p1->client->weaponstate == WEAPON_FIRING);
+        dll_exec_cmd(ge, p1, "use Pipe");
+        dll_step_clients_and_frame(ge, 3, NULL);
+        assert(p1->client->weaponstate == WEAPON_FIRING); /* MUST NOT cancel mid-shot! */
+        for (i = 0; i < 20; i++) dll_step_clients_and_frame(ge, 3, NULL);
+
+        /* Shotgun mid-fire switch blocked */
+        dll_equip_instant(ge, p1, "Shotgun", 3);
+        memset(cmds, 0, sizeof(cmds));
+        cmds[0].buttons = BUTTON_ATTACK;
+        dll_step_clients_and_frame(ge, 3, cmds);
+        assert(p1->client->weaponstate == WEAPON_FIRING);
+        dll_exec_cmd(ge, p1, "use Pipe");
+        dll_step_clients_and_frame(ge, 3, NULL);
+        assert(p1->client->weaponstate == WEAPON_FIRING); /* MUST NOT cancel mid-shot! */
+        for (i = 0; i < 40; i++) dll_step_clients_and_frame(ge, 3, NULL);
+
+        /* 26C: sv_reload_cancel=1 cancels WEAPON_RELOADING and WEAPON_ACTIVATING */
+        dll_equip_instant(ge, p1, "m4a1", 3);
+        p1->client->pers.weapon_clip[p1->client->clip_index] = 15;
+        dll_exec_cmd(ge, p1, "reload");
+        dll_step_clients_and_frame(ge, 3, NULL);
+        assert(p1->client->weaponstate == WEAPON_RELOADING);
+        dll_exec_cmd(ge, p1, "use Pistol");
+        dll_step_clients_and_frame(ge, 3, NULL);
+        assert(p1->client->weaponstate == WEAPON_DROPPING);
+        for (i = 0; i < 20 && Q_stricmp(p1->client->pers.weapon->pickup_name, "Pistol") != 0; i++)
+            dll_step_clients_and_frame(ge, 3, NULL);
+        assert(p1->client->weaponstate == WEAPON_ACTIVATING);
+        dll_exec_cmd(ge, p1, "use m4a1");
+        dll_step_clients_and_frame(ge, 3, NULL);
+        assert(p1->client->weaponstate == WEAPON_DROPPING);
+        for (i = 0; i < 20; i++) dll_step_clients_and_frame(ge, 3, NULL);
+
+        /* 26D: 0.6d reload-queuing while firing KEPT */
+        dll_equip_instant(ge, p2, "awsm", 3);
+        memset(cmds, 0, sizeof(cmds));
+        cmds[1].buttons = BUTTON_ATTACK;
+        dll_step_clients_and_frame(ge, 3, cmds); /* fires 1 round (clip 4->3), enters WEAPON_FIRING */
+        assert(p2->client->weaponstate == WEAPON_FIRING);
+        dll_exec_cmd(ge, p2, "reload");
+        assert(p2->client->reload_weapon == true);
+        dll_step_clients_and_frame(ge, 3, NULL);
+        assert(p2->client->weaponstate == WEAPON_FIRING); /* finishes shot first! */
+        for (i = 0; i < 25 && p2->client->weaponstate == WEAPON_FIRING; i++)
+            dll_step_clients_and_frame(ge, 3, NULL);
+        assert(p2->client->weaponstate == WEAPON_RELOADING); /* transitions cleanly to reload! */
+        for (i = 0; i < 40 && p2->client->weaponstate != WEAPON_READY; i++)
+            dll_step_clients_and_frame(ge, 3, NULL);
+
+        /* 26E: Sniper unscoped damage = 150, spread = 500 (unscoped still) vs 0 (scoped still) */
+        {
+            float unscoped_dev = 0.0f, scoped_dev = 0.0f;
+            int shots;
+            dll_equip_instant(ge, p1, "msg90", 3);
+            VectorSet(p1->s.origin, 0.0f, 0.0f, 24.0f);
+            VectorClear(p1->client->v_angle);
+            dll_gi_linkentity(p1);
+            /* Move p2 out of line first to measure pure spread on long ray */
+            VectorSet(p2->s.origin, 0.0f, 400.0f, 24.0f);
+            dll_gi_linkentity(p2);
+            /* Wait 4 ticks still so move_frame+2 < framenum (still) */
+            for (i = 0; i < 4; i++) dll_step_clients_and_frame(ge, 3, NULL);
+            p1->scope = 0;
+            for (shots = 0; shots < 3; shots++)
+            {
+                memset(cmds, 0, sizeof(cmds));
+                cmds[0].buttons = BUTTON_ATTACK;
+                g_dll_shot_trace_count = 0;
+                dll_step_clients_and_frame(ge, 3, cmds);
+                assert(g_dll_shot_trace_count >= 1);
+                {
+                    float dy = fabsf(g_dll_last_shot_end[1] - g_dll_last_shot_start[1]);
+                    float dz = fabsf(g_dll_last_shot_end[2] - g_dll_last_shot_start[2]);
+                    if (dy + dz > unscoped_dev) unscoped_dev = dy + dz;
+                }
+                for (i = 0; i < 22; i++) dll_step_clients_and_frame(ge, 3, NULL);
+            }
+            assert(unscoped_dev > 10.0f); /* Unscoped has 500 spread */
+            /* Scoped still -> zero spread! */
+            p1->scope = 1;
+            p1->client->pers.weapon_clip[p1->client->clip_index] = 5;
+            memset(cmds, 0, sizeof(cmds));
+            cmds[0].buttons = BUTTON_ATTACK;
+            g_dll_shot_trace_count = 0;
+            dll_step_clients_and_frame(ge, 3, cmds);
+            assert(g_dll_shot_trace_count >= 1);
+            scoped_dev = fabsf(g_dll_last_shot_end[1] - g_dll_last_shot_start[1]) +
+                         fabsf(g_dll_last_shot_end[2] - g_dll_last_shot_start[2]);
+            assert(scoped_dev < 0.5f);
+            for (i = 0; i < 22; i++) dll_step_clients_and_frame(ge, 3, NULL);
+            /* Scoped moving -> +500 spread! */
+            {
+                float move_dev = 0.0f;
+                for (shots = 0; shots < 3; shots++)
+                {
+                    memset(cmds, 0, sizeof(cmds));
+                    cmds[0].forwardmove = 400;
+                    cmds[0].buttons = BUTTON_ATTACK;
+                    g_dll_shot_trace_count = 0;
+                    dll_step_clients_and_frame(ge, 3, cmds);
+                    assert(g_dll_shot_trace_count >= 1);
+                    {
+                        float dy = fabsf(g_dll_last_shot_end[1] - g_dll_last_shot_start[1]);
+                        float dz = fabsf(g_dll_last_shot_end[2] - g_dll_last_shot_start[2]);
+                        if (dy + dz > move_dev) move_dev = dy + dz;
+                    }
+                    for (i = 0; i < 22; i++) dll_step_clients_and_frame(ge, 3, NULL);
+                }
+                assert(move_dev > 10.0f); /* Moving adds +500 spread even when scoped! */
+            }
+            /* Unscoped direct close hit deals full 150 damage (step 3 frames so unlagged history sits at target pos) */
+            p1->scope = 0;
+            p1->client->pers.weapon_clip[p1->client->clip_index] = 5;
+            VectorSet(p1->s.origin, 0.0f, 0.0f, 24.0f);
+            dll_gi_linkentity(p1);
+            VectorSet(p2->s.origin, 80.0f, 0.0f, 24.0f);
+            dll_gi_linkentity(p2);
+            memset(p2->client->pers.inventory, 0, sizeof(p2->client->pers.inventory));
+            p2->health = 200;
+            for (i = 0; i < 3; i++) dll_step_clients_and_frame(ge, 3, NULL);
+            memset(cmds, 0, sizeof(cmds));
+            cmds[0].buttons = BUTTON_ATTACK;
+            dll_step_clients_and_frame(ge, 3, cmds);
+            if (p2->health != 50)
+                fprintf(stderr, "SNIPER DMG FAIL: p2->health=%d p1_org=(%.1f,%.1f,%.1f) p2_org=(%.1f,%.1f,%.1f) shot_end=(%.1f,%.1f,%.1f)\n",
+                    p2->health, p1->s.origin[0], p1->s.origin[1], p1->s.origin[2],
+                    p2->s.origin[0], p2->s.origin[1], p2->s.origin[2],
+                    g_dll_last_shot_end[0], g_dll_last_shot_end[1], g_dll_last_shot_end[2]);
+            assert(p2->health == 50); /* 200 - 150 = 50! */
+            for (i = 0; i < 22; i++) dll_step_clients_and_frame(ge, 3, NULL);
+        }
+
+        /* 26F: Molotov forward spawn offset = 24 (not 16) */
+        {
+            edict_t *molo_ent = NULL;
+            dll_boot_match_bomb(ge, &p1, &p2, &spec);
+            for (i = 0; i < 15; i++) dll_step_clients_and_frame(ge, 3, NULL);
+            dll_equip_instant(ge, p2, "molotov", 3);
+            VectorSet(p2->s.origin, 100.0f, 0.0f, 24.0f);
+            VectorClear(p2->client->v_angle);
+            dll_gi_linkentity(p2);
+            memset(cmds, 0, sizeof(cmds));
+            cmds[1].buttons = BUTTON_ATTACK;
+            dll_step_clients_and_frame(ge, 3, cmds); /* tick 0 */
+            for (i = 1; i <= 15; i++)
+                dll_step_clients_and_frame(ge, 3, NULL);
+            /* Find newly spawned molotov entity (classname "molotov") */
+            for (i = 9; i < ge->num_edicts; i++)
+            {
+                edict_t *e = dll_ent(ge, i);
+                if (e->inuse && e->classname && strcmp(e->classname, "molotov") == 0)
+                {
+                    molo_ent = e;
+                    break;
+                }
+            }
+            assert(molo_ent != NULL);
+            /* On release frame, velocity is 750 along +X so after 1 physics step s.origin[0] = 100 + 24 + 75 = 199 (vs 191 for 16u) */
+            assert(fabsf(molo_ent->s.origin[0] - 199.0f) < 2.0f);
+        }
+
+        /* 26G: pakversion=6 accepted, pakversion=5 kicked, VIP skin ALWAYS male_vip/001 056 057 (NEVER gm1!) */
+        {
+            char vcmd[96];
+            edict_t *vp1, *vp2;
+            ge->SpawnEntities("vip_unit", (char *)TEST_VIP_MAP_ENTS, "");
+            dll_connect_client(ge, 0, "VipCrash", "\\chyp\\1\\cgmn\\1\\cv\\7");
+            dll_connect_client(ge, 1, "VipMafia", "\\chyp\\1\\cgmn\\1\\cv\\7");
+            vp1 = dll_ent(ge, 1);
+            vp2 = dll_ent(ge, 2);
+            assert(vp1->kickdelay == 0); /* pakversion=6 accepted! */
+            /* Verify pakversion=5 gets rejected on a fresh check */
+            if (g_dll_ver_check[0])
+            {
+                Com_sprintf(vcmd, sizeof(vcmd), "%s 5", g_dll_ver_check);
+                dll_exec_cmd(ge, vp2, vcmd);
+                assert(vp2->kickdelay > 0);
+                vp2->kickdelay = 0;
+                Com_sprintf(vcmd, sizeof(vcmd), "%s 6", g_dll_ver_check);
+                dll_exec_cmd(ge, vp2, vcmd);
+                assert(vp2->kickdelay == 0);
+            }
+            dll_exec_cmd(ge, vp1, "join crash");
+            dll_exec_cmd(ge, vp2, "join crenshaw");
+            for (i = 0; i < 300; i++)
+            {
+                dll_step_clients_and_frame(ge, 2, NULL);
+                if (vp1->playing_ingame == TRUE && vp2->playing_ingame == TRUE)
+                    break;
+            }
+            assert(vp1->crashType == CRASH_VIP);
+            /* VIP Desert Eagle clip = 7 */
+            assert(vp1->client->pers.weapon && Q_stricmp(vp1->client->pers.weapon->pickup_name, "desert") == 0);
+            assert(vp1->client->pers.weapon_clip[vp1->client->clip_index] == 7);
+            /* CS_PLAYERSKINS for slot 0 MUST contain male_vip/001 056 057 and NEVER gm1! */
+            assert(strstr(g_dll_cs[CS_PLAYERSKINS + 0], "male_vip/001 056 057") != NULL);
+            assert(strstr(g_dll_cs[CS_PLAYERSKINS + 0], "gm1") == NULL);
+        }
+        printf("  [%s] 26 Mid-fire block, reload cancel/queue, clips (30/5/10/8/7), sniper 150+spread, molotov 24u, pak6, VIP skin: OK!\n", label);
+    }
+
+    /* ===== TEST 27: Paired Weapon Animation Tick Parity Table (Live Measured) ===== */
+    {
+        int mp5_d, mp5_h, mp5_r, mp5_f, uzi_d, uzi_h, uzi_r, uzi_f;
+        int m4_d, m4_h, m4_r, m4_f, dr_d, dr_h, dr_r, dr_f;
+        int awp_d, awp_h, awp_r, awp_f, msg_d, msg_h, msg_r, msg_f;
+        int gr_d, gr_h, gr_a, gr_rel, mo_d, mo_h, mo_a, mo_rel;
+
+        dll_gi_cvar_set("crash_fast_equip", "1");
+        dll_gi_cvar_set("crash_nade_sync", "1");
+        dll_gi_cvar_set("crash_round_hold", "0");
+        dll_boot_match_bomb(ge, &p1, &p2, &spec);
+        for (i = 0; i < 15; i++) dll_step_clients_and_frame(ge, 3, NULL);
+        /* Keep players far apart so shots never kill each other */
+        VectorSet(p1->s.origin, 0.0f, -500.0f, 24.0f); dll_gi_linkentity(p1);
+        VectorSet(p2->s.origin, 0.0f,  500.0f, 24.0f); dll_gi_linkentity(p2);
+
+        dll_measure_gun_pair_ticks(ge, p1, 0, 3, "mp5",      "Pipe", &mp5_d, &mp5_h, &mp5_r, &mp5_f);
+        dll_measure_gun_pair_ticks(ge, p2, 1, 3, "uzi",      "Pipe", &uzi_d, &uzi_h, &uzi_r, &uzi_f);
+        dll_measure_gun_pair_ticks(ge, p1, 0, 3, "m4a1",     "Pipe", &m4_d,  &m4_h,  &m4_r,  &m4_f);
+        dll_measure_gun_pair_ticks(ge, p2, 1, 3, "dragunov", "Pipe", &dr_d,  &dr_h,  &dr_r,  &dr_f);
+        dll_measure_gun_pair_ticks(ge, p2, 1, 3, "awsm",     "Pipe", &awp_d, &awp_h, &awp_r, &awp_f);
+        dll_measure_gun_pair_ticks(ge, p1, 0, 3, "msg90",    "Pipe", &msg_d, &msg_h, &msg_r, &msg_f);
+        dll_measure_throwable_ticks(ge, p1, 0, 3, "grenade", "Pipe", &gr_d,  &gr_h,  &gr_a,  &gr_rel);
+        dll_measure_throwable_ticks(ge, p2, 1, 3, "molotov", "Pipe", &mo_d,  &mo_h,  &mo_a,  &mo_rel);
+
+        assert(mp5_d == 6  && uzi_d == 6  && mp5_h == 3 && uzi_h == 3 && mp5_r == 18 && uzi_r == 18 && mp5_f == 1  && uzi_f == 1);
+        assert(m4_d  == 4  && dr_d  == 4  && m4_h  == 3 && dr_h  == 3 && m4_r  == 10 && dr_r  == 10 && m4_f  == 1  && dr_f  == 1);
+        assert(awp_d == 4  && msg_d == 4  && awp_h == 2 && msg_h == 2 && awp_r == 27 && msg_r == 27 && awp_f == 18 && msg_f == 18);
+        assert(gr_d  == 4  && mo_d  == 4  && gr_h  == 3 && mo_h  == 3 && gr_a  == 7  && mo_a  == 7  && gr_rel == 15 && mo_rel == 15);
+
+        printf("  [%s] 27 Paired Weapon Tick Parity (10Hz): SMG(%d/%d/%d/%d==%d/%d/%d/%d) AR(%d/%d/%d/%d==%d/%d/%d/%d) SNP(%d/%d/%d/%d==%d/%d/%d/%d) THROW(%d/%d/%d/%d==%d/%d/%d/%d): OK!\n",
+            label,
+            mp5_d, mp5_h, mp5_r, mp5_f, uzi_d, uzi_h, uzi_r, uzi_f,
+            m4_d, m4_h, m4_r, m4_f, dr_d, dr_h, dr_r, dr_f,
+            awp_d, awp_h, awp_r, awp_f, msg_d, msg_h, msg_r, msg_f,
+            gr_d, gr_h, gr_a, gr_rel, mo_d, mo_h, mo_a, mo_rel);
+    }
+
+    /* ===== TEST 28: CheckEndMatch() Active Bomb + All Dead = Mafia Win + Team-Colored HUD Visible to Spectators ===== */
+    {
+        usercmd_t cmds[4];
+
+        /* 28A: Plant real bomb, then kill BOTH teams simultaneously -> MUST be Mafia win (dmstr 944, NEVER tie!), visible to spectator! */
+        dll_gi_cvar_set("crash_round_hold", "0");
+        dll_gi_cvar_set("timelimit", "4");
+        dll_gi_cvar_set("map_timelimit", "30");
+        dll_boot_match_bomb(ge, &p1, &p2, &spec);
+        for (i = 0; i < 15; i++) dll_step_clients_and_frame(ge, 3, NULL);
+
+        /* Move Mafia bomber into trigger_bomb (100,0,24), crouch & plant 4.0s bomb */
+        VectorSet(p2->s.origin, 100.0f, 0.0f, 24.0f);
+        dll_gi_linkentity(p2);
+        dll_equip_instant(ge, p2, "bomb", 3);
+        memset(cmds, 0, sizeof(cmds));
+        cmds[1].upmove = -400;
+        cmds[1].buttons = BUTTON_ATTACK;
+        for (i = 0; i < 55; i++)
+        {
+            dll_step_clients_and_frame(ge, 3, cmds);
+            if (p2->crashType == CRASH_NORMAL) /* Bomb planted! */
+                break;
+        }
+        assert(p2->crashType == CRASH_NORMAL);
+
+        /* Sub-case 28A-1: Kill ONLY Mafia bomber while bomb is active -> round MUST CONTINUE (Crash still alive to defuse)! */
+        p2->movetype = MOVETYPE_TOSS;
+        p2->deadflag = DEAD_DEAD;
+        p2->health = 0;
+        p2->client->respawn_time = 0.0f;
+        p2->playing_ingame = FALSE;
+        for (i = 0; i < 5; i++) dll_step_clients_and_frame(ge, 3, NULL);
+        assert(p1->client->showscores != SCORE_ROUNDEND);
+
+        /* Sub-case 28A-2: Now kill last Crash player too (ALL players dead with active bomb!) -> Mafia win (dmstr 944), visible to spec! */
+        memset(g_dll_last_layout, 0, sizeof(g_dll_last_layout));
+        memset(g_dll_layout_count, 0, sizeof(g_dll_layout_count));
+        p1->movetype = MOVETYPE_TOSS;
+        p1->deadflag = DEAD_DEAD;
+        p1->health = 0;
+        p1->client->respawn_time = 0.0f;
+        for (i = 0; i < 5; i++) dll_step_clients_and_frame(ge, 3, NULL);
+        assert(spec->client->showscores == SCORE_ROUNDEND);
+        assert(g_dll_layout_count[2] >= 1);
+        assert(strstr(g_dll_last_layout[2], "dmstr 944") != NULL); /* Mafia red! */
+        assert(strstr(g_dll_last_layout[2], "Crenshaw Mafia win this round!") != NULL);
+        assert(strstr(g_dll_last_layout[2], "tie") == NULL);
+
+        /* 28B: Active bomb + EXACT simultaneous death on same frame -> Mafia win (dmstr 944), NEVER tie! */
+        dll_boot_match_bomb(ge, &p1, &p2, &spec);
+        for (i = 0; i < 15; i++) dll_step_clients_and_frame(ge, 3, NULL);
+        VectorSet(p2->s.origin, 100.0f, 0.0f, 24.0f);
+        dll_gi_linkentity(p2);
+        dll_equip_instant(ge, p2, "bomb", 3);
+        memset(cmds, 0, sizeof(cmds));
+        cmds[1].upmove = -400;
+        cmds[1].buttons = BUTTON_ATTACK;
+        for (i = 0; i < 55 && p2->crashType != CRASH_NORMAL; i++)
+            dll_step_clients_and_frame(ge, 3, cmds);
+        assert(p2->crashType == CRASH_NORMAL);
+
+        memset(g_dll_last_layout, 0, sizeof(g_dll_last_layout));
+        memset(g_dll_layout_count, 0, sizeof(g_dll_layout_count));
+        p1->movetype = MOVETYPE_TOSS; p1->deadflag = DEAD_DEAD; p1->health = 0; p1->client->respawn_time = 0.0f;
+        p2->movetype = MOVETYPE_TOSS; p2->deadflag = DEAD_DEAD; p2->health = 0; p2->client->respawn_time = 0.0f;
+        for (i = 0; i < 5; i++) dll_step_clients_and_frame(ge, 3, NULL);
+        assert(spec->client->showscores == SCORE_ROUNDEND);
+        assert(strstr(g_dll_last_layout[2], "dmstr 944") != NULL);
+        assert(strstr(g_dll_last_layout[2], "Crenshaw Mafia win this round!") != NULL);
+
+        /* 28B-2: Real bomb detonation killing BOTH teams -> TARGET_BOMBED Mafia win (dmstr 944), visible to spec! */
+        dll_boot_match_bomb(ge, &p1, &p2, &spec);
+        for (i = 0; i < 15; i++) dll_step_clients_and_frame(ge, 3, NULL);
+        VectorSet(p1->s.origin, 110.0f, 0.0f, 24.0f); dll_gi_linkentity(p1);
+        VectorSet(p2->s.origin, 100.0f, 0.0f, 24.0f); dll_gi_linkentity(p2);
+        dll_equip_instant(ge, p2, "bomb", 3);
+        memset(cmds, 0, sizeof(cmds));
+        cmds[1].upmove = -400;
+        cmds[1].buttons = BUTTON_ATTACK;
+        for (i = 0; i < 55 && p2->crashType != CRASH_NORMAL; i++)
+            dll_step_clients_and_frame(ge, 3, cmds);
+        assert(p2->crashType == CRASH_NORMAL);
+        memset(g_dll_last_layout, 0, sizeof(g_dll_last_layout));
+        for (i = 0; i < 620; i++)
+        {
+            dll_step_clients_and_frame(ge, 3, NULL);
+            if (spec->client->showscores == SCORE_ROUNDEND)
+                break;
+        }
+        assert(spec->client->showscores == SCORE_ROUNDEND);
+        assert(strstr(g_dll_last_layout[2], "dmstr 944") != NULL);
+        assert(strstr(g_dll_last_layout[2], "Target Bombed!") != NULL);
+
+        /* 28C: No active bomb + last Mafia dies -> Crash Squad win (dmstr 579 blue!), visible to spec! */
+        dll_boot_match_bomb(ge, &p1, &p2, &spec);
+        for (i = 0; i < 15; i++) dll_step_clients_and_frame(ge, 3, NULL);
+        memset(g_dll_last_layout, 0, sizeof(g_dll_last_layout));
+        memset(g_dll_layout_count, 0, sizeof(g_dll_layout_count));
+        p2->movetype = MOVETYPE_TOSS; p2->deadflag = DEAD_DEAD; p2->health = 0; p2->client->respawn_time = 0.0f;
+        for (i = 0; i < 5; i++) dll_step_clients_and_frame(ge, 3, NULL);
+        assert(spec->client->showscores == SCORE_ROUNDEND);
+        assert(strstr(g_dll_last_layout[2], "dmstr 579") != NULL); /* Crash blue! */
+        assert(strstr(g_dll_last_layout[2], "Crash Squad win this round!") != NULL);
+
+        /* 28D: No active bomb + simultaneous both dead -> Tie (dmstr 985 gold!), visible to spec! */
+        dll_boot_match_bomb(ge, &p1, &p2, &spec);
+        for (i = 0; i < 15; i++) dll_step_clients_and_frame(ge, 3, NULL);
+        memset(g_dll_last_layout, 0, sizeof(g_dll_last_layout));
+        memset(g_dll_layout_count, 0, sizeof(g_dll_layout_count));
+        p1->movetype = MOVETYPE_TOSS; p1->deadflag = DEAD_DEAD; p1->health = 0; p1->client->respawn_time = 0.0f;
+        p2->movetype = MOVETYPE_TOSS; p2->deadflag = DEAD_DEAD; p2->health = 0; p2->client->respawn_time = 0.0f;
+        for (i = 0; i < 5; i++) dll_step_clients_and_frame(ge, 3, NULL);
+        assert(spec->client->showscores == SCORE_ROUNDEND);
+        assert(strstr(g_dll_last_layout[2], "dmstr 985") != NULL); /* Neutral tie gold! */
+        assert(strstr(g_dll_last_layout[2], "This round is a tie!") != NULL);
+
+        /* 28E: Map-end GameMSGScoreboardMessage (intermission): verify blue (Crash win), red (Mafia win), gold (Tie) */
+        {
+            int outcome;
+            for (outcome = 0; outcome < 3; outcome++)
+            {
+                /* 0 = Tie (0-0), 1 = Crash win (1-0), 2 = Mafia win (0-1) */
+                dll_gi_cvar_set("map_timelimit", "1"); /* 600 frames */
+                dll_boot_match_bomb(ge, &p1, &p2, &spec);
+                for (i = 0; i < 605; i++) dll_step_clients_and_frame(ge, 3, NULL);
+                if (outcome == 0)
+                {
+                    p1->movetype = MOVETYPE_TOSS; p1->deadflag = DEAD_DEAD; p1->health = 0; p1->client->respawn_time = 0.0f;
+                    p2->movetype = MOVETYPE_TOSS; p2->deadflag = DEAD_DEAD; p2->health = 0; p2->client->respawn_time = 0.0f;
+                }
+                else if (outcome == 1)
+                {
+                    p2->movetype = MOVETYPE_TOSS; p2->deadflag = DEAD_DEAD; p2->health = 0; p2->client->respawn_time = 0.0f;
+                }
+                else
+                {
+                    p1->movetype = MOVETYPE_TOSS; p1->deadflag = DEAD_DEAD; p1->health = 0; p1->client->respawn_time = 0.0f;
+                }
+                /* Wait for round-end pause (60f) -> CrashRoundRestart -> Map Timelimit hit! */
+                memset(g_dll_last_layout, 0, sizeof(g_dll_last_layout));
+                for (i = 0; i < 120; i++)
+                {
+                    dll_step_clients_and_frame(ge, 3, NULL);
+                    if (strstr(g_dll_last_layout[2], "this map!") != NULL)
+                        break;
+                }
+                assert(strstr(g_dll_last_layout[2], "this map!") != NULL);
+                if (outcome == 0)
+                {
+                    assert(strstr(g_dll_last_layout[2], "dmstr 985") != NULL);
+                    assert(strstr(g_dll_last_layout[2], "TIE on this map!") != NULL);
+                }
+                else if (outcome == 1)
+                {
+                    assert(strstr(g_dll_last_layout[2], "dmstr 579") != NULL);
+                    assert(strstr(g_dll_last_layout[2], "Crash Squad win this map!") != NULL);
+                }
+                else
+                {
+                    assert(strstr(g_dll_last_layout[2], "dmstr 944") != NULL);
+                    assert(strstr(g_dll_last_layout[2], "Crenshaw Mafia win this map!") != NULL);
+                }
+            }
+            dll_gi_cvar_set("map_timelimit", "30");
+        }
+        printf("  [%s] 28 CheckEndMatch() active-bomb+all-dead=Mafia & team-colored HUD (579/944/985) visible to spectators: OK!\n", label);
+    }
+
+    /* ===== TEST 29: Crash Kick Knocks Players Off Ladders (Even Kicked Toward Ladder Face!) ===== */
+    {
+        float lad_vx, lad_vz;
+        int lad_pmt;
+
+        dll_gi_cvar_set("crash_round_hold", "0");
+        dll_gi_cvar_set("crash_kick", "1");
+        dll_boot_match_bomb(ge, &p1, &p2, &spec);
+        for (i = 0; i < 15; i++) dll_step_clients_and_frame(ge, 3, NULL);
+
+        /* 29A: Victim on ladder at x=48 with ladder face at x=66 (normal -1,0,0).
+         * Kicker at x=0 faces +X (kicking STRAIGHT INTO the ladder wall!) -> MUST knock victim AWAY along -X! */
+        g_dll_trace_mode = 2;
+        VectorSet(p1->s.origin, 0.0f, 0.0f, 24.0f);
+        VectorClear(p1->client->v_angle);
+        VectorClear(p1->velocity);
+        dll_gi_linkentity(p1);
+        VectorSet(p2->s.origin, 48.0f, 0.0f, 24.0f);
+        VectorClear(p2->velocity);
+        memset(p2->client->pers.inventory, 0, sizeof(p2->client->pers.inventory));
+        p2->health = 100;
+        p2->groundentity = ge->edicts;
+        p2->client->ps.pmove.pm_flags = PMF_ON_GROUND;
+        p2->client->ps.pmove.pm_time = 0;
+        dll_gi_linkentity(p2);
+        p1->client->kpx_kick_next_time = 0.0f;
+
+        dll_exec_cmd(ge, p1, "doorkick");
+
+        assert(p2->health == 100); /* Crash kick is zero-damage (safe on teammates too) */
+        assert(p2->groundentity == NULL);
+        assert((p2->client->ps.pmove.pm_flags & PMF_ON_GROUND) == 0);
+        assert(p2->velocity[0] <= -280.0f); /* Kicked AWAY from ladder wall (-X), NOT pinned into +X! */
+        assert(p2->velocity[2] >= 120.0f);  /* Upward pop off rungs */
+        assert((p2->client->ps.pmove.pm_flags & PMF_TIME_LAND) != 0);
+        assert(p2->client->ps.pmove.pm_time >= 40); /* Suppresses immediate ladder re-grab (~320ms) */
+        lad_vx = p2->velocity[0];
+        lad_vz = p2->velocity[2];
+        lad_pmt = (int)p2->client->ps.pmove.pm_time;
+
+        /* 29B: Normal ground kick (no ladder): pushes forward (+X), pm_time stays 0 */
+        g_dll_trace_mode = 0;
+        VectorSet(p2->s.origin, 48.0f, 0.0f, 24.0f);
+        VectorClear(p2->velocity);
+        memset(p2->client->pers.inventory, 0, sizeof(p2->client->pers.inventory));
+        p2->health = 100;
+        p2->groundentity = ge->edicts;
+        p2->client->ps.pmove.pm_flags = PMF_ON_GROUND;
+        p2->client->ps.pmove.pm_time = 0;
+        dll_gi_linkentity(p2);
+        p1->client->kpx_kick_next_time = 0.0f;
+
+        dll_exec_cmd(ge, p1, "doorkick");
+
+        assert(p2->health == 100);
+        assert(p2->velocity[0] >= 250.0f); /* Forward knockback along +X */
+        assert(p2->client->ps.pmove.pm_time == 0); /* No ladder re-grab timer needed */
+        printf("  [%s] 29 Crash kick ladder knock-off (inward kick -> outward vx=%.0f, vz=%.0f, pm_time=%d) + ground kick (vx=%.0f, pm_time=0): OK!\n",
+            label, lad_vx, lad_vz, lad_pmt, p2->velocity[0]);
+    }
+
+    ge->Shutdown();
+    g_dll_ge = NULL;
+    FreeLibrary(hmod);
+    remove("build-crash\\crash.cfg");
 }
 
 static void init_mock_items(void)
@@ -736,6 +2305,7 @@ int main(void)
     edict_t *cs1, *cs2, *cm1, *cm2, *vip, *bomb_site, *esc_zone, *trig_u, *locked_door, *armed_bomb;
     gitem_t *it;
 
+    setvbuf(stdout, NULL, _IONBF, 0);
     memset(&gi, 0, sizeof(gi));
     gi.trace = mock_trace;
     gi.inPVS = mock_inPVS;
@@ -758,6 +2328,7 @@ int main(void)
     cvar_dmflags.value = 0.0f; /* Friendly fire ON */
     cvar_sv_reload_cancel.value = 1.0f;
     cvar_flood_msgs.value = 0.0f;
+    cvar_crash_round_hold.value = 1.0f;
     init_mock_items();
 
     printf("=== TEST 1: Landmark Discovery (trigger_bomb, trigger_vip, trigger_unlock) ===\n");
@@ -917,20 +2488,39 @@ int main(void)
     assert(jb_bots[1].cr_radio_obeyed >= 1);
     printf("  5 Human 'follow' radio command obeyed cleanly (obeyed=%d): OK!\n", jb_bots[1].cr_radio_obeyed);
 
-    printf("\n=== TEST 6: MATCH_HOLD_DELAY (30 frames) Freeze-Time & Round-End Hooks ===\n");
+    printf("\n=== TEST 6: Dynamic crash_round_hold (30 vs 10 frames) Freeze-Time & Round-End Hooks ===\n");
+    cvar_crash_round_hold.value = 1.0f;
+    assert(Crash_RoundHoldFrames() == 30);
     assert(MATCH_HOLD_DELAY == 30);
     level.modeset = MATCH;
     level.is_spawn = true;
     level.startframe = 100;
     level.framenum = 129;
+    assert(Crash_IsRoundHoldActive() == true);
     assert(JB_MOD_IS_FREEZE_TIME() == true);
     assert(JB_ModCanBotAct(cs1) == false);
     level.framenum = 130;
+    assert(Crash_IsRoundHoldActive() == false);
     assert(JB_MOD_IS_FREEZE_TIME() == false);
     assert(JB_ModCanBotAct(cs1) == true);
+
+    /* crash_round_hold = 0 -> 10 frames (1.0s) */
+    cvar_crash_round_hold.value = 0.0f;
+    assert(Crash_RoundHoldFrames() == 10);
+    assert(MATCH_HOLD_DELAY == 10);
+    level.framenum = 109;
+    assert(Crash_IsRoundHoldActive() == true);
+    assert(JB_MOD_IS_FREEZE_TIME() == true);
+    assert(JB_ModCanBotAct(cs1) == false);
+    level.framenum = 110;
+    assert(Crash_IsRoundHoldActive() == false);
+    assert(JB_MOD_IS_FREEZE_TIME() == false);
+    assert(JB_ModCanBotAct(cs1) == true);
+    cvar_crash_round_hold.value = 1.0f;
+
     JB_CrashOnRoundEnd(TIMELIMIT_HIT_BOM);
     JB_CrashOnRoundEnd(TIMELIMIT_HIT_VIP);
-    printf("  6 MATCH_HOLD_DELAY=30 & Crash 0.6d round-end hooks verified: OK!\n");
+    printf("  6 crash_round_hold (1->30f/3s, 0->10f/1s) & Crash round-end hooks verified: OK!\n");
 
     printf("\n=== TEST 7: BUG #1 â€” 2v2 Mafia Firing Fix (No Dry-Clip Ping-Pong, Crouched Defuser, FF) ===\n");
     level.crash_gametype = BOMB_MAP;
@@ -1820,7 +3410,24 @@ int main(void)
         jb_bots[0].threat_time = 0.0f;
         assert(JB_CrashCanSprintOutOfSpawn(b_ent, &jb_bots[0]) == true);
 
-        printf("  21 Fair spawn-distance earshot sprint timing (small 700u, large 2600u, no-peek, freeze-hold, sensory): OK!\n");
+        /* Verify crash_round_hold=0 switches bot move-start tracking dynamically to 10 frames (1.0s) */
+        cvar_crash_round_hold.value = 0.0f;
+        level.time = 300.0f;
+        JB_CrashOnRoundStart();
+        level.startframe = 3000;
+        level.framenum = 3009;
+        level.time = 300.9f;
+        JB_CrashBuildSitrep(b_ent, &jb_bots[0], &sr);
+        assert(JB_CrashGetRoundElapsed() == 0.0f);
+        level.framenum = 3010;
+        level.time = 301.0f;
+        JB_CrashBuildSitrep(b_ent, &jb_bots[0], &sr);
+        assert(JB_CrashCanSprintOutOfSpawn(b_ent, &jb_bots[0]) == true);
+        level.time = 302.0f;
+        assert(fabsf(JB_CrashGetRoundElapsed() - 1.0f) < 0.05f);
+        cvar_crash_round_hold.value = 1.0f;
+
+        printf("  21 Fair spawn-distance earshot sprint timing (small 700u, large 2600u, no-peek, freeze-hold 3s/1s, sensory): OK!\n");
     }
 
     printf("\n=== TEST 22: jb_crash_bot_vip & jb_crash_bot_bomb Selection Rules ===\n");
@@ -1904,55 +3511,11 @@ int main(void)
     }
 
 #ifdef _WIN32
-    printf("\n=== TEST 23: Real build-crash/gamex86.dll InitGame() Cvar Defaults Verification ===\n");
-    {
-        typedef game_export_t *(*getgameapi_fn)(game_import_t *);
-        void *hmod = LoadLibraryA("build-crash\\gamex86.dll");
-        assert(hmod != NULL);
-        {
-            getgameapi_fn pGetGameAPI = (getgameapi_fn)GetProcAddress(hmod, "GetGameAPI");
-            game_import_t dgi;
-            game_export_t *ge;
-
-            assert(pGetGameAPI != NULL);
-            memset(&dgi, 0, sizeof(dgi));
-            g_dll_cvar_count = 0;
-            dgi.bprintf = dll_gi_bprintf;
-            dgi.dprintf = dll_gi_dprintf;
-            dgi.cprintf = dll_gi_cprintf;
-            dgi.centerprintf = dll_gi_centerprintf;
-            dgi.error = dll_gi_error;
-            dgi.configstring = dll_gi_configstring;
-            dgi.modelindex = dll_gi_idx;
-            dgi.soundindex = dll_gi_idx;
-            dgi.imageindex = dll_gi_idx;
-            dgi.TagMalloc = dll_gi_tagmalloc;
-            dgi.TagFree = dll_gi_tagfree;
-            dgi.FreeTags = dll_gi_freetags;
-            dgi.cvar = dll_gi_cvar;
-            dgi.cvar_set = dll_gi_cvar_set;
-            dgi.cvar_forceset = dll_gi_cvar_set;
-            dgi.AddCommandString = dll_gi_addcmd;
-
-            ge = pGetGameAPI(&dgi);
-            assert(ge != NULL && ge->Init != NULL);
-            if (setjmp(g_dll_err_jmp) == 0)
-                ge->Init();
-
-            assert(dll_get_cvar_str("crash_team_outline")    && strcmp(dll_get_cvar_str("crash_team_outline"), "0") == 0);
-            assert(dll_get_cvar_str("crash_radar_teammates") && strcmp(dll_get_cvar_str("crash_radar_teammates"), "1") == 0);
-            assert(dll_get_cvar_str("crash_kick")            && strcmp(dll_get_cvar_str("crash_kick"), "1") == 0);
-            assert(dll_get_cvar_str("sv_stealth_doors")      && strcmp(dll_get_cvar_str("sv_stealth_doors"), "1") == 0);
-            assert(dll_get_cvar_str("sv_pull_doors")         && strcmp(dll_get_cvar_str("sv_pull_doors"), "1") == 0);
-            assert(dll_get_cvar_str("jb_crash_bot_vip")      && strcmp(dll_get_cvar_str("jb_crash_bot_vip"), "0") == 0);
-            assert(dll_get_cvar_str("jb_crash_bot_bomb")     && strcmp(dll_get_cvar_str("jb_crash_bot_bomb"), "1") == 0);
-
-            FreeLibrary(hmod);
-        }
-        printf("  23 Live gamex86.dll InitGame() defaults (outline=0, radar_tm=1, kick=1, stealth/pull=1, bot_vip=0, bot_bomb=1): OK!\n");
-    }
+    printf("\n=== TESTS 23-29: Live GetGameAPI End-to-End Verification on BOTH Crash DLLs ===\n");
+    run_live_dll_suite("JoyBots Crash", "build-crash\\gamex86.dll", true);
+    run_live_dll_suite("KPX Crash",     "C:\\Repos\\kpx\\deps\\crash\\build-kpx\\gamex86_kpx.dll", false);
 #endif
 
-    printf("\nALL 23 CRASH 0.6d + JOYBOTS TACTICAL AI UNIT TESTS PASSED!\n");
+    printf("\nALL 29 CRASH 0.6 + JOYBOTS & LIVE DUAL-DLL UNIT TESTS PASSED!\n");
     return 0;
 }

@@ -550,29 +550,6 @@ static void jb_dedupe_name(char *formatted, size_t cap)
     }
 }
 
-#ifdef JB_MOD_CRASH
-/* Match Crash bots' weapon animation table (`kpx_chyp`) to connected KPX humans so
- * eyecam spectators never see mismatched stock-0.6 idle frames looping Hypov8 reload/throw frames! */
-static qboolean jb_crash_desired_hypov8_weapons(void)
-{
-    int i, mc = jb_max_clients_clamped();
-    qboolean any_human = false;
-
-    for (i = 0; i < mc; i++)
-    {
-        edict_t *e = g_edicts + 1 + i;
-        if (!e->inuse || !e->client || e->jb_is_bot || jb_bots[i].active)
-            continue;
-        if (e->client->pers.connected <= 0)
-            continue;
-        any_human = true;
-        if (e->client->pers.kpx_chyp || e->client->pers.pakversion >= CRASH_CLIENT_VERSION)
-            return true;
-    }
-    return any_human ? false : true;
-}
-#endif
-
 edict_t *JB_SpawnBot(const char *name_or_generic, int team, float skill_mult, qboolean pinned)
 {
     int slot, pidx = -1;
@@ -662,9 +639,6 @@ edict_t *JB_SpawnBot(const char *name_or_generic, int team, float skill_mult, qb
     Info_SetValueForKey(userinfo, "fov", "90");
     Info_SetValueForKey(userinfo, "hand", "0");
     Info_SetValueForKey(userinfo, "msg", "0");
-#ifdef JB_MOD_CRASH
-    Info_SetValueForKey(userinfo, "chyp", jb_crash_desired_hypov8_weapons() ? "1" : "0");
-#endif
     if (password && password->string[0])
         Info_SetValueForKey(userinfo, "password", password->string);
 
@@ -2396,22 +2370,6 @@ void JB_RunFrame(void)
         }
 
 #ifdef JB_MOD_CRASH
-        /* Keep Crash bot weapon-pack frame tables aligned with connected KPX humans so eyecam never
-         * plays stock-0.6 idle frames on Hypov8 weapon models (which look like reload/waving loops)! */
-        {
-            qboolean want_hypo = jb_crash_desired_hypov8_weapons();
-            if (ent->client->pers.kpx_chyp != want_hypo)
-            {
-                ent->client->pers.kpx_chyp = want_hypo;
-                Info_SetValueForKey(ent->client->pers.userinfo, "chyp", want_hypo ? "1" : "0");
-                if (ent->playing_ingame && ent->client->pers.weapon &&
-                    ent->client->weaponstate == WEAPON_READY)
-                {
-                    ent->client->weaponstate = WEAPON_ACTIVATING;
-                    ent->client->ps.gunframe = 0;
-                }
-            }
-        }
         /* Crash Squad 0.6: one-life round discipline!
          * Bots that are dead / spectating waiting for next round stay silent & still. */
         if (!ent->playing_ingame || ent->solid == SOLID_NOT)

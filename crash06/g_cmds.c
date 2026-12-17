@@ -2414,26 +2414,34 @@ void Cmd_InvUse_f (edict_t *ent)
 	it->use (ent, it);
 }
 
-/*
-=================
-Cmd_WeapPrev_f
-=================
-*/
-// MH: updated from MM2
-void Cmd_WeapPrev_f (edict_t *ent)
+// KPX crash_weap_order: key-number weapon cycle order (1..8) without reordering itemlist[]
+static const char *const kpx_crash_weap_order[] = {
+	"Pipe",
+	"Crowbar",
+	"Pistol",
+	"SPistol",
+	"desert",
+	"Shotgun",
+	"mp5",
+	"uzi",
+	"m4a1",
+	"dragunov",
+	"grenade",
+	"molotov",
+	"awsm",
+	"msg90",
+	"bomb",
+	"defuse"
+};
+
+static void Crash_CycleWeapon (edict_t *ent, int dir)
 {
 	gclient_t	*cl;
 	int			i, index;
-	gitem_t		*it, *newweapon;
+	gitem_t		*it, *newweapon, *cur_weapon;
 	int			selected_weapon;
 
 	cl = ent->client;
-
-	if (cl->showscores == SCORE_JB_MENU)
-	{
-		JB_MenuSelectDelta(ent, -1);
-		return;
-	}
 
 	if (cl->pers.spectator == SPECTATING)
 		return;
@@ -2444,18 +2452,73 @@ void Cmd_WeapPrev_f (edict_t *ent)
 	if (!cl->pers.weapon)
 		return;
 
-	// Ridah, if already changing weapons, start from the next weapon, for faster cycling
-	if (cl->weaponstate == WEAPON_DROPPING)
-		selected_weapon = ITEM_INDEX(cl->newweapon);
+	// Ridah, if already changing weapons, start from the queued weapon, for faster cycling
+	if (cl->newweapon)
+		cur_weapon = cl->newweapon;
 	else
-		selected_weapon = ITEM_INDEX(cl->pers.weapon);
+		cur_weapon = cl->pers.weapon;
 
+	selected_weapon = ITEM_INDEX(cur_weapon);
 	newweapon = cl->newweapon;
 
-	// scan for the next valid one
-	for (i=1 ; i<MAX_ITEMS ; i++)
+	if (crash_weap_order && crash_weap_order->value != 0)
 	{
-		index = (selected_weapon + MAX_ITEMS - i) % MAX_ITEMS;
+		int count = (int)(sizeof(kpx_crash_weap_order) / sizeof(kpx_crash_weap_order[0]));
+		int start_pos = -1;
+
+		if (cur_weapon && cur_weapon->pickup_name)
+		{
+			for (i = 0; i < count; i++)
+			{
+				if (!Q_stricmp (cur_weapon->pickup_name, kpx_crash_weap_order[i]))
+				{
+					start_pos = i;
+					break;
+				}
+			}
+		}
+
+		if (start_pos >= 0)
+		{
+			for (i = 1; i < count; i++)
+			{
+				int pos = (start_pos + (dir > 0 ? i : (count - i))) % count;
+				it = FindItem ((char *)kpx_crash_weap_order[pos]);
+				if (!it)
+					continue;
+				index = ITEM_INDEX(it);
+				if (!cl->pers.inventory[index])
+					continue;
+				if (!it->use)
+					continue;
+				if (!(it->flags & IT_WEAPON))
+					continue;
+
+				it->use (ent, it);
+				if (cl->newweapon != newweapon)
+				{
+					it = cl->newweapon;
+					// Ridah, show the current weapon on the hud, for easy scrolling
+					if (it && it->icon && !strstr(it->icon, "pipe"))
+					{
+						cl->ps.stats[STAT_PICKUP_ICON] = gi.imageindex(it->icon);
+						cl->ps.stats[STAT_PICKUP_STRING] = CS_ITEMS + ITEM_INDEX(it);
+						cl->pickup_msg_time = level.time + 5.5;
+					}
+					else
+						cl->pickup_msg_time = 0;
+
+					return;	// successful
+				}
+			}
+			return;
+		}
+	}
+
+	// Stock Crash itemlist[] cycle order
+	for (i = 1; i < MAX_ITEMS; i++)
+	{
+		index = (selected_weapon + (dir > 0 ? i : (MAX_ITEMS - i))) % MAX_ITEMS;
 		if (!cl->pers.inventory[index])
 			continue;
 		it = &itemlist[index];
@@ -2469,7 +2532,7 @@ void Cmd_WeapPrev_f (edict_t *ent)
 		{
 			it = cl->newweapon;
 			// Ridah, show the current weapon on the hud, for easy scrolling
-			if (!strstr(it->icon, "pipe"))
+			if (it && it->icon && !strstr(it->icon, "pipe"))
 			{
 				cl->ps.stats[STAT_PICKUP_ICON] = gi.imageindex(it->icon);
 				cl->ps.stats[STAT_PICKUP_STRING] = CS_ITEMS + ITEM_INDEX(it);
@@ -2481,6 +2544,23 @@ void Cmd_WeapPrev_f (edict_t *ent)
 			return;	// successful
 		}
 	}
+}
+
+/*
+=================
+Cmd_WeapPrev_f
+=================
+*/
+// MH: updated from MM2
+void Cmd_WeapPrev_f (edict_t *ent)
+{
+	if (ent->client->showscores == SCORE_JB_MENU)
+	{
+		JB_MenuSelectDelta(ent, -1);
+		return;
+	}
+
+	Crash_CycleWeapon (ent, -1);
 }
 
 #define DREWACTIVATEDISTANCE	96
@@ -3159,70 +3239,13 @@ Cmd_WeapNext_f
 // MH: updated from MM2
 void Cmd_WeapNext_f (edict_t *ent)
 {
-	gclient_t	*cl;
-	int			i, index;
-	gitem_t		*it, *newweapon;
-	int			selected_weapon;
-
-	cl = ent->client;
-
-	if (cl->showscores == SCORE_JB_MENU)
+	if (ent->client->showscores == SCORE_JB_MENU)
 	{
 		JB_MenuSelectDelta(ent, 1);
 		return;
 	}
 
-	if (cl->pers.spectator == SPECTATING)
-		return;
-
-	if (ent->movetype == MOVETYPE_NOCLIP)
-		return;
-
-	if (!cl->pers.weapon)
-		return;
-
-	// Ridah, if already changing weapons, start from the next weapon, for faster cycling
-	if (cl->weaponstate == WEAPON_DROPPING)
-	{
-		selected_weapon = ITEM_INDEX(cl->newweapon);
-	}
-	else
-	{
-		selected_weapon = ITEM_INDEX(cl->pers.weapon);
-	}
-
-	newweapon = cl->newweapon;
-
-	// scan for the next valid one
-	for (i=1 ; i<MAX_ITEMS ; i++)
-	{
-		index = (selected_weapon + i) % MAX_ITEMS;
-		
-		if (!cl->pers.inventory[index])
-			continue;
-		it = &itemlist[index];
-		if (!it->use)
-			continue;
-		if (! (it->flags & IT_WEAPON) )
-			continue;
-
-		it->use (ent, it);
-		if (cl->newweapon != newweapon)
-		{
-			it = cl->newweapon;
-			// Ridah, show the current weapon on the hud, for easy scrolling
-			if (!strstr(it->icon, "pipe"))
-			{
-				cl->ps.stats[STAT_PICKUP_ICON] = gi.imageindex(it->icon);
-				cl->ps.stats[STAT_PICKUP_STRING] = CS_ITEMS + ITEM_INDEX(it);
-				cl->pickup_msg_time = level.time + 5.5;
-			}
-			else
-				cl->pickup_msg_time = 0;
-
-			return;	// successful
-		}
-	}
+	Crash_CycleWeapon (ent, 1);
 }
 
 /*
@@ -4102,8 +4125,26 @@ void Cmd_MapList_f (edict_t *ent)
 }
 
 
+static qboolean Crash_IsKpq2MapName (const char *name)
+{
+	const char *p;
+	if (!name || !name[0])
+		return false;
+	for (p = name; p[0] && p[1] && p[2] && p[3]; p++)
+	{
+		if ((p[0] == 'k' || p[0] == 'K')
+			&& (p[1] == 'p' || p[1] == 'P')
+			&& (p[2] == 'q' || p[2] == 'Q')
+			&& p[3] == '2')
+			return true;
+	}
+	return false;
+}
+
 qboolean ValidMap (char *mapname)
 {
+	if (Crash_IsKpq2MapName (mapname))
+		return false;
 	// MH: check that the map exists
 	if (CheckFileExists(va("maps/%s.bsp", mapname)))
 		return true;
@@ -4595,17 +4636,9 @@ void ClientCommand (edict_t *ent)
 			gi.unicast(ent, true);
 			return;
 		}
-		{
-			qboolean was_hypo = KPX_ClientUsesHypov8Weapons(ent);
-			ent->client->pers.pakversion = atoi(cmd);
-			if (!was_hypo && KPX_ClientUsesHypov8Weapons(ent) && ent->client->pers.weapon && ent->health > 0)
-			{
-				ent->client->newweapon = ent->client->pers.weapon;
-				ChangeWeapon(ent);
-			}
-		}
-		// KPX dual-compat: accept both Crash 0.6 (cv=6) and Crash 0.6d / hypov8 weapons (cv=7+)
-		if (ent->client->pers.pakversion >= 6)
+		ent->client->pers.pakversion = atoi(cmd);
+		// Accept Crash 0.6 (cv=6) and newer clients
+		if (ent->client->pers.pakversion >= CRASH_CLIENT_VERSION)
 			ver_ok = TRUE;
 //		gi.dprintf ("DEBUG: version info from client: %s is: %i\n", ent->client->pers.netname, ent->version);
 

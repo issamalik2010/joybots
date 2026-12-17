@@ -808,7 +808,7 @@ void CheckEndMatch () // check if time,frag,cash limits have been reached in a m
 		return;
 	}
 
-	if(level.framenum == level.startframe+MATCH_HOLD_DELAY){ // 0.6d: match hold sync delay
+	if(level.framenum == level.startframe + Crash_RoundHoldFrames ()){ // Pre-round spawn hold end
 		for_each_player (doot,l)
 		{
 			if(doot->playing_ingame == TRUE){
@@ -821,9 +821,19 @@ void CheckEndMatch () // check if time,frag,cash limits have been reached in a m
 		}
 	}
 
+	if (level.defused)
+	{
+		level.round_end_frame = level.framenum;
+		level.roundover = TRUE;
+		level.roundover_type = BOMB_DEFUSED;
+		return;
+	}
+
 	for_each_player (doot,k)
 	{
-		if(doot->playing_ingame == TRUE)
+		/* Count player alive while playing_ingame and either alive or within standard 1.0s post-death grace window
+		 * (keeps human 2.5s 3P death cam symmetric with 1.0s bot death transition for simultaneous-kill checks) */
+		if(doot->playing_ingame == TRUE && (!doot->deadflag || level.time <= doot->client->respawn_time))
 		{
 			switch(doot->client->pers.team)
 			{

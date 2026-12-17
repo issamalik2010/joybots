@@ -554,6 +554,7 @@ void GameMSGScoreboardMessage  (edict_t *ent)
 	int		stringlength;
 	int		i, j;
 	int		yofs=100;
+	const char *color;
 	char	*selectheader[] =
 		{
 			"The " TEAM_NAME_1 " win this map!",
@@ -569,23 +570,27 @@ void GameMSGScoreboardMessage  (edict_t *ent)
 	switch(ent->client->showscores){
 		case SCORE_TEAM1_WIN:
 			i = 0;
+			color = "579"; /* Crash Squad blue */
 			break;
 		case SCORE_TEAM2_WIN:
 			i = 1;
+			color = "944"; /* Crenshaw Mafia red */
 			break;
 		case SCORE_TIE_WIN:
 			i = 2;
+			color = "985"; /* Tie gold/white */
 			break;
 		case SCORE_R_RESTART:
 			i = 3;
+			color = "999";
 			break;
 		default:
 			return;
 	}
 
 	Com_sprintf (entry, sizeof(entry),
-		"xm %i yv %i dmstr 999 \"%s\" ",
-		-5*strlen(selectheader[i]), yofs + (int)(-60.0+-3.5*14), selectheader[i] );
+		"xm %i yv %i dmstr %s \"%s\" ",
+		-5*(int)strlen(selectheader[i]), yofs + (int)(-60.0+-3.5*14), color, selectheader[i] );
 
 	j = strlen(entry);
 	strcpy (string + stringlength, entry);
@@ -615,6 +620,7 @@ void GameMSGScoreboardMessage2  (edict_t *ent)
 	int		stringlength;
 	int		i, j;
 	int		yofs = 100 + (int)(-60.0 + -3.5*14);
+	const char *color;
 	char	*selectheader[][2] =
 		{
 			{"Bomb Defused!",             TEAM_NAME_1 " win this round!"},
@@ -637,10 +643,29 @@ void GameMSGScoreboardMessage2  (edict_t *ent)
 	if (i < 0 || i > BOTH_TEAMS_DEAD || !selectheader[i][0])
 		return;
 
+	switch (i)
+	{
+		case BOMB_DEFUSED:
+		case VIP_ESCAPED:
+		case TIMELIMIT_HIT_BOM:
+		case TEAM_2_DEAD:
+			color = "579"; /* Crash Squad blue */
+			break;
+		case TARGET_BOMBED:
+		case VIP_KILLED:
+		case TIMELIMIT_HIT_VIP:
+		case TEAM_1_DEAD:
+			color = "944"; /* Crenshaw Mafia red */
+			break;
+		default:
+			color = "985"; /* Tie neutral gold/white */
+			break;
+	}
+
 	Com_sprintf (entry, sizeof(entry),
-		"xm %i yv %i dmstr 999 \"%s\" xm %i yv %i dmstr 999 \"%s\" ",
-		-5*(int)strlen(selectheader[i][0]), yofs, selectheader[i][0],
-		-5*(int)strlen(selectheader[i][1]), yofs + 22, selectheader[i][1]);
+		"xm %i yv %i dmstr %s \"%s\" xm %i yv %i dmstr %s \"%s\" ",
+		-5*(int)strlen(selectheader[i][0]), yofs, color, selectheader[i][0],
+		-5*(int)strlen(selectheader[i][1]), yofs + 22, color, selectheader[i][1]);
 
 	j = strlen(entry);
 	strcpy (string + stringlength, entry);

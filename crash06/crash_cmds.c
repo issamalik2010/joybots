@@ -244,6 +244,9 @@ void Cmd_QuickNade_f(edict_t *ent)
 	if (!ent->client || !ent->playing_ingame || ent->deadflag || ent->health <= 0 || ent->waterlevel >= 2)
 		return;
 
+	if (Crash_IsRoundHoldActive ())
+		return;
+
 	item = FindItem("grenade");
 	if (item && ent->client->pers.inventory[ITEM_INDEX(item)] > 0)
 		proj = item;
@@ -331,6 +334,90 @@ static const char *KPX_KickSurfaceImpactSound (int surf_flags, const edict_t *hi
 	return "weapons/melee/pipehitcement.wav";
 }
 
+/* Probe whether a player is currently touching or adjacent to a CONTENTS_LADDER brush.
+ * When found, writes the horizontal outward surface normal (pointing away from the ladder face)
+ * into ladder_normal_out if determinable. */
+static qboolean KPX_FindAdjacentLadder (edict_t *targ, vec3_t ladder_normal_out)
+{
+	static const float dirs[8][2] = {
+		{  1.0f,  0.0f }, { -1.0f,  0.0f }, {  0.0f,  1.0f }, {  0.0f, -1.0f },
+		{  0.70710678f,  0.70710678f }, { -0.70710678f,  0.70710678f },
+		{  0.70710678f, -0.70710678f }, { -0.70710678f, -0.70710678f }
+	};
+	int k;
+	qboolean found_startsolid = false;
+
+	VectorClear (ladder_normal_out);
+	if (!targ)
+		return false;
+
+	for (k = 0; k < 8; k++)
+	{
+		vec3_t end;
+		trace_t ltr;
+
+		end[0] = targ->s.origin[0] + dirs[k][0] * 4.0f;
+		end[1] = targ->s.origin[1] + dirs[k][1] * 4.0f;
+		end[2] = targ->s.origin[2];
+
+		ltr = gi.trace (targ->s.origin, targ->mins, targ->maxs, end, targ, CONTENTS_LADDER);
+		if ((ltr.fraction < 1.0f || ltr.startsolid) && (ltr.contents & CONTENTS_LADDER))
+		{
+			if (ltr.startsolid)
+			{
+				found_startsolid = true;
+				continue;
+			}
+			if (fabsf (ltr.plane.normal[0]) > 0.01f || fabsf (ltr.plane.normal[1]) > 0.01f)
+			{
+				ladder_normal_out[0] = ltr.plane.normal[0];
+				ladder_normal_out[1] = ltr.plane.normal[1];
+				ladder_normal_out[2] = 0.0f;
+				if (VectorNormalize (ladder_normal_out) > 0.001f)
+					return true;
+			}
+			ladder_normal_out[0] = -dirs[k][0];
+			ladder_normal_out[1] = -dirs[k][1];
+			ladder_normal_out[2] = 0.0f;
+			VectorNormalize (ladder_normal_out);
+			return true;
+		}
+	}
+
+	if (found_startsolid)
+	{
+		for (k = 0; k < 4; k++)
+		{
+			vec3_t test_org;
+			trace_t ltr;
+
+			test_org[0] = targ->s.origin[0] + dirs[k][0] * 16.0f;
+			test_org[1] = targ->s.origin[1] + dirs[k][1] * 16.0f;
+			test_org[2] = targ->s.origin[2];
+
+			ltr = gi.trace (test_org, targ->mins, targ->maxs, targ->s.origin, targ, CONTENTS_LADDER);
+			if (!ltr.startsolid && ltr.fraction < 1.0f && (ltr.contents & CONTENTS_LADDER))
+			{
+				if (fabsf (ltr.plane.normal[0]) > 0.01f || fabsf (ltr.plane.normal[1]) > 0.01f)
+				{
+					ladder_normal_out[0] = ltr.plane.normal[0];
+					ladder_normal_out[1] = ltr.plane.normal[1];
+					ladder_normal_out[2] = 0.0f;
+					if (VectorNormalize (ladder_normal_out) > 0.001f)
+						return true;
+				}
+				ladder_normal_out[0] = dirs[k][0];
+				ladder_normal_out[1] = dirs[k][1];
+				ladder_normal_out[2] = 0.0f;
+				return true;
+			}
+		}
+		return true;
+	}
+
+	return false;
+}
+
 void Cmd_CrashKick_f (edict_t *ent)
 {
 	vec3_t		aim_fwd, yaw_angles, kick_dir;
@@ -349,7 +436,7 @@ void Cmd_CrashKick_f (edict_t *ent)
 	if (!ent || !ent->client || !ent->playing_ingame || ent->deadflag || ent->health <= 0)
 		return;
 
-	if (level.intermissiontime || ent->client->ps.pmove.pm_type != PM_NORMAL)
+	if (level.intermissiontime || ent->client->ps.pmove.pm_type != PM_NORMAL || Crash_IsRoundHoldActive ())
 		return;
 
 	if (level.time < ent->client->kpx_kick_next_time)
@@ -401,24 +488,74 @@ void Cmd_CrashKick_f (edict_t *ent)
 			/* Player or teammate hit: zero damage, crisp velocity jolt scaled by sprint */
 			float	push_horiz = 340.0f + 320.0f * sprint_frac;
 			float	push_up = 160.0f + 90.0f * sprint_frac;
-			float	cur_along = DotProduct (targ->velocity, kick_dir);
-			float	new_along, max_along = 760.0f;
+			float	max_along = 760.0f;
+			vec3_t	ladder_normal;
+			qboolean on_ladder = KPX_FindAdjacentLadder (targ, ladder_normal);
+			qboolean has_lnorm = (on_ladder && VectorLength (ladder_normal) > 0.5f) ? true : false;
 
-			if (cur_along < 0.0f)
+			if (has_lnorm && DotProduct (kick_dir, ladder_normal) < 0.0f)
 			{
-				/* Cancel opposing velocity smoothly before applying kick impulse */
-				VectorMA (targ->velocity, -cur_along * 0.75f, kick_dir, targ->velocity);
-				cur_along *= 0.25f;
+				/* Kicked toward the ladder face: redirect impulse outward away from the rungs
+				 * while preserving any tangential component so the victim clears the ladder cleanly */
+				vec3_t	tang;
+				float	into = DotProduct (kick_dir, ladder_normal);
+				float	out_spd = DotProduct (targ->velocity, ladder_normal);
+				float	min_out = 280.0f + 120.0f * sprint_frac;
+
+				if (out_spd < 0.0f)
+					VectorMA (targ->velocity, -out_spd, ladder_normal, targ->velocity);
+
+				VectorMA (kick_dir, -into, ladder_normal, tang);
+				tang[2] = 0.0f;
+				if (VectorLength (tang) > 0.05f)
+				{
+					float tscale = push_horiz * 0.75f;
+					VectorMA (targ->velocity, tscale, tang, targ->velocity);
+				}
+
+				out_spd = DotProduct (targ->velocity, ladder_normal);
+				if (out_spd < min_out)
+					VectorMA (targ->velocity, min_out - out_spd, ladder_normal, targ->velocity);
 			}
-			new_along = cur_along + push_horiz;
-			if (new_along > max_along)
-				push_horiz = max_along - cur_along;
-			if (push_horiz > 0.0f)
-				VectorMA (targ->velocity, push_horiz, kick_dir, targ->velocity);
+			else
+			{
+				float cur_along = DotProduct (targ->velocity, kick_dir);
+				float new_along;
+
+				if (cur_along < 0.0f)
+				{
+					/* Cancel opposing velocity smoothly before applying kick impulse */
+					VectorMA (targ->velocity, -cur_along * 0.75f, kick_dir, targ->velocity);
+					cur_along *= 0.25f;
+				}
+				new_along = cur_along + push_horiz;
+				if (new_along > max_along)
+					push_horiz = max_along - cur_along;
+				if (push_horiz > 0.0f)
+					VectorMA (targ->velocity, push_horiz, kick_dir, targ->velocity);
+
+				if (has_lnorm)
+				{
+					float out_spd = DotProduct (targ->velocity, ladder_normal);
+					float min_out = 280.0f + 120.0f * sprint_frac;
+					if (out_spd < min_out)
+						VectorMA (targ->velocity, min_out - out_spd, ladder_normal, targ->velocity);
+				}
+			}
 
 			if (targ->velocity[2] < push_up)
 				targ->velocity[2] = push_up;
 			targ->groundentity = NULL;
+
+			if (on_ladder)
+			{
+				/* Suppress ladder re-grab in PM_CheckSpecialMovement (if (pm->s.pm_time) return;)
+				 * for ~320ms (40 * 8ms) using PMF_TIME_LAND so normal gravity & air physics run cleanly */
+				targ->client->ps.pmove.pm_flags &= ~(PMF_ON_GROUND | PMF_TIME_WATERJUMP | PMF_TIME_TELEPORT);
+				targ->client->ps.pmove.pm_flags |= PMF_TIME_LAND;
+				if (targ->client->ps.pmove.pm_time < 40)
+					targ->client->ps.pmove.pm_time = 40;
+			}
 
 			targ->client->kick_angles[0] -= (4.5f + 3.5f * sprint_frac);
 			targ->client->kick_angles[2] += ((rand () & 1) ? 1.0f : -1.0f) * (2.5f + 2.0f * sprint_frac);

@@ -27,54 +27,20 @@ x-x idle
 x-x lower
 x   nad fire
 */
-//hypov8 make all guns types even (Crash 0.6d / hypov8 weapons pack)
-static const int ANIM_NAD[11] =    {0,  3,  4, 26, 27, 28, 29, 47, 48, 49, 23};//throwable
-static const int ANIM_SMG[10] =    {0,  3,  4,  5,  6, 22, 23, 57, 58, 59};    //sub machinegun
-static const int ANIM_AR[10] =     {0,  8,  9, 10, 11, 36, 37, 57, 58, 59};    //assault rifle
-static const int ANIM_SNIPER[10] = {0, 13, 14, 32, 33, 59, 60, 62, 63, 65};    //sniper
-
-// KPX dual-compat fallback tables for stock Crash 0.6 client models (cv=6 / cl_crash_hypov8_weapons 0)
-static const int ANIM_MP5_06[10]  = {0, 10, 11, 12, 13, 30, 31, 65, 66, 69};
-static const int ANIM_UZI_06[10]  = {0,  9, 10, 11, 12, 29, 30, 64, 65, 68};
-static const int ANIM_AWP_06[10]  = {0,  5,  6, 24, 25, 51, 52, 55, 56, 59};
-static const int ANIM_M4_06[10]   = {0,  5,  7,  8, 10, 23, 24, 25, 28, 31};
-static const int ANIM_DRAG_06[10] = {0,  5,  7,  8, 10, 19, 20, 24, 25, 28};
-static const int ANIM_GREN_06[11] = {0,  6,  7, 29, 30, 30,  6,  6, 34, 37, 26};
-static const int ANIM_MOLO_06[11] = {0,  6,  7, 21, 22, 22, 22, 32, 33, 36, 21};
-
-//NAD. sounds
-#define ANIM_GRENADE_PIN      (ANIM_NAD[GUN_SEQ_SHOOT0] + 11) //pull pin
-//MOL. sounds
-#define ANIM_MOLOTOV_LIGHT    (ANIM_NAD[GUN_SEQ_SHOOT0] + 2)  //lighter
-#define ANIM_MOLOTOV_IGNIGHT  (ANIM_NAD[GUN_SEQ_SHOOT0] + 6)  //fuse lit
-//m4. sounds
-#define ANIM_M4_RELOAD        (ANIM_AR[GUN_SEQ_RELOAD0] + 0)  //RELOAD
-//drag. sounds
-#define ANIM_DRAG_RELOAD      (ANIM_AR[GUN_SEQ_RELOAD0] + 0)  //RELOAD
-
-qboolean KPX_ClientUsesHypov8Weapons(const edict_t *ent)
-{
-	if (!ent || !ent->client)
-		return false;
-	if (ent->client->pers.kpx_chyp)
-		return true;
-	if (ent->client->pers.pakversion >= CRASH_CLIENT_VERSION)
-		return true;
-	return false;
-}
+// Stock Crash 0.6 viewmodel animation frame tables
+static const int ANIM_MP5_06[10]   = {0, 10, 11, 12, 13, 30, 31, 65, 66, 69};
+static const int ANIM_UZI_06[10]   = {0,  9, 10, 11, 12, 29, 30, 64, 65, 68};
+static const int ANIM_AWP_06[10]   = {0,  5,  6, 24, 25, 51, 52, 55, 56, 59};
+static const int ANIM_MSG90_06[10] = {0, 13, 14, 32, 33, 59, 60, 62, 63, 65};
+static const int ANIM_M4_06[10]    = {0,  5,  7,  8, 10, 23, 24, 25, 28, 31};
+static const int ANIM_DRAG_06[10]  = {0,  5,  7,  8, 10, 19, 20, 24, 25, 28};
+static const int ANIM_GREN_06[11]  = {0,  6,  7, 29, 30, 30,  6,  6, 34, 37, 26};
+static const int ANIM_MOLO_06[11]  = {0,  6,  7, 21, 22, 22, 22, 32, 33, 36, 21};
 
 /*
- * KPX Crash Hypov8 1P Viewmodel Arms (Thug / Bitch / Runt + locked Crash / Mafia / VIP / G-Man body skins)
- * Driven natively via ps.model_parts[i].invisible_objects and ps.model_parts[i].skinnum[j].
- *
- * Group A (5 pure hand MDXs: sub0=thug, sub1=bitch, sub2=runt):
- *   Pipe (PART_BODY), Pistol (PART_LEGS), Shotgun (PART_LEGS), desert (PART_LEGS), msg90 (PART_LEGS)
- * Group B (9 combined MDXs: sub0=gun/zippo/pliers, sub1=thug, sub2=bitch, sub3=runt):
- *   molotov (PART_LEGS=hand.mdx), awsm/bomb/defuse/dragunov/grenade/m4a1/mp5/uzi (PART_HEAD)
- *
- * Unified skins[0..8]:
- *   0=original, 1=crash_thug, 2=mafia_thug, 3=crash_bitch, 4=mafia_bitch,
- *   5=crash_runt, 6=mafia_runt, 7=vip_suit, 8=vip_gman
+ * KPX Crash 1P Viewmodel Arms (Thug / Bitch / Runt + Crash / Mafia / VIP / G-Man body skins)
+ * Driven natively via ps.model_parts[i].invisible_objects and ps.model_parts[i].skinnum[j]
+ * for clients that advertise userinfo ctrm=1 (cl_crash_team_arms).
  */
 void Crash_ApplyViewmodelArmsForTarget(edict_t *viewer, const edict_t *holder)
 {
@@ -84,7 +50,6 @@ void Crash_ApplyViewmodelArmsForTarget(edict_t *viewer, const edict_t *holder)
 	int			part_idx = -1;
 	int			part_idx2 = -1; /* Stock Pistol uses both PART_BODY (handl) and PART_LEGS (handr) */
 	int			group = 0;     /* 1 = Group A (pure arms), 2 = Group B (sub0=gun + sub1..3=arms) */
-	qboolean	viewer_hypo;
 	const char	*wname;
 	const char	*skin_val;
 
@@ -115,65 +80,24 @@ void Crash_ApplyViewmodelArmsForTarget(edict_t *viewer, const edict_t *holder)
 		return;
 	}
 
-	viewer_hypo = KPX_ClientUsesHypov8Weapons(viewer);
-
 	if (!strcmp(wname, "Pipe"))
 	{
-		if (!viewer_hypo)
-			return; /* Stock Crash blakjak/blakjak.mdx is a bare baseball bat with no hands */
-		group = 1;
-		part_idx = PART_BODY;
+		return; /* Stock Crash blakjak/blakjak.mdx has no team-arm subobjects */
 	}
 	else if (!strcmp(wname, "Pistol"))
 	{
 		group = 1;
 		part_idx = PART_LEGS;
-		if (!viewer_hypo)
-			part_idx2 = PART_BODY; /* Stock Crash v_colt/handl.mdx + handr.mdx */
+		part_idx2 = PART_BODY; /* Stock Crash v_colt/handl.mdx + handr.mdx */
 	}
 	else if (!strcmp(wname, "Shotgun") || !strcmp(wname, "desert") || !strcmp(wname, "msg90"))
 	{
 		group = 1;
 		part_idx = PART_LEGS;
 	}
-	else if (!strcmp(wname, "molotov"))
-	{
-		group = 2;
-		if (viewer_hypo)
-		{
-			part_idx = PART_LEGS;
-			if (viewer != holder && !KPX_ClientUsesHypov8Weapons(holder))
-			{
-				int mi_molo_hypo = gi.modelindex("models/weapons/v_molotov/v_molotov.mdx");
-				int mi_molo_hand = gi.modelindex("models/weapons/v_molotov/hand.mdx");
-				viewer->client->ps.gunindex = mi_molo_hypo;
-				viewer->client->ps.model_parts[PART_HEAD].modelindex = mi_molo_hypo;
-				viewer->client->ps.model_parts[PART_CIGAR].modelindex = 0;
-				viewer->client->ps.model_parts[PART_LEGS].modelindex = mi_molo_hand;
-			}
-		}
-		else
-		{
-			int head_mi;
-			part_idx = PART_HEAD;
-			if (viewer != holder && KPX_ClientUsesHypov8Weapons(holder))
-			{
-				int mi_molo_stk = gi.modelindex("models/weapons/v_molotov/molotov.mdx");
-				viewer->client->ps.gunindex = mi_molo_stk;
-				viewer->client->ps.model_parts[PART_HEAD].modelindex = mi_molo_stk;
-				viewer->client->ps.model_parts[PART_CIGAR].modelindex = 0;
-				viewer->client->ps.model_parts[PART_LEGS].modelindex = 0;
-			}
-			head_mi = viewer->client->ps.model_parts[PART_HEAD].modelindex;
-			if (head_mi && viewer->client->ps.model_parts[PART_CIGAR].modelindex == head_mi)
-				viewer->client->ps.model_parts[PART_CIGAR].modelindex = 0;
-			if (head_mi && viewer->client->ps.model_parts[PART_LEGS].modelindex == head_mi)
-				viewer->client->ps.model_parts[PART_LEGS].modelindex = 0;
-		}
-	}
-	else if (!strcmp(wname, "awsm") || !strcmp(wname, "bomb") || !strcmp(wname, "defuse")
-		|| !strcmp(wname, "dragunov") || !strcmp(wname, "grenade") || !strcmp(wname, "m4a1")
-		|| !strcmp(wname, "mp5") || !strcmp(wname, "uzi"))
+	else if (!strcmp(wname, "molotov") || !strcmp(wname, "awsm") || !strcmp(wname, "bomb")
+		|| !strcmp(wname, "defuse") || !strcmp(wname, "dragunov") || !strcmp(wname, "grenade")
+		|| !strcmp(wname, "m4a1") || !strcmp(wname, "mp5") || !strcmp(wname, "uzi"))
 	{
 		int head_mi = viewer->client->ps.model_parts[PART_HEAD].modelindex;
 		group = 2;
@@ -619,7 +543,6 @@ void ChangeWeapon (edict_t *ent)
 	
 	{
 		int i;
-		qboolean use_hypo = KPX_ClientUsesHypov8Weapons(ent);
 	
 		if (!strcmp (ent->client->pers.weapon->pickup_name , "SPistol"))
 		{
@@ -643,11 +566,6 @@ void ChangeWeapon (edict_t *ent)
 				ent->client->ps.gunindex = gi.modelindex("models/weapons/v_hmgcool/hmgcool.mdx");
 //			else
 //				ent->client->ps.gunindex = gi.modelindex(ent->client->pers.weapon->view_model);
-		}
-		else if (!strcmp (ent->client->pers.weapon->pickup_name, "molotov") && !use_hypo)
-		{
-			// KPX dual-compat: stock Crash 0.6 clients only have molotov.mdx (not v_molotov.mdx)
-			ent->client->ps.gunindex = gi.modelindex("models/weapons/v_molotov/molotov.mdx");
 		}
 		else
 			ent->client->ps.gunindex = gi.modelindex(ent->client->pers.weapon->view_model);
@@ -808,50 +726,38 @@ void ChangeWeapon (edict_t *ent)
 		}
 		else if (!strcmp(ent->client->pers.weapon->pickup_name, "mp5"))
 		{
-			if (!use_hypo)
-			{
-				ent->client->ps.num_parts++;
-				ent->client->ps.model_parts[PART_CIGAR].modelindex = gi.modelindex("models/weapons/v_mp5/mp5.mdx");
-				for (i=0; i<MAX_MODELPART_OBJECTS; i++)
-					ent->client->ps.model_parts[PART_CIGAR].skinnum[i] = 0;
-				ent->client->ps.num_parts++;
-				ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex("models/weapons/v_mp5/mp5.mdx");
-				for (i=0; i<MAX_MODELPART_OBJECTS; i++)
-					ent->client->ps.model_parts[PART_LEGS].skinnum[i] = 0;
-			}
-			// else: combined model (Crash 0.6d / hypov8)
+			ent->client->ps.num_parts++;
+			ent->client->ps.model_parts[PART_CIGAR].modelindex = gi.modelindex("models/weapons/v_mp5/mp5.mdx");
+			for (i=0; i<MAX_MODELPART_OBJECTS; i++)
+				ent->client->ps.model_parts[PART_CIGAR].skinnum[i] = 0;
+			ent->client->ps.num_parts++;
+			ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex("models/weapons/v_mp5/mp5.mdx");
+			for (i=0; i<MAX_MODELPART_OBJECTS; i++)
+				ent->client->ps.model_parts[PART_LEGS].skinnum[i] = 0;
 		}
 		else if (!strcmp(ent->client->pers.weapon->pickup_name, "uzi"))
 		{
-			if (!use_hypo)
-			{
-				ent->client->ps.num_parts++;
-				ent->client->ps.model_parts[PART_CIGAR].modelindex = gi.modelindex("models/weapons/v_uzi/uzi.mdx");
-				for (i=0; i<MAX_MODELPART_OBJECTS; i++)
-					ent->client->ps.model_parts[PART_CIGAR].skinnum[i] = 0;
-				ent->client->ps.num_parts++;
-				ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex("models/weapons/v_uzi/uzi.mdx");
-				for (i=0; i<MAX_MODELPART_OBJECTS; i++)
-					ent->client->ps.model_parts[PART_LEGS].skinnum[i] = 0;
-			}
-			// else: combined model (Crash 0.6d / hypov8)
+			ent->client->ps.num_parts++;
+			ent->client->ps.model_parts[PART_CIGAR].modelindex = gi.modelindex("models/weapons/v_uzi/uzi.mdx");
+			for (i=0; i<MAX_MODELPART_OBJECTS; i++)
+				ent->client->ps.model_parts[PART_CIGAR].skinnum[i] = 0;
+			ent->client->ps.num_parts++;
+			ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex("models/weapons/v_uzi/uzi.mdx");
+			for (i=0; i<MAX_MODELPART_OBJECTS; i++)
+				ent->client->ps.model_parts[PART_LEGS].skinnum[i] = 0;
 		}
 		//Sed end
 		//snap
 		else if (!strcmp(ent->client->pers.weapon->pickup_name, "awsm"))
 		{
-			if (!use_hypo)
-			{
-				ent->client->ps.num_parts++;
-				ent->client->ps.model_parts[PART_CIGAR].modelindex = gi.modelindex("models/weapons/v_awp/v_awp.mdx");
-				for (i=0; i<MAX_MODELPART_OBJECTS; i++)
-					ent->client->ps.model_parts[PART_CIGAR].skinnum[i] = 0;
-				ent->client->ps.num_parts++;
-				ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex("models/weapons/v_awp/v_awp.mdx");
-				for (i=0; i<MAX_MODELPART_OBJECTS; i++)
-					ent->client->ps.model_parts[PART_LEGS].skinnum[i] = 0;
-			}
-			// else: combined model (Crash 0.6d / hypov8)
+			ent->client->ps.num_parts++;
+			ent->client->ps.model_parts[PART_CIGAR].modelindex = gi.modelindex("models/weapons/v_awp/v_awp.mdx");
+			for (i=0; i<MAX_MODELPART_OBJECTS; i++)
+				ent->client->ps.model_parts[PART_CIGAR].skinnum[i] = 0;
+			ent->client->ps.num_parts++;
+			ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex("models/weapons/v_awp/v_awp.mdx");
+			for (i=0; i<MAX_MODELPART_OBJECTS; i++)
+				ent->client->ps.model_parts[PART_LEGS].skinnum[i] = 0;
 		}
 		else if (!strcmp(ent->client->pers.weapon->pickup_name, "msg90"))
 		{
@@ -862,91 +768,61 @@ void ChangeWeapon (edict_t *ent)
 		}
 		else if (!strcmp(ent->client->pers.weapon->pickup_name, "m4a1"))
 		{
-			if (!use_hypo)
-			{
-				ent->client->ps.num_parts++;
-				ent->client->ps.model_parts[PART_CIGAR].modelindex = gi.modelindex("models/weapons/v_m4/v_m4.mdx");
-				for (i=0; i<MAX_MODELPART_OBJECTS; i++)
-					ent->client->ps.model_parts[PART_CIGAR].skinnum[i] = 0;
-				ent->client->ps.num_parts++;
-				ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex("models/weapons/v_m4/v_m4.mdx");
-				for (i=0; i<MAX_MODELPART_OBJECTS; i++)
-					ent->client->ps.model_parts[PART_LEGS].skinnum[i] = 0;
-			}
-			// else: combined model (Crash 0.6d / hypov8)
+			ent->client->ps.num_parts++;
+			ent->client->ps.model_parts[PART_CIGAR].modelindex = gi.modelindex("models/weapons/v_m4/v_m4.mdx");
+			for (i=0; i<MAX_MODELPART_OBJECTS; i++)
+				ent->client->ps.model_parts[PART_CIGAR].skinnum[i] = 0;
+			ent->client->ps.num_parts++;
+			ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex("models/weapons/v_m4/v_m4.mdx");
+			for (i=0; i<MAX_MODELPART_OBJECTS; i++)
+				ent->client->ps.model_parts[PART_LEGS].skinnum[i] = 0;
 		}
 		else if (!strcmp(ent->client->pers.weapon->pickup_name, "dragunov"))
 		{
-			if (!use_hypo)
-			{
-				ent->client->ps.num_parts++;
-				ent->client->ps.model_parts[PART_CIGAR].modelindex = gi.modelindex("models/weapons/v_dragunov/v_dragunov.mdx");
-				for (i=0; i<MAX_MODELPART_OBJECTS; i++)
-					ent->client->ps.model_parts[PART_CIGAR].skinnum[i] = 0;
-				ent->client->ps.num_parts++;
-				ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex("models/weapons/v_dragunov/v_dragunov.mdx");
-				for (i=0; i<MAX_MODELPART_OBJECTS; i++)
-					ent->client->ps.model_parts[PART_LEGS].skinnum[i] = 0;
-			}
-			// else: combined model (Crash 0.6d / hypov8)
+			ent->client->ps.num_parts++;
+			ent->client->ps.model_parts[PART_CIGAR].modelindex = gi.modelindex("models/weapons/v_dragunov/v_dragunov.mdx");
+			for (i=0; i<MAX_MODELPART_OBJECTS; i++)
+				ent->client->ps.model_parts[PART_CIGAR].skinnum[i] = 0;
+			ent->client->ps.num_parts++;
+			ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex("models/weapons/v_dragunov/v_dragunov.mdx");
+			for (i=0; i<MAX_MODELPART_OBJECTS; i++)
+				ent->client->ps.model_parts[PART_LEGS].skinnum[i] = 0;
 		}
 		else if (!strcmp(ent->client->pers.weapon->pickup_name, "molotov"))
 		{
-			if (use_hypo)
-			{
-				ent->client->ps.num_parts++;
-				ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex("models/weapons/v_molotov/hand.mdx");
-				for (i=0; i<MAX_MODELPART_OBJECTS; i++)
-					ent->client->ps.model_parts[PART_LEGS].skinnum[i] = 0;
-			}
-			else
-			{
-				ent->client->ps.num_parts++;
-				ent->client->ps.model_parts[PART_CIGAR].modelindex = gi.modelindex("models/weapons/v_molotov/molotov.mdx");
-				for (i=0; i<MAX_MODELPART_OBJECTS; i++)
-					ent->client->ps.model_parts[PART_CIGAR].skinnum[i] = 0;
-				ent->client->ps.num_parts++;
-				ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex("models/weapons/v_molotov/molotov.mdx");
-				for (i=0; i<MAX_MODELPART_OBJECTS; i++)
-					ent->client->ps.model_parts[PART_LEGS].skinnum[i] = 0;
-			}
+			ent->client->ps.num_parts++;
+			ent->client->ps.model_parts[PART_CIGAR].modelindex = gi.modelindex("models/weapons/v_molotov/molotov.mdx");
+			for (i=0; i<MAX_MODELPART_OBJECTS; i++)
+				ent->client->ps.model_parts[PART_CIGAR].skinnum[i] = 0;
+			ent->client->ps.num_parts++;
+			ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex("models/weapons/v_molotov/molotov.mdx");
+			for (i=0; i<MAX_MODELPART_OBJECTS; i++)
+				ent->client->ps.model_parts[PART_LEGS].skinnum[i] = 0;
 		}
 		else if (!strcmp(ent->client->pers.weapon->pickup_name, "grenade"))
 		{
-			if (!use_hypo)
-			{
-				ent->client->ps.num_parts++;
-				ent->client->ps.model_parts[PART_CIGAR].modelindex = gi.modelindex("models/weapons/v_grenade/v_grenade.mdx");
-				for (i=0; i<MAX_MODELPART_OBJECTS; i++)
-					ent->client->ps.model_parts[PART_CIGAR].skinnum[i] = 0;
-				ent->client->ps.num_parts++;
-				ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex("models/weapons/v_grenade/v_grenade.mdx");
-				for (i=0; i<MAX_MODELPART_OBJECTS; i++)
-					ent->client->ps.model_parts[PART_LEGS].skinnum[i] = 0;
-			}
-			// else: combined model (Crash 0.6d / hypov8)
+			ent->client->ps.num_parts++;
+			ent->client->ps.model_parts[PART_CIGAR].modelindex = gi.modelindex("models/weapons/v_grenade/v_grenade.mdx");
+			for (i=0; i<MAX_MODELPART_OBJECTS; i++)
+				ent->client->ps.model_parts[PART_CIGAR].skinnum[i] = 0;
+			ent->client->ps.num_parts++;
+			ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex("models/weapons/v_grenade/v_grenade.mdx");
+			for (i=0; i<MAX_MODELPART_OBJECTS; i++)
+				ent->client->ps.model_parts[PART_LEGS].skinnum[i] = 0;
 		}
 		else if (!strcmp(ent->client->pers.weapon->pickup_name, "bomb"))
 		{
-			if (!use_hypo)
-			{
-				ent->client->ps.num_parts++;
-				ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex("models/weapons/v_c4/v_c4.mdx");
-				for (i=0; i<MAX_MODELPART_OBJECTS; i++)
-					ent->client->ps.model_parts[PART_LEGS].skinnum[i] = 0; // will we have more than one skin???
-			}
-			// else: combined model (Crash 0.6d / hypov8)
+			ent->client->ps.num_parts++;
+			ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex("models/weapons/v_c4/v_c4.mdx");
+			for (i=0; i<MAX_MODELPART_OBJECTS; i++)
+				ent->client->ps.model_parts[PART_LEGS].skinnum[i] = 0; // will we have more than one skin???
 		}
 		else if (!strcmp(ent->client->pers.weapon->pickup_name, "defuse"))
 		{
-			if (!use_hypo)
-			{
-				ent->client->ps.num_parts++;
-				ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex("models/weapons/v_deactivator/pliers.mdx");
-				for (i=0; i<MAX_MODELPART_OBJECTS; i++)
-					ent->client->ps.model_parts[PART_LEGS].skinnum[i] = 0; // will we have more than one skin???
-			}
-			// else: combined model (Crash 0.6d / hypov8)
+			ent->client->ps.num_parts++;
+			ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex("models/weapons/v_deactivator/pliers.mdx");
+			for (i=0; i<MAX_MODELPART_OBJECTS; i++)
+				ent->client->ps.model_parts[PART_LEGS].skinnum[i] = 0; // will we have more than one skin???
 		}
 
 		Crash_ApplyViewmodelArms(ent);
@@ -1469,7 +1345,7 @@ void Weapon_Generic (edict_t *ent, int FRAME_ACTIVATE_LAST, int FRAME_FIRE_LAST,
 		return;
 	}
 	
-	if ((ent->client->newweapon) /*&& (ent->client->weaponstate != WEAPON_FIRING)*/)
+	if ((ent->client->newweapon) && (ent->client->weaponstate != WEAPON_FIRING))
 	{
 		ent->client->weaponstate = WEAPON_DROPPING;
 		ent->client->ps.gunframe = FRAME_DEACTIVATE_FIRST;
@@ -1495,7 +1371,7 @@ void Weapon_Generic (edict_t *ent, int FRAME_ACTIVATE_LAST, int FRAME_FIRE_LAST,
 
 	if (ent->client->weaponstate == WEAPON_READY)
 	{
-		if ( ((ent->client->latched_buttons|ent->client->buttons) & BUTTON_ATTACK) )
+		if ( !Crash_IsRoundHoldActive () && (((ent->client->latched_buttons|ent->client->buttons) & BUTTON_ATTACK)) )
 		{
 			ent->client->latched_buttons &= ~BUTTON_ATTACK;
 			
@@ -1671,6 +1547,8 @@ qboolean clipHasAmmo(edict_t *ent)
 
 qboolean isWepShootable(edict_t *ent)
 {
+	if (Crash_IsRoundHoldActive ())
+		return false;
 	if (((ent->client->latched_buttons | ent->client->buttons) & BUTTON_ATTACK) 
 		&& ent->waterlevel < 2)
 		return true;
@@ -1748,6 +1626,16 @@ void New_Weapon_Generic (edict_t *ent,
 
 				ent->client->weaponstate = WEAPON_READY;
 				ent->client->ps.gunframe = fr_data[W_ANIM_IDLE_FIRST];
+			}
+			else if (crash_fast_equip && crash_fast_equip->value
+				&& fr_data[W_ANIM_RELOAD_FIRST] == 10 && fr_data[W_ANIM_RELOAD_LAST] == 23)
+			{
+				/* Equalize M4A1 reload (10..23, 13 steps) to Dragunov reload (10..19, 9 steps / 10 ticks) */
+				int gf = ent->client->ps.gunframe;
+				int rstep = (gf == 11 || gf == 14 || gf == 17 || gf == 20) ? 2 : 1;
+				ent->client->ps.gunframe += rstep;
+				if (ent->client->ps.gunframe > fr_data[W_ANIM_RELOAD_LAST])
+					ent->client->ps.gunframe = fr_data[W_ANIM_RELOAD_LAST];
 			}
 			else
 				ent->client->ps.gunframe++;
@@ -1858,7 +1746,7 @@ void New_Weapon_Generic (edict_t *ent,
 				}
 				else
 #endif
-				if (isWepShootable(ent) && clipHasAmmo(ent))
+				if (!ent->client->newweapon && isWepShootable(ent) && clipHasAmmo(ent))
 				{
 					ent->client->ps.gunframe = fr_data[W_ANIM_FIRE_FIRST];
 					ent->client->weaponstate = WEAPON_FIRING;
@@ -2564,7 +2452,7 @@ void Weapon_Desert (edict_t *ent)
 
 			ent->client->reload_weapon = false;
 		}
-		else
+		else if (ent->client->weaponstate != WEAPON_FIRING)
 			ent->client->reload_weapon = false;
 	}
 	else if (!ent->client->pers.weapon_clip[ent->client->clip_index] && ent->client->pers.inventory[ent->client->ammo_index])
@@ -2638,7 +2526,7 @@ void Mp5_Fire (edict_t *ent)
 
 void Weapon_Mp5 (edict_t *ent)
 {
-	const int *fr = KPX_ClientUsesHypov8Weapons(ent) ? ANIM_SMG : ANIM_MP5_06;
+	const int *fr = ANIM_MP5_06;
 
 	if (ent->client->pers.inventory[ent->client->ammo_index] == 0 && ent->client->pers.weapon_clip[ent->client->clip_index] == 0
 		&& ent->client->weaponstate != WEAPON_DROPPING) 
@@ -2704,7 +2592,7 @@ void Uzi_Fire (edict_t *ent)
 
 void Weapon_Uzi (edict_t *ent)
 {
-	const int *fr = KPX_ClientUsesHypov8Weapons(ent) ? ANIM_SMG : ANIM_UZI_06;
+	const int *fr = ANIM_UZI_06;
 
 	if (ent->client->pers.inventory[ent->client->ammo_index] == 0 && ent->client->pers.weapon_clip[ent->client->clip_index] == 0
 		&& ent->client->weaponstate != WEAPON_DROPPING) 
@@ -2743,7 +2631,6 @@ Needed for weapon models that have different frame sequence
 void Weapon_Bomb_Frames (edict_t *ent, int FRAME_ACTIVATE_LAST, int FRAME_FIRE_LAST, int FRAME_IDLE_LAST, int FRAME_DEACTIVATE_LAST, int *pause_frames, int FRAME_FIRE_FIRST_NEW, int FRAME_IDLE_FIRST_NEW, int FRAME_DEACTIVATE_FIRST_NEW)
 {
 	int		n;
-	qboolean hypov8_c4 = (FRAME_FIRE_LAST - FRAME_FIRE_FIRST_NEW >= 30) ? true : false;
 
 
 	if (ent->client->weaponstate == WEAPON_DROPPING)
@@ -2770,7 +2657,7 @@ void Weapon_Bomb_Frames (edict_t *ent, int FRAME_ACTIVATE_LAST, int FRAME_FIRE_L
 	}
 
 	{
-		qboolean easy_bomb_hold = (crash_easy_bomb && crash_easy_bomb->value
+		qboolean easy_bomb_hold = (!Crash_IsRoundHoldActive () && crash_easy_bomb && crash_easy_bomb->value
 			&& (ent->client->kpx_activate_held || ((ent->client->latched_buttons|ent->client->buttons) & BUTTON_ACTIVATE))
 			&& (ent->client->ps.pmove.pm_flags & PMF_DUCKED)
 			&& (ent->at_target_frame > (level.framenum - 5)));
@@ -2801,8 +2688,8 @@ void Weapon_Bomb_Frames (edict_t *ent, int FRAME_ACTIVATE_LAST, int FRAME_FIRE_L
 
 		ent->client->ps.gunframe++;
 
-		// Ridah, faster weapon changing in deathmatch (classic C4 only; hypov8 0.6d raise is 0..4)
-		if (!hypov8_c4 && deathmatch->value && ent->client->ps.gunframe < FRAME_ACTIVATE_LAST)
+		// Ridah, faster weapon changing in deathmatch
+		if (deathmatch->value && ent->client->ps.gunframe < FRAME_ACTIVATE_LAST)
 			ent->client->ps.gunframe++;
 
 		return;
@@ -2825,7 +2712,7 @@ void Weapon_Bomb_Frames (edict_t *ent, int FRAME_ACTIVATE_LAST, int FRAME_FIRE_L
 
 	if (ent->client->weaponstate == WEAPON_READY)
 	{
-		if ( (((ent->client->latched_buttons|ent->client->buttons) & BUTTON_ATTACK)) || easy_bomb_hold )
+		if ( !Crash_IsRoundHoldActive () && ((((ent->client->latched_buttons|ent->client->buttons) & BUTTON_ATTACK)) || easy_bomb_hold) )
 		{
 			ent->client->latched_buttons &= ~BUTTON_ATTACK;
 			
@@ -2864,77 +2751,48 @@ void Weapon_Bomb_Frames (edict_t *ent, int FRAME_ACTIVATE_LAST, int FRAME_FIRE_L
 		qboolean retract_on = (crash_bomb_retract && crash_bomb_retract->value != 0.0f) ? true : false;
 		qboolean crouched = (ent->client->ps.pmove.pm_flags & PMF_DUCKED) ? true : false;
 		qboolean in_site = (ent->at_target_frame > (level.framenum - 5) && crouched && !level.bomb_activated) ? true : false;
-		qboolean holding = ((((ent->client->latched_buttons|ent->client->buttons) & BUTTON_ATTACK)) || easy_bomb_hold) ? true : false;
+		qboolean holding = (!Crash_IsRoundHoldActive () && ((((ent->client->latched_buttons|ent->client->buttons) & BUTTON_ATTACK)) || easy_bomb_hold)) ? true : false;
 
 		if (in_site && holding)
 		{
 			int bar_idx;
 			qboolean planted = false;
 
-			if (hypov8_c4)
+			if (ent->client->ps.gunframe == 13)
 			{
-				if (ent->client->ps.gunframe == FRAME_FIRE_FIRST_NEW && (!retract_on || ent->client->kpx_bomb_prog <= 0))
+				if (!retract_on || ent->client->kpx_bomb_prog <= 0)
 				{
 					ent->client->kpx_bomb_prog = 0;
 					ent->activate_bomb_frame = level.framenum;
 				}
-				else if (retract_on)
+				else
 				{
 					ent->activate_bomb_frame = level.framenum - ent->client->kpx_bomb_prog;
 				}
-
-				if ((level.framenum - ent->activate_bomb_frame) >= 40)
-				{
-					planted = true;
-				}
-				else
-				{
-					ent->client->kpx_bomb_prog++;
-					if (retract_on)
-						ent->activate_bomb_frame = level.framenum - ent->client->kpx_bomb_prog;
-					ent->client->ps.gunframe = FRAME_FIRE_FIRST_NEW + ent->client->kpx_bomb_prog;
-					if (ent->client->ps.gunframe > FRAME_FIRE_LAST)
-						ent->client->ps.gunframe = FRAME_FIRE_LAST;
-				}
+				ent->client->ps.gunframe = 14;
 			}
-			else
+			else if (ent->client->ps.gunframe == 14)
 			{
-				if (ent->client->ps.gunframe == 13)
-				{
-					if (!retract_on || ent->client->kpx_bomb_prog <= 0)
-					{
-						ent->client->kpx_bomb_prog = 0;
-						ent->activate_bomb_frame = level.framenum;
-					}
-					else
-					{
-						ent->activate_bomb_frame = level.framenum - ent->client->kpx_bomb_prog;
-					}
-					ent->client->ps.gunframe = 14;
-				}
-				else if (ent->client->ps.gunframe == 14)
-				{
-					ent->client->kpx_bomb_prog++;
-					if (retract_on)
-						ent->activate_bomb_frame = level.framenum - ent->client->kpx_bomb_prog;
-					ent->client->ps.gunframe = 15;
-				}
-				else if (ent->client->ps.gunframe == 15)
-				{
-					ent->client->kpx_bomb_prog++;
-					if (retract_on)
-						ent->activate_bomb_frame = level.framenum - ent->client->kpx_bomb_prog;
-					ent->client->ps.gunframe = 16;
-				}
-				else if (ent->client->ps.gunframe == 16)
-				{
-					ent->client->kpx_bomb_prog++;
-					if (retract_on)
-						ent->activate_bomb_frame = level.framenum - ent->client->kpx_bomb_prog;
+				ent->client->kpx_bomb_prog++;
+				if (retract_on)
+					ent->activate_bomb_frame = level.framenum - ent->client->kpx_bomb_prog;
+				ent->client->ps.gunframe = 15;
+			}
+			else if (ent->client->ps.gunframe == 15)
+			{
+				ent->client->kpx_bomb_prog++;
+				if (retract_on)
+					ent->activate_bomb_frame = level.framenum - ent->client->kpx_bomb_prog;
+				ent->client->ps.gunframe = 16;
+			}
+			else if (ent->client->ps.gunframe == 16)
+			{
+				ent->client->kpx_bomb_prog++;
+				if (retract_on)
+					ent->activate_bomb_frame = level.framenum - ent->client->kpx_bomb_prog;
 
-					if ((level.framenum - ent->activate_bomb_frame) >= 40) // MH: reduced from 100
-						planted = true;
-				}
+				if ((level.framenum - ent->activate_bomb_frame) >= 40) // MH: reduced from 100
+					planted = true;
 			}
 
 			if (planted)
@@ -2962,8 +2820,6 @@ void Weapon_Bomb_Frames (edict_t *ent, int FRAME_ACTIVATE_LAST, int FRAME_FIRE_L
 				ent->crashType = CRASH_NORMAL;
 				ent->client->showscores = NO_SCOREBOARD;
 				ent->client->resp.scoreboard_frame = 0; // MH: trigger scoreboard update instead of calling DeathmatchScoreboard
-				if (hypov8_c4)
-					ent->client->ps.gunframe = FRAME_DEACTIVATE_LAST; // hands are lowered already
 				if (ent->client->kpx_easy_bomb_active && ent->client->kpx_easy_bomb_return
 					&& ent->client->pers.inventory[ITEM_INDEX(ent->client->kpx_easy_bomb_return)] > 0)
 				{
@@ -3015,14 +2871,7 @@ void Weapon_Bomb_Frames (edict_t *ent, int FRAME_ACTIVATE_LAST, int FRAME_FIRE_L
 				int bar_idx = 2 + ent->client->kpx_bomb_prog / 5;
 				if (bar_idx < 2) bar_idx = 2;
 				if (bar_idx > 9) bar_idx = 9;
-				if (hypov8_c4)
-				{
-					ent->client->ps.gunframe = FRAME_FIRE_FIRST_NEW + ent->client->kpx_bomb_prog;
-					if (ent->client->ps.gunframe > FRAME_FIRE_LAST)
-						ent->client->ps.gunframe = FRAME_FIRE_LAST;
-				}
-				else
-					ent->client->ps.gunframe = 16;
+				ent->client->ps.gunframe = 16;
 				if (ent->client->showscores != SCORE_BOMB || bar_idx != ent->client->kpx_bomb_last_bar)
 				{
 					ent->client->showscores = SCORE_BOMB;
@@ -3053,10 +2902,7 @@ void Weapon_Bomb (edict_t *ent)
 {
 	static int	pause_frames[]	= {0, 0};
 
-	if (KPX_ClientUsesHypov8Weapons(ent))
-		Weapon_Bomb_Frames (ent, 4, 44, 60, 62, pause_frames, 5, 45, 61);
-	else
-		Weapon_Bomb_Frames (ent, 3, 16, 12, 20, pause_frames, 13, 4, 17);
+	Weapon_Bomb_Frames (ent, 3, 16, 12, 20, pause_frames, 13, 4, 17);
 
 }
 //=================
@@ -3106,7 +2952,7 @@ void Weapon_Defuse (edict_t *ent)
 	}
 
 	{
-		qboolean easy_defuse_hold = (crash_easy_bomb && crash_easy_bomb->value
+		qboolean easy_defuse_hold = (!Crash_IsRoundHoldActive () && crash_easy_bomb && crash_easy_bomb->value
 			&& (ent->client->kpx_activate_held || ((ent->client->latched_buttons|ent->client->buttons) & BUTTON_ACTIVATE))
 			&& (ent->client->ps.pmove.pm_flags & PMF_DUCKED)
 			&& (ent->deactivate_frame > (level.framenum - 5)));
@@ -3161,7 +3007,7 @@ void Weapon_Defuse (edict_t *ent)
 
 	if (ent->client->weaponstate == WEAPON_READY)
 	{
-		if ( (((ent->client->latched_buttons|ent->client->buttons) & BUTTON_ATTACK)) || easy_defuse_hold )
+		if ( !Crash_IsRoundHoldActive () && ((((ent->client->latched_buttons|ent->client->buttons) & BUTTON_ATTACK)) || easy_defuse_hold) )
 		{
 			ent->client->latched_buttons &= ~BUTTON_ATTACK;
 			
@@ -3180,7 +3026,7 @@ void Weapon_Defuse (edict_t *ent)
 		qboolean retract_on = (crash_bomb_retract && crash_bomb_retract->value != 0.0f) ? true : false;
 		qboolean crouched = (ent->client->ps.pmove.pm_flags & PMF_DUCKED) ? true : false;
 		qboolean in_defuse = (ent->deactivate_frame > (level.framenum - 5) && crouched && level.bomb_activated && !level.defused) ? true : false;
-		qboolean holding = ((((ent->client->latched_buttons|ent->client->buttons) & BUTTON_ATTACK)) || easy_defuse_hold) ? true : false;
+		qboolean holding = (!Crash_IsRoundHoldActive () && ((((ent->client->latched_buttons|ent->client->buttons) & BUTTON_ATTACK)) || easy_defuse_hold)) ? true : false;
 
 		if (in_defuse && holding)
 		{
@@ -3368,7 +3214,7 @@ void Weapon_AWP_Fire (edict_t *ent)
 
 void Weapon_AWP (edict_t *ent)
 {
-	const int *fr = KPX_ClientUsesHypov8Weapons(ent) ? ANIM_SNIPER : ANIM_AWP_06;
+	const int *fr = ANIM_AWP_06;
 
 	if (ent->client->pers.inventory[ent->client->ammo_index] == 0 && ent->client->pers.weapon_clip[ent->client->clip_index] == 0
 		&& ent->client->weaponstate != WEAPON_DROPPING) 
@@ -3456,10 +3302,10 @@ void Weapon_MSG90 (edict_t *ent)
 
 	if (ent->client->ps.gunframe == 17)
 		ent->client->ps.gunframe++; // Crash 0.6: match AWP 18-tick fire cycle
-	else if (ent->client->ps.gunframe == ANIM_SNIPER[GUN_SEQ_RELOAD0])
+	else if (ent->client->ps.gunframe == ANIM_MSG90_06[GUN_SEQ_RELOAD0])
 		gi.sound(ent, CHAN_VOICE, gi.soundindex("weapons/msg90/msg90re.wav"), 1, ATTN_NORM, 0);
 
-	New_Weapon_Generic (ent, ANIM_SNIPER, MAX_MSG90_ROUNDS, Weapon_MSG90_Fire, false);
+	New_Weapon_Generic (ent, ANIM_MSG90_06, MAX_MSG90_ROUNDS, Weapon_MSG90_Fire, false);
 
 }
 
@@ -3504,7 +3350,7 @@ void Weapon_m4a1_Fire (edict_t *ent)
 
 void Weapon_m4a1 (edict_t *ent)
 {
-	const int *fr = KPX_ClientUsesHypov8Weapons(ent) ? ANIM_AR : ANIM_M4_06;
+	const int *fr = ANIM_M4_06;
 
 	if (ent->client->pers.inventory[ent->client->ammo_index] == 0 && ent->client->pers.weapon_clip[ent->client->clip_index] == 0
 		&& ent->client->weaponstate != WEAPON_DROPPING) 
@@ -3565,7 +3411,7 @@ static void Weapon_drag_Fire (edict_t *ent)
 
 void Weapon_drag (edict_t *ent)
 {
-	const int *fr = KPX_ClientUsesHypov8Weapons(ent) ? ANIM_AR : ANIM_DRAG_06;
+	const int *fr = ANIM_DRAG_06;
 
 	if (ent->client->pers.inventory[ent->client->ammo_index] == 0 && ent->client->pers.weapon_clip[ent->client->clip_index] == 0
 		&& ent->client->weaponstate != WEAPON_DROPPING) 
@@ -3842,9 +3688,8 @@ void Weapon_grenade (edict_t *ent)
 {
 	gitem_t		*item;
 	int			index;
-	qboolean	use_hypo = KPX_ClientUsesHypov8Weapons(ent);
-	const int	*fr = use_hypo ? ANIM_NAD : ANIM_GREN_06;
-	int			pin_frame = use_hypo ? ANIM_GRENADE_PIN : 18;
+	const int	*fr = ANIM_GREN_06;
+	int			pin_frame = 18;
 
 	if (ent->client->ps.gunframe == pin_frame){
 		gi.sound(ent, CHAN_VOICE, gi.soundindex("weapons/grenade/pin.wav"), 1, ATTN_NORM, 0);
@@ -3857,13 +3702,18 @@ void Weapon_grenade (edict_t *ent)
 		item = FindItem("grenade");
 		index = ITEM_INDEX(item);
 		ent->client->pers.inventory[index]--;
+		if ((crash_fast_equip && crash_fast_equip->value) || (crash_nade_sync && crash_nade_sync->value))
+		{
+			KPX_FinishProjectileThrow (ent);
+			return;
+		}
 	}
 	else if (ent->client->ps.gunframe == fr[GUN_SEQ_SHOOT1]){
 		KPX_FinishProjectileThrow (ent);
 		return;
 	}
-	// MH: pull the pin sooner (skip frames) on classic Crash 0.6 model
-	if (!use_hypo && (ent->client->ps.gunframe == 7 || (ent->client->ps.gunframe >= 10 && ent->client->ps.gunframe < 17)))
+	// MH: pull the pin sooner (skip frames) on stock Crash 0.6 model (equalizes throw timing with Molotov)
+	if (ent->client->ps.gunframe == 7 || (ent->client->ps.gunframe >= 10 && ent->client->ps.gunframe < 17))
 		ent->client->ps.gunframe++;
 
 	New_Weapon_Generic (ent, fr, 0, NULL, false);
@@ -4108,10 +3958,9 @@ void Weapon_molotov (edict_t *ent)
 {
 	gitem_t		*item;
 	int			index;
-	qboolean	use_hypo = KPX_ClientUsesHypov8Weapons(ent);
-	const int	*fr = use_hypo ? ANIM_NAD : ANIM_MOLO_06;
-	int			light_frame = use_hypo ? ANIM_MOLOTOV_LIGHT : 9;
-	int			ignite_frame = use_hypo ? ANIM_MOLOTOV_IGNIGHT : 13;
+	const int	*fr = ANIM_MOLO_06;
+	int			light_frame = 9;
+	int			ignite_frame = 13;
 
 	if (ent->client->ps.gunframe == light_frame){
 		gi.sound(ent, CHAN_VOICE, gi.soundindex("weapons/molotov/lighter.wav"), 1, ATTN_NORM, 0);
@@ -4311,7 +4160,7 @@ void Weapon_Pistol (edict_t *ent)
 
 			ent->client->reload_weapon = false;
 		}
-		else
+		else if (ent->client->weaponstate != WEAPON_FIRING)
 			ent->client->reload_weapon = false;
 	}
 	else if (!ent->client->pers.weapon_clip[ent->client->clip_index] && ent->client->pers.inventory[ent->client->ammo_index])
@@ -5051,7 +4900,7 @@ void Weapon_Shotgun (edict_t *ent)
 			ent->client->ps.gunframe = 33;
 			ent->client->weaponstate = WEAPON_READY;
 		}
-		else if (ent->client->newweapon)
+		else if (ent->client->newweapon && ent->client->weaponstate != WEAPON_FIRING && KPX_WeaponCancelEnabled ())
 		{
 			ent->client->reload_weapon = false;
 			ent->client->ps.gunframe = 33;

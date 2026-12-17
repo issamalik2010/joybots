@@ -2071,9 +2071,6 @@ void SP_worldspawn (edict_t *ent)
 //	gi.modelindex ("#w_flamethrower.mdx");		// CLIP_FLAMEGUN
 	gi.modelindex ("#w_c4.mdx");                // CLIP_BOMB - Snap
 	gi.modelindex ("#w_deactivator.mdx");		// CLIP_DEFUSE - Snap
-	// KPX dual-compat: precache both 0.6d and classic 0.6 molotov viewmodels
-	gi.modelindex ("models/weapons/v_molotov/v_molotov.mdx");
-	gi.modelindex ("models/weapons/v_molotov/hand.mdx");
 	gi.modelindex ("models/weapons/v_molotov/molotov.mdx");
 
 

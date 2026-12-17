@@ -736,14 +736,17 @@ void JB_CrashBuildSitrep(edict_t *bot_ent, jb_bot_t *b, jb_crash_sitrep_t *out)
 
     memset(out, 0, sizeof(*out));
     out->gametype = level.crash_gametype;
-    /* Keep round-movement clock anchored at exact end of Crash MATCH_HOLD_DELAY freeze-time */
-    if (level.modeset == STARTINGMATCH)
+    /* Keep round-movement clock anchored at exact end of Crash pre-round hold (3s when crash_round_hold=1, 1s when 0) */
     {
-        jb_cr_move_start_time = level.time + (float)MATCH_HOLD_DELAY * FRAMETIME;
-    }
-    else if (level.modeset == MATCH && level.startframe > 0 && level.framenum < level.startframe + MATCH_HOLD_DELAY)
-    {
-        jb_cr_move_start_time = level.time + (float)(level.startframe + MATCH_HOLD_DELAY - level.framenum) * FRAMETIME;
+        int hold_frames = Crash_RoundHoldFrames();
+        if (level.modeset == STARTINGMATCH)
+        {
+            jb_cr_move_start_time = level.time + (float)hold_frames * FRAMETIME;
+        }
+        else if (level.modeset == MATCH && level.startframe > 0 && level.framenum < level.startframe + hold_frames)
+        {
+            jb_cr_move_start_time = level.time + (float)(level.startframe + hold_frames - level.framenum) * FRAMETIME;
+        }
     }
     if (!bot_ent || !bot_ent->client || !g_edicts)
         return;

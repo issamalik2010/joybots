@@ -244,8 +244,8 @@ got_target:
 	ent->client->chase_target = e;
 	ent->client->update_chase = true;
 	
-	// MH: remove scoreboard if starting chase
-	if (ent->client->chase_check == level.framenum)
+	// MH: remove scoreboard if starting chase (keep round-end win message visible to spectators)
+	if (ent->client->chase_check == level.framenum && ent->client->showscores != SCORE_ROUNDEND)
 		ent->client->showscores = NO_SCOREBOARD;
 
 	ent->client->resp.scoreboard_frame = 0; // MH: trigger scoreboard update instead of calling DeathmatchScoreboard

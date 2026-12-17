@@ -2769,7 +2769,7 @@ model="models/weapons/g_shotgun/tris.md2"
 		Weapon_molotov,
 		"misc/w_pkup.wav",
 		"models/weapons/v_molotov/tris.md2", EF_REFL,
-		"models/weapons/v_molotov/v_molotov.mdx",
+		"models/weapons/v_molotov/molotov.mdx",
 /* icon */		"/pics/h_molotov.tga",
 /* pickup */	"molotov",
 		0,
@@ -4370,112 +4370,6 @@ tank commander's head
 	{NULL}
 };
 // END JOSEPH
-
-//hypov8 added MH misc_model
-void misc_model_think (edict_t *self)
-{
-	self->s.frame++;
-	self->nextthink = level.time + FRAMETIME;
-}
-
-// KPX: Deferred droptofloor for legacy custom-model pickup props (e.g. item_pack trees on bom_cold/bom_heat)
-// converted to misc_model in ED_CallSpawn. Preserves original SpawnItem -> droptofloor grounding without
-// deleting startsolid props or affecting native misc_model entities.
-void misc_model_droptofloor (edict_t *ent)
-{
-	trace_t	tr;
-	vec3_t	mins, maxs, dest;
-
-	VectorSet (mins, -15, -15, -15);
-	VectorSet (maxs, 15, 15, 15);
-	VectorCopy (ent->s.origin, dest);
-	dest[2] -= 128;
-
-	tr = gi.trace (ent->s.origin, mins, maxs, dest, ent, MASK_SOLID);
-	if (!tr.startsolid && !tr.allsolid && tr.fraction < 1.0f)
-	{
-		VectorCopy (tr.endpos, ent->s.origin);
-		gi.linkentity (ent);
-	}
-
-	if (ent->spawnflags & 1)
-	{
-		ent->think = misc_model_think;
-		ent->nextthink = level.time + FRAMETIME;
-	}
-	else
-	{
-		ent->think = NULL;
-		ent->nextthink = 0;
-	}
-}
-
-void SP_misc_model(edict_t *ent)
-{
-	gi.setmodel(ent, ent->model);
-	ent->s.skinnum = ent->skin;
-	VectorSet(ent->mins, -16, -16, -16);
-	VectorSet(ent->maxs, 16, 16, 16);
-
-	if (ent->health)
-	{
-		extern void metal_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
-			int damage, vec3_t point, int mdx_part, int mdx_subobject);
-		ent->max_health = ent->health;
-		ent->die = metal_die;
-		ent->takedamage = DAMAGE_YES;
-	}
-
-	if (st.height)
-		ent->maxs[2] = st.height;
-
-	if (st.distance)
-	{
-		int rad = st.distance;
-		while (rad % 8 != 0)
-			rad += 1;
-		ent->mins[0] = ent->mins[1] = -rad;
-		ent->maxs[0] = ent->maxs[1] = rad;
-	}
-
-	if (ent->spawnflags & 1)
-	{
-		ent->s.renderfx2 |= RF2_MODULUS_FRAME;
-		ent->think = misc_model_think;
-		ent->nextthink = level.time + FRAMETIME;
-	}
-
-	if (ent->spawnflags & 2)
-		ent->s.renderfx2 |= RF2_DIR_LIGHTS;
-
-	if (ent->spawnflags & 4)
-		ent->s.renderfx |= RF_FULLBRIGHT;
-
-	if (ent->spawnflags & 8)
-	{
-		ent->solid = SOLID_BBOX;
-		ent->movetype = MOVETYPE_NONE;
-		ent->svflags |= SVF_PROP;
-		ent->surfacetype = SURF_METAL;
-	}
-
-	if (ent->spawnflags & 16)
-	{
-		ent->surfacetype |= SURF_ALPHA;
-		ent->s.renderfx2 |= RF2_SURF_ALPHA;
-	}
-
-	if (ent->spawnflags & 32)
-		ent->s.renderfx |= RF_GLOW;
-
-	if (ent->spawnflags & 64)
-		ent->s.renderfx2 |= RF2_NOSHADOW;
-
-	if (ent->spawnflags & 128)
-		ent->s.effects |= EF_ROTATE;
-
-	gi.linkentity(ent);
-}
 
 
 // JOSEPH 13-JUN-99

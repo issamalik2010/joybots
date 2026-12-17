@@ -6,7 +6,7 @@
 #define TEAM_NAME_1 "Crash Squad"
 #define TEAM_NAME_2 "Crenshaw Mafia"
 
-#define CRASH_CLIENT_VERSION 7 //hypov8 (KPX accepts >= 6 for dual-compat)
+#define CRASH_CLIENT_VERSION 6 // Stock Crash 0.6 backwards compatibility
 //END CDEATH
 
 #include "q_shared.h"
@@ -77,7 +77,9 @@ for(JOE_BLOGGS=&g_edicts[1],INDEX=1;INDEX<=maxclients->value;JOE_BLOGGS++,INDEX+
 #define ROUND_COUNT			11
 //#define MAP_TIMELIMIT_HIT	11
 
-#define MATCH_HOLD_DELAY 30 //hypov8 add: sync delay to start playing
+int Crash_RoundHoldFrames (void);
+qboolean Crash_IsRoundHoldActive (void);
+#define MATCH_HOLD_DELAY (Crash_RoundHoldFrames())
 
 // snap - crash map type
 // MH: added DM_MAP
@@ -1082,6 +1084,8 @@ extern	cvar_t	*crash_melee_50;
 extern	cvar_t	*crash_backstab;
 extern	cvar_t	*jb_crash_bot_vip;
 extern	cvar_t	*jb_crash_bot_bomb;
+extern	cvar_t	*crash_weap_order;
+extern	cvar_t	*crash_round_hold;
 
 void KPX_CrashBal_Init (void);
 void KPX_CrashBal_OnMapStart (void);
@@ -1607,9 +1611,8 @@ typedef struct
 	qboolean	kpx_crdr;	// KPX: smooth vector radar (userinfo crdr=1)
 	qboolean	kpx_clzs;	// KPX: native FOV zoom sensitivity (userinfo clzs=1)
 	qboolean	kpx_client;	// KPX: client supports \x7Fp sideband commands (sndofs, ckick, etc.)
-	qboolean	kpx_chyp;	// KPX: hypov8 Crash weapons pack active (userinfo chyp=1)
 	qboolean	kpx_ctrm;	// KPX: Crash team/model 1st-person arms active (userinfo ctrm=1)
-	qboolean	kpx_cgmn;	// KPX: Crash HD G-Man VIP model active (userinfo cgmn=1, default OFF)
+	qboolean	kpx_cgmn;	// KPX: Crash HD G-Man VIP 1st-person arms active (userinfo cgmn=1, default OFF)
 	int			screenwidth;
 
 } client_persistant_t;

@@ -360,6 +360,23 @@ int read_map_file()
 				char bsp_rel[MAX_QPATH];
 				char ovr_rel[MAX_QPATH];
 				qboolean exists;
+				const char *kp;
+				qboolean is_kpq2 = false;
+
+				for (kp = cand; kp[0] && kp[1] && kp[2] && kp[3]; kp++)
+				{
+					if ((kp[0] == 'k' || kp[0] == 'K') && (kp[1] == 'p' || kp[1] == 'P')
+						&& (kp[2] == 'q' || kp[2] == 'Q') && kp[3] == '2')
+					{
+						is_kpq2 = true;
+						break;
+					}
+				}
+				if (is_kpq2)
+				{
+					fgetline(infile, buffer);
+					continue;
+				}
 
 				Com_sprintf(bsp_rel, sizeof(bsp_rel), "maps/%s.bsp", cand);
 				exists = CheckFileExists(bsp_rel) ? true : false;

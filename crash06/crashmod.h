@@ -52,6 +52,5 @@ void SetupMapVote(void);
 void Cmd_QuickNade_f(edict_t *ent);
 void Cmd_CrashKick_f(edict_t *ent);
 void ChangeWeapon(edict_t *ent);
-qboolean KPX_ClientUsesHypov8Weapons(const edict_t *ent);
 void Crash_ApplyViewmodelArms(edict_t *ent);
 void Crash_ApplyViewmodelArmsForTarget(edict_t *viewer, const edict_t *holder);

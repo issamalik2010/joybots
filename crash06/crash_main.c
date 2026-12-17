@@ -313,3 +313,24 @@ void Assign_BOMBHOLDER()
 		}
 	}
 }
+
+int Crash_RoundHoldFrames (void)
+{
+	if (crash_round_hold && crash_round_hold->value != 0)
+		return 30;
+	return 10;
+}
+
+qboolean Crash_IsRoundHoldActive (void)
+{
+	if (level.modeset == STARTINGMATCH)
+		return true;
+	if (level.modeset == MATCH)
+	{
+		if (!level.is_spawn)
+			return true;
+		if (level.framenum < level.startframe + Crash_RoundHoldFrames ())
+			return true;
+	}
+	return false;
+}
