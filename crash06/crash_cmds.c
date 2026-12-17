@@ -418,16 +418,412 @@ static qboolean KPX_FindAdjacentLadder (edict_t *targ, vec3_t ladder_normal_out)
 	return false;
 }
 
-void Cmd_CrashKick_f (edict_t *ent)
+static qboolean KPX_KickHasHit (const edict_t *kicker, const edict_t *targ)
+{
+	int i;
+
+	if (!kicker || !kicker->client || !targ)
+		return false;
+	for (i = 0; i < kicker->client->kpx_kick_hit_count; i++)
+	{
+		if (kicker->client->kpx_kick_hits[i] == targ)
+			return true;
+	}
+	return false;
+}
+
+static void KPX_KickMarkHit (edict_t *kicker, edict_t *targ)
+{
+	if (!kicker || !kicker->client || !targ)
+		return;
+	if (KPX_KickHasHit (kicker, targ))
+		return;
+	if (kicker->client->kpx_kick_hit_count < 8)
+		kicker->client->kpx_kick_hits[kicker->client->kpx_kick_hit_count++] = targ;
+}
+
+static void KPX_KickMarkDoorGroupHit (edict_t *kicker, edict_t *targ)
+{
+	edict_t *master, *e, *t;
+
+	if (!kicker || !targ)
+		return;
+	KPX_KickMarkHit (kicker, targ);
+	master = ((targ->flags & FL_TEAMSLAVE) && targ->teammaster) ? targ->teammaster : targ;
+	for (e = master; e; e = e->teamchain)
+		KPX_KickMarkHit (kicker, e);
+	if (master->targetname && master->targetname[0])
+	{
+		t = NULL;
+		while ((t = G_Find (t, FOFS(targetname), master->targetname)) != NULL)
+		{
+			if (t->classname && !Q_stricmp (t->classname, "func_door_rotating"))
+				KPX_KickMarkHit (kicker, t);
+		}
+	}
+	if (master->target && master->target[0] && KPX_DoorHasRotTarget (master))
+	{
+		t = NULL;
+		while ((t = G_Find (t, FOFS(targetname), master->target)) != NULL)
+		{
+			if (t->classname && !Q_stricmp (t->classname, "func_door_rotating"))
+				KPX_KickMarkHit (kicker, t);
+		}
+	}
+}
+
+static void KPX_SendCrashKickPacket (edict_t *ent, const char *pkt)
+{
+	int i;
+
+	if (!ent || !pkt || !pkt[0])
+		return;
+	for (i = 1; i <= (int)maxclients->value; i++)
+	{
+		edict_t *cl = &g_edicts[i];
+		if (!cl->inuse || !cl->client || JB_IsBot(cl) || !cl->client->pers.kpx_client)
+			continue;
+		if (cl != ent && !gi.inPVS (ent->s.origin, cl->s.origin))
+			continue;
+		gi.WriteByte (svc_stufftext);
+		gi.WriteString ((char *)pkt);
+		gi.unicast (cl, (cl == ent) ? true : false);
+	}
+}
+
+static void KPX_CrashKickEnd (edict_t *ent, qboolean send_retract, int retract_ms)
+{
+	char pkt[64];
+
+	if (!ent || !ent->client)
+		return;
+	ent->client->kpx_kick_active = false;
+	ent->client->kpx_kick_airborne = false;
+	ent->client->kpx_kick_hit_world = false;
+	ent->client->kpx_kick_hit_count = 0;
+	if (send_retract)
+	{
+		if (ent->client->kpx_kick_next_time < level.time + 0.22f)
+			ent->client->kpx_kick_next_time = level.time + 0.22f;
+		Com_sprintf (pkt, sizeof(pkt), "\x7fp ckickend %d %d\n", (int)(ent - g_edicts), retract_ms);
+		KPX_SendCrashKickPacket (ent, pkt);
+	}
+}
+
+void KPX_CrashKickClear (edict_t *ent)
+{
+	if (!ent || !ent->client)
+		return;
+	if (ent->client->kpx_kick_active)
+		KPX_CrashKickEnd (ent, ent->client->kpx_kick_airborne, 80);
+}
+
+static qboolean KPX_KickEntityIsInteractive (const edict_t *targ)
+{
+	if (!targ || !targ->inuse)
+		return false;
+	if (targ->client && targ->playing_ingame && !targ->deadflag && targ->health > 0)
+		return true;
+	if (targ->classname && (!Q_stricmp (targ->classname, "func_door_rotating")
+		|| (!Q_stricmp (targ->classname, "func_door") && KPX_DoorHasRotTarget ((edict_t *)targ))
+		|| (!Q_stricmp (targ->classname, "func_explosive") && targ->takedamage && !targ->client)))
+		return true;
+	return false;
+}
+
+static int KPX_CrashKickSweep (edict_t *ent, qboolean first_tick)
 {
 	vec3_t		aim_fwd, yaw_angles, kick_dir;
 	vec3_t		start, end;
 	vec3_t		box_mins = { -10.0f, -10.0f, -10.0f };
 	vec3_t		box_maxs = {  10.0f,  10.0f,  10.0f };
-	trace_t		tr;
+	vec3_t		foot_mins = { -10.0f, -10.0f, -12.0f };
+	vec3_t		foot_maxs = {  10.0f,  10.0f,  12.0f };
+	trace_t		tr, foot_tr;
 	float		fwd_spd, sprint_frac;
+	qboolean	from_foot_trace = false;
+
+	/* Compute aim ray and horizontal kick direction */
+	AngleVectors (ent->client->v_angle, aim_fwd, NULL, NULL);
+	VectorSet (yaw_angles, 0.0f, ent->client->v_angle[YAW], 0.0f);
+	AngleVectors (yaw_angles, kick_dir, NULL, NULL);
+	kick_dir[2] = 0.0f;
+	if (VectorNormalize (kick_dir) < 0.001f)
+		VectorSet (kick_dir, 1.0f, 0.0f, 0.0f);
+
+	/* Sprint scaling: Crash max ground sprint speed is 300 u/s; keep peak momentum across active kick */
+	fwd_spd = DotProduct (ent->velocity, kick_dir);
+	if (fwd_spd < 0.0f)
+		fwd_spd = 0.0f;
+	sprint_frac = fwd_spd / 300.0f;
+	if (sprint_frac > 1.0f)
+		sprint_frac = 1.0f;
+	if (sprint_frac > ent->client->kpx_kick_sprint_frac)
+		ent->client->kpx_kick_sprint_frac = sprint_frac;
+	else
+		sprint_frac = ent->client->kpx_kick_sprint_frac;
+
+	/* Trace from slightly below eye level so straight-ahead kicks connect cleanly with players & doors */
+	VectorCopy (ent->s.origin, start);
+	start[2] += ent->viewheight - 6.0f;
+	VectorMA (start, 72.0f, aim_fwd, end);
+
+	tr = gi.trace (start, NULL, NULL, end, ent, MASK_SHOT);
+	if (tr.fraction >= 1.0f || !tr.ent || !KPX_KickEntityIsInteractive (tr.ent) || KPX_KickHasHit (ent, tr.ent))
+	{
+		trace_t btr;
+		VectorMA (start, 64.0f, aim_fwd, end);
+		btr = gi.trace (start, box_mins, box_maxs, end, ent, MASK_SHOT);
+		if (btr.fraction < 1.0f && btr.ent && (tr.fraction >= 1.0f || (KPX_KickEntityIsInteractive (btr.ent) && !KPX_KickHasHit (ent, btr.ent))))
+			tr = btr;
+	}
+
+	/* Lower boot-height horizontal probe so running/jumping kicks connect reliably with doors, enemies & breakables */
+	if (tr.fraction >= 1.0f || !tr.ent || !KPX_KickEntityIsInteractive (tr.ent) || KPX_KickHasHit (ent, tr.ent))
+	{
+		vec3_t fstart, fend;
+		VectorCopy (ent->s.origin, fstart);
+		fstart[2] += (ent->viewheight > 12) ? 8.0f : 0.0f;
+		VectorMA (fstart, 58.0f, kick_dir, fend);
+		foot_tr = gi.trace (fstart, foot_mins, foot_maxs, fend, ent, MASK_SHOT);
+		if (foot_tr.fraction < 1.0f && foot_tr.ent
+			&& KPX_KickEntityIsInteractive (foot_tr.ent)
+			&& !KPX_KickHasHit (ent, foot_tr.ent))
+		{
+			tr = foot_tr;
+			from_foot_trace = true;
+		}
+	}
+
+	if (tr.fraction < 1.0f && tr.ent)
+	{
+		edict_t *targ = tr.ent;
+
+		if (targ->client && targ->playing_ingame && !targ->deadflag && targ->health > 0)
+		{
+			if (KPX_KickHasHit (ent, targ))
+				return 0;
+			KPX_KickMarkHit (ent, targ);
+
+			/* Player or teammate hit: zero damage, crisp velocity jolt scaled by sprint */
+			{
+				float	push_horiz = 340.0f + 320.0f * sprint_frac;
+				float	push_up = 160.0f + 90.0f * sprint_frac;
+				float	max_along = 760.0f;
+				vec3_t	ladder_normal;
+				qboolean on_ladder = KPX_FindAdjacentLadder (targ, ladder_normal);
+				qboolean has_lnorm = (on_ladder && VectorLength (ladder_normal) > 0.5f) ? true : false;
+
+				if (has_lnorm && DotProduct (kick_dir, ladder_normal) < 0.0f)
+				{
+					vec3_t	tang;
+					float	into = DotProduct (kick_dir, ladder_normal);
+					float	out_spd = DotProduct (targ->velocity, ladder_normal);
+					float	min_out = 280.0f + 120.0f * sprint_frac;
+
+					if (out_spd < 0.0f)
+						VectorMA (targ->velocity, -out_spd, ladder_normal, targ->velocity);
+
+					VectorMA (kick_dir, -into, ladder_normal, tang);
+					tang[2] = 0.0f;
+					if (VectorLength (tang) > 0.05f)
+					{
+						float tscale = push_horiz * 0.75f;
+						VectorMA (targ->velocity, tscale, tang, targ->velocity);
+					}
+
+					out_spd = DotProduct (targ->velocity, ladder_normal);
+					if (out_spd < min_out)
+						VectorMA (targ->velocity, min_out - out_spd, ladder_normal, targ->velocity);
+				}
+				else
+				{
+					float cur_along = DotProduct (targ->velocity, kick_dir);
+					float new_along;
+
+					if (cur_along < 0.0f)
+					{
+						VectorMA (targ->velocity, -cur_along * 0.75f, kick_dir, targ->velocity);
+						cur_along *= 0.25f;
+					}
+					new_along = cur_along + push_horiz;
+					if (new_along > max_along)
+						push_horiz = max_along - cur_along;
+					if (push_horiz > 0.0f)
+						VectorMA (targ->velocity, push_horiz, kick_dir, targ->velocity);
+
+					if (has_lnorm)
+					{
+						float out_spd = DotProduct (targ->velocity, ladder_normal);
+						float min_out = 280.0f + 120.0f * sprint_frac;
+						if (out_spd < min_out)
+							VectorMA (targ->velocity, min_out - out_spd, ladder_normal, targ->velocity);
+					}
+				}
+
+				if (targ->velocity[2] < push_up)
+					targ->velocity[2] = push_up;
+				targ->groundentity = NULL;
+
+				if (on_ladder)
+				{
+					targ->client->ps.pmove.pm_flags &= ~(PMF_ON_GROUND | PMF_TIME_WATERJUMP | PMF_TIME_TELEPORT);
+					targ->client->ps.pmove.pm_flags |= PMF_TIME_LAND;
+					if (targ->client->ps.pmove.pm_time < 40)
+						targ->client->ps.pmove.pm_time = 40;
+				}
+
+				targ->client->kick_angles[0] -= (4.5f + 3.5f * sprint_frac);
+				targ->client->kick_angles[2] += ((rand () & 1) ? 1.0f : -1.0f) * (2.5f + 2.0f * sprint_frac);
+				if (!first_tick)
+					ent->client->kick_angles[0] -= 1.6f;
+
+				gi.positioned_sound (tr.endpos, targ, CHAN_BODY,
+					gi.soundindex ("weapons/melee/pipehitbody.wav"), 1.0f, ATTN_NORM, 0);
+				return 1;
+			}
+		}
+		else if (targ->classname
+			&& (!Q_stricmp (targ->classname, "func_door_rotating")
+				|| (!Q_stricmp (targ->classname, "func_door") && KPX_DoorHasRotTarget (targ))))
+		{
+			float speed_mult = 2.0f + sprint_frac * 1.0f; /* 2.0x standing -> 3.0x full sprint */
+			if (KPX_KickHasHit (ent, targ))
+				return 0;
+			if (KPX_DoorKickOpen (targ, ent, tr.endpos, kick_dir, speed_mult))
+			{
+				KPX_KickMarkDoorGroupHit (ent, targ);
+				if (!first_tick)
+					ent->client->kick_angles[0] -= 1.6f;
+				return 2;
+			}
+			else
+			{
+				KPX_KickMarkHit (ent, targ);
+				if (!ent->client->kpx_kick_hit_world)
+				{
+					int sflags = tr.surface ? tr.surface->flags : 0;
+					const char *snd = KPX_KickSurfaceImpactSound (sflags, targ);
+					gi.positioned_sound (tr.endpos, targ, CHAN_AUTO, gi.soundindex ((char *)snd), 0.92f, ATTN_NORM, 0);
+					ent->client->kpx_kick_hit_world = true;
+					return 3;
+				}
+			}
+		}
+		else if (targ->classname && !Q_stricmp (targ->classname, "func_explosive") && targ->takedamage && !targ->client)
+		{
+			int sflags = tr.surface ? tr.surface->flags : 0;
+			const char *snd = KPX_KickSurfaceImpactSound (sflags, targ);
+			int kick_dmg = 10 + (int)(20.0f * sprint_frac + 0.5f);
+
+			if (KPX_KickHasHit (ent, targ))
+				return 0;
+			KPX_KickMarkHit (ent, targ);
+			if (!first_tick)
+				ent->client->kick_angles[0] -= 1.4f;
+			gi.positioned_sound (tr.endpos, targ, CHAN_AUTO, gi.soundindex ((char *)snd), 0.92f, ATTN_NORM, 0);
+			T_Damage (targ, ent, ent, aim_fwd, tr.endpos, tr.plane.normal, kick_dmg, 0, 0, MOD_CROWBAR);
+			return 3;
+		}
+		else if (!from_foot_trace && !ent->client->kpx_kick_hit_world && !(tr.surface && (tr.surface->flags & SURF_SKY)))
+		{
+			int sflags = tr.surface ? tr.surface->flags : 0;
+			const char *snd = KPX_KickSurfaceImpactSound (sflags, targ);
+			gi.positioned_sound (tr.endpos, targ, CHAN_AUTO, gi.soundindex ((char *)snd), 0.90f, ATTN_NORM, 0);
+			ent->client->kpx_kick_hit_world = true;
+			return 3;
+		}
+	}
+
+	return 0;
+}
+
+void KPX_CrashKickThink (edict_t *ent)
+{
+	if (!ent || !ent->client || !ent->client->kpx_kick_active)
+		return;
+
+	if ((crash_kick && !crash_kick->value)
+		|| !ent->playing_ingame || ent->deadflag || ent->health <= 0
+		|| level.intermissiontime || ent->client->ps.pmove.pm_type != PM_NORMAL
+		|| Crash_IsRoundHoldActive ())
+	{
+		KPX_CrashKickEnd (ent, ent->client->kpx_kick_airborne, 100);
+		return;
+	}
+
+	/* Promote to flying jump-kick if player jumped right as they kicked */
+	if (!ent->client->kpx_kick_airborne
+		&& level.time <= ent->client->kpx_kick_start_time + 0.08f
+		&& !ent->groundentity && ent->velocity[2] > 100.0f && ent->waterlevel < 2)
+	{
+		vec3_t lnorm;
+		if (!KPX_FindAdjacentLadder (ent, lnorm))
+		{
+			char pkt[64];
+			ent->client->kpx_kick_airborne = true;
+			ent->client->kpx_kick_end_time = ent->client->kpx_kick_start_time + 3.0f;
+			Com_sprintf (pkt, sizeof(pkt), "\x7fp ckick %d 420 0 1\n", (int)(ent - g_edicts));
+			KPX_SendCrashKickPacket (ent, pkt);
+		}
+	}
+
+	if (ent->client->kpx_kick_airborne)
+	{
+		if (level.time >= ent->client->kpx_kick_end_time || ent->waterlevel >= 2)
+		{
+			KPX_CrashKickEnd (ent, true, 160);
+			return;
+		}
+		if (level.time >= ent->client->kpx_kick_start_time + 0.06f)
+		{
+			vec3_t lnorm;
+			if (ent->groundentity != NULL)
+			{
+				KPX_CrashKickEnd (ent, true, 140);
+				return;
+			}
+			if (KPX_FindAdjacentLadder (ent, lnorm))
+			{
+				KPX_CrashKickEnd (ent, true, 140);
+				return;
+			}
+			if (ent->velocity[2] < -20.0f)
+			{
+				float	grav = (sv_gravity && sv_gravity->value > 0.0f) ? sv_gravity->value : 800.0f;
+				float	dt = 0.12f;
+				float	drop = (-ent->velocity[2]) * dt + 0.5f * grav * dt * dt;
+				vec3_t	down_end;
+				trace_t	ltr;
+
+				if (drop < 14.0f) drop = 14.0f;
+				else if (drop > 96.0f) drop = 96.0f;
+				VectorCopy (ent->s.origin, down_end);
+				down_end[2] -= drop;
+				ltr = gi.trace (ent->s.origin, ent->mins, ent->maxs, down_end, ent, MASK_PLAYERSOLID);
+				if (!ltr.startsolid && ltr.fraction < 1.0f && ltr.plane.normal[2] >= 0.7f)
+				{
+					/* Landing imminent (~120ms): pull leg back just before touchdown */
+					KPX_CrashKickEnd (ent, true, 160);
+					return;
+				}
+			}
+		}
+	}
+	else if (level.time >= ent->client->kpx_kick_end_time)
+	{
+		ent->client->kpx_kick_active = false;
+		return;
+	}
+
+	KPX_CrashKickSweep (ent, false);
+}
+
+void Cmd_CrashKick_f (edict_t *ent)
+{
+	vec3_t		lnorm;
+	qboolean	airborne;
 	int			hit_kind = 0; /* 0=whiff, 1=player, 2=door_open, 3=surface/blocked_door */
-	int			i;
 	char		pkt[64];
 
 	if (crash_kick && !crash_kick->value)
@@ -442,24 +838,18 @@ void Cmd_CrashKick_f (edict_t *ent)
 	if (level.time < ent->client->kpx_kick_next_time)
 		return;
 
+	airborne = (!ent->groundentity && ent->waterlevel < 2 && !KPX_FindAdjacentLadder (ent, lnorm)) ? true : false;
+
 	ent->client->kpx_kick_next_time = level.time + 0.65f;
+	ent->client->kpx_kick_active = true;
+	ent->client->kpx_kick_airborne = airborne;
+	ent->client->kpx_kick_hit_world = false;
+	ent->client->kpx_kick_start_time = level.time;
+	ent->client->kpx_kick_end_time = airborne ? (level.time + 3.0f) : (level.time + 0.26f);
+	ent->client->kpx_kick_sprint_frac = 0.0f;
+	ent->client->kpx_kick_hit_count = 0;
+	memset (ent->client->kpx_kick_hits, 0, sizeof(ent->client->kpx_kick_hits));
 	killscope2 (ent);
-
-	/* Compute aim ray and horizontal kick direction */
-	AngleVectors (ent->client->v_angle, aim_fwd, NULL, NULL);
-	VectorSet (yaw_angles, 0.0f, ent->client->v_angle[YAW], 0.0f);
-	AngleVectors (yaw_angles, kick_dir, NULL, NULL);
-	kick_dir[2] = 0.0f;
-	if (VectorNormalize (kick_dir) < 0.001f)
-		VectorSet (kick_dir, 1.0f, 0.0f, 0.0f);
-
-	/* Sprint scaling: Crash max ground sprint speed is 300 u/s */
-	fwd_spd = DotProduct (ent->velocity, kick_dir);
-	if (fwd_spd < 0.0f)
-		fwd_spd = 0.0f;
-	sprint_frac = fwd_spd / 300.0f;
-	if (sprint_frac > 1.0f)
-		sprint_frac = 1.0f;
 
 	/* Audible leg whoosh */
 	gi.sound (ent, CHAN_AUTO, gi.soundindex ("weapons/melee/swing.wav"), 0.78f, ATTN_NORM, 0);
@@ -467,156 +857,17 @@ void Cmd_CrashKick_f (edict_t *ent)
 	/* Subtle kicker body recoil */
 	ent->client->kick_angles[0] -= 2.2f;
 
-	/* Trace from slightly below eye level so straight-ahead kicks connect cleanly with players & doors */
-	VectorCopy (ent->s.origin, start);
-	start[2] += ent->viewheight - 6.0f;
-	VectorMA (start, 72.0f, aim_fwd, end);
-
-	tr = gi.trace (start, NULL, NULL, end, ent, MASK_SHOT);
-	if (tr.fraction >= 1.0f)
-	{
-		VectorMA (start, 64.0f, aim_fwd, end);
-		tr = gi.trace (start, box_mins, box_maxs, end, ent, MASK_SHOT);
-	}
-
-	if (tr.fraction < 1.0f && tr.ent)
-	{
-		edict_t *targ = tr.ent;
-
-		if (targ->client && targ->playing_ingame && !targ->deadflag && targ->health > 0)
-		{
-			/* Player or teammate hit: zero damage, crisp velocity jolt scaled by sprint */
-			float	push_horiz = 340.0f + 320.0f * sprint_frac;
-			float	push_up = 160.0f + 90.0f * sprint_frac;
-			float	max_along = 760.0f;
-			vec3_t	ladder_normal;
-			qboolean on_ladder = KPX_FindAdjacentLadder (targ, ladder_normal);
-			qboolean has_lnorm = (on_ladder && VectorLength (ladder_normal) > 0.5f) ? true : false;
-
-			if (has_lnorm && DotProduct (kick_dir, ladder_normal) < 0.0f)
-			{
-				/* Kicked toward the ladder face: redirect impulse outward away from the rungs
-				 * while preserving any tangential component so the victim clears the ladder cleanly */
-				vec3_t	tang;
-				float	into = DotProduct (kick_dir, ladder_normal);
-				float	out_spd = DotProduct (targ->velocity, ladder_normal);
-				float	min_out = 280.0f + 120.0f * sprint_frac;
-
-				if (out_spd < 0.0f)
-					VectorMA (targ->velocity, -out_spd, ladder_normal, targ->velocity);
-
-				VectorMA (kick_dir, -into, ladder_normal, tang);
-				tang[2] = 0.0f;
-				if (VectorLength (tang) > 0.05f)
-				{
-					float tscale = push_horiz * 0.75f;
-					VectorMA (targ->velocity, tscale, tang, targ->velocity);
-				}
-
-				out_spd = DotProduct (targ->velocity, ladder_normal);
-				if (out_spd < min_out)
-					VectorMA (targ->velocity, min_out - out_spd, ladder_normal, targ->velocity);
-			}
-			else
-			{
-				float cur_along = DotProduct (targ->velocity, kick_dir);
-				float new_along;
-
-				if (cur_along < 0.0f)
-				{
-					/* Cancel opposing velocity smoothly before applying kick impulse */
-					VectorMA (targ->velocity, -cur_along * 0.75f, kick_dir, targ->velocity);
-					cur_along *= 0.25f;
-				}
-				new_along = cur_along + push_horiz;
-				if (new_along > max_along)
-					push_horiz = max_along - cur_along;
-				if (push_horiz > 0.0f)
-					VectorMA (targ->velocity, push_horiz, kick_dir, targ->velocity);
-
-				if (has_lnorm)
-				{
-					float out_spd = DotProduct (targ->velocity, ladder_normal);
-					float min_out = 280.0f + 120.0f * sprint_frac;
-					if (out_spd < min_out)
-						VectorMA (targ->velocity, min_out - out_spd, ladder_normal, targ->velocity);
-				}
-			}
-
-			if (targ->velocity[2] < push_up)
-				targ->velocity[2] = push_up;
-			targ->groundentity = NULL;
-
-			if (on_ladder)
-			{
-				/* Suppress ladder re-grab in PM_CheckSpecialMovement (if (pm->s.pm_time) return;)
-				 * for ~320ms (40 * 8ms) using PMF_TIME_LAND so normal gravity & air physics run cleanly */
-				targ->client->ps.pmove.pm_flags &= ~(PMF_ON_GROUND | PMF_TIME_WATERJUMP | PMF_TIME_TELEPORT);
-				targ->client->ps.pmove.pm_flags |= PMF_TIME_LAND;
-				if (targ->client->ps.pmove.pm_time < 40)
-					targ->client->ps.pmove.pm_time = 40;
-			}
-
-			targ->client->kick_angles[0] -= (4.5f + 3.5f * sprint_frac);
-			targ->client->kick_angles[2] += ((rand () & 1) ? 1.0f : -1.0f) * (2.5f + 2.0f * sprint_frac);
-
-			gi.positioned_sound (tr.endpos, targ, CHAN_BODY,
-				gi.soundindex ("weapons/melee/pipehitbody.wav"), 1.0f, ATTN_NORM, 0);
-			hit_kind = 1;
-		}
-		else if (targ->classname
-			&& (!Q_stricmp (targ->classname, "func_door_rotating")
-				|| (!Q_stricmp (targ->classname, "func_door") && KPX_DoorHasRotTarget (targ))))
-		{
-			float speed_mult = 2.0f + sprint_frac * 1.0f; /* 2.0x standing -> 3.0x full sprint */
-			if (KPX_DoorKickOpen (targ, ent, tr.endpos, kick_dir, speed_mult))
-			{
-				hit_kind = 2;
-			}
-			else
-			{
-				int sflags = tr.surface ? tr.surface->flags : 0;
-				const char *snd = KPX_KickSurfaceImpactSound (sflags, targ);
-				gi.positioned_sound (tr.endpos, targ, CHAN_AUTO, gi.soundindex ((char *)snd), 0.92f, ATTN_NORM, 0);
-				hit_kind = 3;
-			}
-		}
-		else if (targ->classname && !Q_stricmp (targ->classname, "func_explosive") && targ->takedamage && !targ->client)
-		{
-			/* Simulated kick impact for func_explosive breakables only (10 standing -> 30 at max velocity; never real player dmg) */
-			int sflags = tr.surface ? tr.surface->flags : 0;
-			const char *snd = KPX_KickSurfaceImpactSound (sflags, targ);
-			int kick_dmg = 10 + (int)(20.0f * sprint_frac + 0.5f);
-
-			gi.positioned_sound (tr.endpos, targ, CHAN_AUTO, gi.soundindex ((char *)snd), 0.92f, ATTN_NORM, 0);
-			T_Damage (targ, ent, ent, aim_fwd, tr.endpos, tr.plane.normal, kick_dmg, 0, 0, MOD_CROWBAR);
-			hit_kind = 3;
-		}
-		else if (!(tr.surface && (tr.surface->flags & SURF_SKY)))
-		{
-			int sflags = tr.surface ? tr.surface->flags : 0;
-			const char *snd = KPX_KickSurfaceImpactSound (sflags, targ);
-			gi.positioned_sound (tr.endpos, targ, CHAN_AUTO, gi.soundindex ((char *)snd), 0.90f, ATTN_NORM, 0);
-			hit_kind = 3;
-		}
-	}
+	hit_kind = KPX_CrashKickSweep (ent, true);
 
 	/* Notify KPX clients (kicker + observers in PVS) to play 1st-person leg and 3rd-person kick anim */
 	if (developer && developer->value)
-		gi.dprintf ("KPX crash_kick: kicker=%s(%d) hit=%d sprint=%.2f\n",
-			ent->client->pers.netname, (int)(ent - g_edicts), hit_kind, sprint_frac);
-	Com_sprintf (pkt, sizeof(pkt), "\x7fp ckick %d 420 %d\n", (int)(ent - g_edicts), hit_kind);
-	for (i = 1; i <= (int)maxclients->value; i++)
-	{
-		edict_t *cl = &g_edicts[i];
-		if (!cl->inuse || !cl->client || JB_IsBot(cl) || !cl->client->pers.kpx_client)
-			continue;
-		if (cl != ent && !gi.inPVS (ent->s.origin, cl->s.origin))
-			continue;
-		gi.WriteByte (svc_stufftext);
-		gi.WriteString (pkt);
-		gi.unicast (cl, (cl == ent) ? true : false);
-	}
+		gi.dprintf ("KPX crash_kick: kicker=%s(%d) hit=%d sprint=%.2f air=%d\n",
+			ent->client->pers.netname, (int)(ent - g_edicts), hit_kind, ent->client->kpx_kick_sprint_frac, airborne ? 1 : 0);
+	if (airborne)
+		Com_sprintf (pkt, sizeof(pkt), "\x7fp ckick %d 420 %d 1\n", (int)(ent - g_edicts), hit_kind);
+	else
+		Com_sprintf (pkt, sizeof(pkt), "\x7fp ckick %d 420 %d\n", (int)(ent - g_edicts), hit_kind);
+	KPX_SendCrashKickPacket (ent, pkt);
 }
 
 /************************************************

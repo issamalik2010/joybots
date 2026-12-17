@@ -1801,6 +1801,14 @@ struct gclient_s
 	qboolean	kpx_seen_btn_activate;
 	int			kpx_last_forwardmove;
 	float		kpx_kick_next_time;
+	qboolean	kpx_kick_active;
+	qboolean	kpx_kick_airborne;
+	qboolean	kpx_kick_hit_world;
+	float		kpx_kick_start_time;
+	float		kpx_kick_end_time;
+	float		kpx_kick_sprint_frac;
+	int			kpx_kick_hit_count;
+	edict_t		*kpx_kick_hits[8];
 
 	/* KPX Layer B 32-bit 29.3 pmove state (must remain at the end of gclient_s for v3 ABI compatibility) */
 	kpx_pmove_coords_t	kpx_pmove;
@@ -2220,6 +2228,8 @@ qboolean KPX_DoorIsOrProxiesClosedBidirRot (edict_t *door);
 void KPX_DoorNoteClientThink (edict_t *ent);
 void KPX_DoorClearOpener (edict_t *ent);
 qboolean KPX_DoorKickOpen (edict_t *door, edict_t *kicker, const vec3_t hit_pos, const vec3_t kick_dir, float speed_mult);
+void KPX_CrashKickThink (edict_t *ent);
+void KPX_CrashKickClear (edict_t *ent);
 
 
 #define WEAPON_MOD_ROF		1

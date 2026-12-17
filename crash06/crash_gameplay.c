@@ -409,11 +409,13 @@ void Start_Match () // Starts the match
 	// MH: reset doors
 	for (self=NULL; self=G_Find(self, FOFS(classname), "func_door");)
 	{
+		self->activate_flags &= ~(ACTIVATE_STEALTH_OPEN | ACTIVATE_PULL_OPEN | ACTIVATE_PULLED_THIS_SWING);
 		if (self->moveinfo.state == STATE_TOP || self->moveinfo.state == STATE_UP)
 			door_go_down(self);
 	}
 	for (self=NULL; self=G_Find(self, FOFS(classname), "func_door_rotating");)
 	{
+		self->activate_flags &= ~(ACTIVATE_STEALTH_OPEN | ACTIVATE_PULL_OPEN | ACTIVATE_PULLED_THIS_SWING);
 		if (self->moveinfo.state == STATE_TOP || self->moveinfo.state == STATE_UP)
 			door_go_down(self);
 	}

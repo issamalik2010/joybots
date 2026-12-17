@@ -1027,6 +1027,7 @@ void player_die (edict_t *self, edict_t *inflictor, edict_t *attacker, int damag
 	self->client->kpx_quick_nade_active = false;
 	self->client->kpx_quick_nade_return = NULL;
 	KPX_DoorClearOpener (self);
+	KPX_CrashKickClear (self);
 }
 
 //=======================================================================
@@ -3395,6 +3396,7 @@ void ClientDisconnect (edict_t *ent)
 	if (ent->inuse)
 	{
 		KPX_DoorClearOpener (ent);
+		KPX_CrashKickClear (ent);
 		KPX_CrashBal_OnDisconnect (ent);
 		// snap, bombholder drops bomb now if they disconnect
 		if(ent->crashType == CRASH_BOMBHOLDER){ 
@@ -4318,6 +4320,7 @@ car_resume:
 		client->kpx_activate_held = false;
 	}
 	KPX_DoorNoteClientThink (ent);
+	KPX_CrashKickThink (ent);
 
 	// save light level the player is standing on for
 	// monster sighting AI
@@ -4569,6 +4572,7 @@ void ClientBeginServerFrame (edict_t *ent)
 	else
 		client->weapon_thunk = false;
 
+	KPX_CrashKickThink (ent);
 	Think_FlashLight (ent);
 
 	if (ent->deadflag)

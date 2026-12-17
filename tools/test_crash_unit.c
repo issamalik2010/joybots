@@ -333,6 +333,10 @@ static int            g_dll_msg_cmd = -1;
 static char           g_dll_msg_str[2048];
 static char           g_dll_last_layout[16][2048];
 static int            g_dll_layout_count[16];
+static int            g_dll_sound_log[128];
+static int            g_dll_sound_log_count = 0;
+static char           g_dll_stuff_log[64][128];
+static int            g_dll_stuff_log_count = 0;
 static char           g_dll_ver_check[64];
 static char           g_dll_last_addcmd[256];
 static char           g_dll_last_bprintf[512];
@@ -426,11 +430,15 @@ static void dll_gi_cprintf(edict_t *ent, int level_p, char *fmt, ...)
 static void dll_gi_centerprintf(edict_t *ent, char *fmt, ...) { (void)ent; (void)fmt; }
 static void dll_gi_sound(edict_t *ent, int channel, int soundindex, float volume, float attenuation, float timeofs)
 {
-    (void)ent; (void)channel; (void)soundindex; (void)volume; (void)attenuation; (void)timeofs;
+    (void)ent; (void)channel; (void)volume; (void)attenuation; (void)timeofs;
+    if (g_dll_sound_log_count < 128)
+        g_dll_sound_log[g_dll_sound_log_count++] = soundindex;
 }
 static void dll_gi_positioned_sound(vec3_t origin, edict_t *ent, int channel, int soundindex, float volume, float attenuation, float timeofs)
 {
-    (void)origin; (void)ent; (void)channel; (void)soundindex; (void)volume; (void)attenuation; (void)timeofs;
+    (void)origin; (void)ent; (void)channel; (void)volume; (void)attenuation; (void)timeofs;
+    if (g_dll_sound_log_count < 128)
+        g_dll_sound_log[g_dll_sound_log_count++] = soundindex;
 }
 static void dll_gi_error(char *fmt, ...)
 {
@@ -636,7 +644,9 @@ static trace_t dll_gi_trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, 
             int hit_axis = -1;
             float hit_sign = 0.0f;
             int a;
-            if (!e->inuse || !e->area.prev || e == passent || e->solid != SOLID_BBOX)
+            if (!e->inuse || !e->area.prev || e == passent || (e->solid != SOLID_BBOX && e->solid != SOLID_BSP))
+                continue;
+            if (e->solid == SOLID_BSP && e->absmax[0] <= e->absmin[0] && e->absmax[1] <= e->absmin[1])
                 continue;
             if (passent && e->owner == passent)
                 continue;
@@ -716,7 +726,7 @@ static void dll_gi_Pmove(pmove_t *pm)
         pm->s.origin[0] = (short)(pm->s.origin[0] + (pm->cmd.forwardmove / 4));
         pm->s.origin[1] = (short)(pm->s.origin[1] + (pm->cmd.sidemove / 4));
     }
-    if ((pm->s.pm_flags & PMF_TIME_LAND) || pm->s.velocity[2] > 80)
+    if ((pm->s.pm_flags & PMF_TIME_LAND) || pm->s.velocity[2] > 80 || pm->s.origin[2] > (25 * 8))
         pm->groundentity = NULL;
     else
         pm->groundentity = g_dll_ge ? g_dll_ge->edicts : NULL;
@@ -757,16 +767,25 @@ static void dll_gi_unicast(edict_t *ent, qboolean reliable)
         g_dll_last_layout[num - 1][sizeof(g_dll_last_layout[0]) - 1] = '\0';
         g_dll_layout_count[num - 1]++;
     }
-    else if (g_dll_msg_cmd == 13 && strstr(g_dll_msg_str, "$cv") != NULL)
+    else if (g_dll_msg_cmd == 13)
     {
-        /* Capture randomized ver_check token from check_version() stufftext "<tok> $cv\n" */
-        char *sp = strchr(g_dll_msg_str, ' ');
-        if (sp)
+        if (g_dll_stuff_log_count < 64)
         {
-            size_t n = (size_t)(sp - g_dll_msg_str);
-            if (n >= sizeof(g_dll_ver_check)) n = sizeof(g_dll_ver_check) - 1;
-            memcpy(g_dll_ver_check, g_dll_msg_str, n);
-            g_dll_ver_check[n] = '\0';
+            strncpy(g_dll_stuff_log[g_dll_stuff_log_count], g_dll_msg_str, sizeof(g_dll_stuff_log[0]) - 1);
+            g_dll_stuff_log[g_dll_stuff_log_count][sizeof(g_dll_stuff_log[0]) - 1] = '\0';
+            g_dll_stuff_log_count++;
+        }
+        if (strstr(g_dll_msg_str, "$cv") != NULL)
+        {
+            /* Capture randomized ver_check token from check_version() stufftext "<tok> $cv\n" */
+            char *sp = strchr(g_dll_msg_str, ' ');
+            if (sp)
+            {
+                size_t n = (size_t)(sp - g_dll_msg_str);
+                if (n >= sizeof(g_dll_ver_check)) n = sizeof(g_dll_ver_check) - 1;
+                memcpy(g_dll_ver_check, g_dll_msg_str, n);
+                g_dll_ver_check[n] = '\0';
+            }
         }
     }
     g_dll_msg_cmd = -1;
@@ -819,6 +838,8 @@ static void dll_init_gi(game_import_t *dgi)
     memset(g_dll_cs, 0, sizeof(g_dll_cs));
     memset(g_dll_last_layout, 0, sizeof(g_dll_last_layout));
     memset(g_dll_layout_count, 0, sizeof(g_dll_layout_count));
+    g_dll_sound_log_count = 0;
+    g_dll_stuff_log_count = 0;
 
     dgi->bprintf = dll_gi_bprintf;
     dgi->dprintf = dll_gi_dprintf;
@@ -1937,6 +1958,446 @@ static void run_live_dll_suite(const char *label, const char *dll_path, qboolean
         assert(p2->client->ps.pmove.pm_time == 0); /* No ladder re-grab timer needed */
         printf("  [%s] 29 Crash kick ladder knock-off (inward kick -> outward vx=%.0f, vz=%.0f, pm_time=%d) + ground kick (vx=%.0f, pm_time=0): OK!\n",
             label, lad_vx, lad_vz, lad_pmt, p2->velocity[0]);
+    }
+
+    /* ===== TEST 30: Quiet + Inward Bidirectional Swing-Through Doors & Early/Late Release Sounds ===== */
+    {
+        static const char *door_ents =
+            "{\n\"classname\" \"worldspawn\"\n\"message\" \"Door Test\"\n}\n"
+            "{\n\"classname\" \"info_player_deathmatch\"\n\"origin\" \"0 0 24\"\n}\n"
+            "{\n\"classname\" \"info_crash_start\"\n\"origin\" \"-80 0 24\"\n}\n"
+            "{\n\"classname\" \"info_gang_start\"\n\"origin\" \"400 0 24\"\n}\n"
+            "{\n\"classname\" \"trigger_bomb\"\n\"model\" \"*1\"\n\"origin\" \"350 0 24\"\n}\n"
+            "{\n\"classname\" \"func_door_rotating\"\n\"model\" \"*2\"\n\"origin\" \"0 -32 0\"\n\"speed\" \"100\"\n\"distance\" \"90\"\n\"wait\" \"-1\"\n}\n"
+            "{\n\"classname\" \"func_door_rotating\"\n\"model\" \"*3\"\n\"origin\" \"200 -32 0\"\n\"speed\" \"100\"\n\"distance\" \"90\"\n\"wait\" \"-1\"\n\"team\" \"dbl\"\n}\n"
+            "{\n\"classname\" \"func_door_rotating\"\n\"model\" \"*4\"\n\"origin\" \"200 32 0\"\n\"speed\" \"100\"\n\"distance\" \"90\"\n\"wait\" \"-1\"\n\"team\" \"dbl\"\n}\n";
+        edict_t *door = NULL, *dbl_l = NULL, *dbl_r = NULL;
+        edict_t *dp1, *dp2;
+        usercmd_t cmds[2];
+        int k, found_close_ofs = 0, found_close_end = 0, found_open_ofs = 0, found_open_end = 0;
+
+        dll_gi_cvar_set("sv_stealth_doors", "1");
+        dll_gi_cvar_set("sv_pull_doors", "1");
+        dll_gi_cvar_set("crash_round_hold", "0");
+        dll_gi_cvar_set("timelimit", "10");
+        dll_gi_cvar_set("map_timelimit", "30");
+        ge->SpawnEntities("bom_doortest", (char *)door_ents, "");
+        for (i = 0; i < 4; i++) ge->RunFrame();
+
+        for (i = 1; i < ge->num_edicts; i++)
+        {
+            edict_t *e = dll_ent(ge, i);
+            if (!e->inuse || !e->classname || strcmp(e->classname, "func_door_rotating") != 0)
+                continue;
+            if (!e->team)
+                door = e;
+            else if (e->s.origin[1] < 0.0f)
+                dbl_l = e;
+            else
+                dbl_r = e;
+        }
+        assert(door != NULL && dbl_l != NULL && dbl_r != NULL);
+        /* Give single door realistic hinge geometry: hinge at (0,-32,0), leaf extends along +Y [0..64], thin along X [-4..4] */
+        VectorSet(door->mins, -4.0f, 0.0f, 0.0f);
+        VectorSet(door->maxs,  4.0f, 64.0f, 96.0f);
+        door->moveinfo.sound_start  = 101;
+        door->moveinfo.sound_middle = 102;
+        door->moveinfo.sound_end    = 103;
+        door->moveinfo.sound_start2  = 201;
+        door->moveinfo.sound_middle2 = 202;
+        door->moveinfo.sound_end2    = 203;
+        door->activate_flags |= ACTIVATE_GENERAL;
+        dll_gi_linkentity(door);
+
+        /* Give teamed double doors mirrored leaf geometry: left extends +Y [0..32], right extends -Y [-32..0] */
+        VectorSet(dbl_l->mins, -4.0f, 0.0f, 0.0f);
+        VectorSet(dbl_l->maxs,  4.0f, 32.0f, 96.0f);
+        VectorSet(dbl_r->mins, -4.0f, -32.0f, 0.0f);
+        VectorSet(dbl_r->maxs,  4.0f, 0.0f, 96.0f);
+        dbl_l->activate_flags |= ACTIVATE_GENERAL;
+        dbl_r->activate_flags |= ACTIVATE_GENERAL;
+        dll_gi_linkentity(dbl_l);
+        dll_gi_linkentity(dbl_r);
+
+        dp1 = dll_ent(ge, 1);
+        dp2 = dll_ent(ge, 2);
+        dll_connect_client(ge, 0, "DoorTester", "\\kpx\\1");
+        dll_connect_client(ge, 1, "Opponent", "");
+        dll_exec_cmd(ge, dp1, "join crash");
+        dll_exec_cmd(ge, dp2, "join crenshaw");
+        for (i = 0; i < 300; i++)
+        {
+            dll_step_clients_and_frame(ge, 2, NULL);
+            if (dp1->playing_ingame == TRUE && dp2->playing_ingame == TRUE &&
+                dp2->crashType == CRASH_BOMBHOLDER &&
+                dp1->client->pers.weapon && dp2->client->pers.weapon &&
+                dp1->client->showscores == NO_SCOREBOARD)
+                break;
+        }
+        assert(dp1->playing_ingame == TRUE && dp2->crashType == CRASH_BOMBHOLDER);
+        for (i = 0; i < 15; i++) dll_step_clients_and_frame(ge, 2, NULL);
+
+        /* Place dp1 on -X side of door looking straight along +X (yaw=0) so away = +X swing (-90 deg yaw), toward = -X swing (+90 deg yaw) */
+        dp1->client->pers.kpx_client = true;
+        VectorSet(dp1->s.origin, -36.0f, 0.0f, 24.0f);
+        VectorSet(dp1->client->v_angle, 0.0f, 0.0f, 0.0f);
+        VectorSet(dp1->client->ps.viewangles, 0.0f, 0.0f, 0.0f);
+        dll_gi_linkentity(dp1);
+
+        /* 30A: Hold Activate outward -> wait -> walk backward -> swings past 0 deg continuously into inward open (silent!) */
+        g_dll_sound_log_count = 0;
+        g_dll_stuff_log_count = 0;
+        memset(cmds, 0, sizeof(cmds));
+        cmds[0].buttons = BUTTON_ACTIVATE;
+        cmds[0].forwardmove = 0;
+        dll_step_clients_and_frame(ge, 2, cmds);
+        dll_exec_cmd(ge, dp1, "+activate");
+        /* Hold motionless for 10 ticks (~1.0s) so door swings partway away */
+        for (i = 0; i < 10; i++)
+        {
+            VectorSet(dp1->s.origin, -36.0f, 0.0f, 24.0f);
+            dll_gi_linkentity(dp1);
+            dll_step_clients_and_frame(ge, 2, cmds);
+        }
+        {
+            float away_yaw = door->s.angles[1];
+            assert(fabsf(away_yaw) >= 15.0f && fabsf(away_yaw) <= 45.0f);
+            assert(door->moveinfo.state == STATE_UP);
+
+            /* Now walk backward while still holding Activate -> must reverse to closing, cross 0, and open to opposite side! */
+            cmds[0].forwardmove = -200;
+            dll_step_clients_and_frame(ge, 2, cmds);
+            assert(door->moveinfo.state == STATE_DOWN);
+
+            /* Keep holding Activate while swinging through closed all the way to full inward open */
+            for (i = 0; i < 60; i++)
+            {
+                VectorSet(dp1->s.origin, -36.0f, 0.0f, 24.0f);
+                dll_gi_linkentity(dp1);
+                dll_step_clients_and_frame(ge, 2, cmds);
+                if (door->moveinfo.state == STATE_TOP)
+                    break;
+            }
+            assert(door->moveinfo.state == STATE_TOP);
+            assert(fabsf(door->s.angles[1]) >= 89.0f && door->s.angles[1] * away_yaw < 0.0f); /* Opposite sign & full ~90 deg open! */
+            assert((door->activate_flags & ACTIVATE_PULLED_THIS_SWING) != 0);
+            assert(g_dll_sound_log_count == 0);
+            for (k = 0; k < g_dll_stuff_log_count; k++)
+                assert(strstr(g_dll_stuff_log[k], "sndofs") == NULL);
+        }
+
+        /* 30B: Now reset to closed -> pull inward -> wait -> walk forward -> swings past 0 deg into outward open! */
+        VectorClear(door->s.angles);
+        VectorClear(door->avelocity);
+        door->moveinfo.state = STATE_BOTTOM;
+        door->think = NULL;
+        door->nextthink = 0;
+        door->activate_flags &= ~(ACTIVATE_PULL_OPEN | ACTIVATE_PULLED_THIS_SWING | ACTIVATE_STEALTH_OPEN);
+        dll_gi_linkentity(door);
+
+        g_dll_sound_log_count = 0;
+        g_dll_stuff_log_count = 0;
+        cmds[0].buttons = BUTTON_ACTIVATE;
+        cmds[0].forwardmove = -200;
+        dll_step_clients_and_frame(ge, 2, cmds);
+        dll_exec_cmd(ge, dp1, "+activate");
+        for (i = 0; i < 10; i++)
+        {
+            VectorSet(dp1->s.origin, -36.0f, 0.0f, 24.0f);
+            dll_gi_linkentity(dp1);
+            dll_step_clients_and_frame(ge, 2, cmds);
+        }
+        {
+            float inward_yaw = door->s.angles[1];
+            assert(fabsf(inward_yaw) >= 15.0f && fabsf(inward_yaw) <= 45.0f);
+            assert((door->activate_flags & ACTIVATE_PULLED_THIS_SWING) != 0);
+
+            /* Walk forward while still holding Activate -> must close, cross 0, and open outward! */
+            cmds[0].forwardmove = 200;
+            dll_step_clients_and_frame(ge, 2, cmds);
+            assert(door->moveinfo.state == STATE_DOWN);
+
+            for (i = 0; i < 60; i++)
+            {
+                VectorSet(dp1->s.origin, -36.0f, 0.0f, 24.0f);
+                dll_gi_linkentity(dp1);
+                dll_step_clients_and_frame(ge, 2, cmds);
+                if (door->moveinfo.state == STATE_TOP)
+                    break;
+            }
+            assert(door->moveinfo.state == STATE_TOP);
+            assert(fabsf(door->s.angles[1]) >= 89.0f && door->s.angles[1] * inward_yaw < 0.0f);
+            assert((door->activate_flags & ACTIVATE_PULLED_THIS_SWING) == 0);
+            assert(g_dll_sound_log_count == 0);
+        }
+
+        /* 30C: Outward -> wait -> walk backward -> LET GO BEFORE CLOSING -> closes to 0 deg + plays close SFX + close sound! */
+        VectorClear(door->s.angles);
+        VectorClear(door->avelocity);
+        door->moveinfo.state = STATE_BOTTOM;
+        door->think = NULL;
+        door->nextthink = 0;
+        door->activate_flags &= ~(ACTIVATE_PULL_OPEN | ACTIVATE_PULLED_THIS_SWING | ACTIVATE_STEALTH_OPEN);
+        dll_gi_linkentity(door);
+
+        g_dll_sound_log_count = 0;
+        g_dll_stuff_log_count = 0;
+        cmds[0].buttons = BUTTON_ACTIVATE;
+        cmds[0].forwardmove = 0;
+        dll_step_clients_and_frame(ge, 2, cmds);
+        dll_exec_cmd(ge, dp1, "+activate");
+        for (i = 0; i < 12; i++)
+        {
+            VectorSet(dp1->s.origin, -36.0f, 0.0f, 24.0f);
+            dll_gi_linkentity(dp1);
+            dll_step_clients_and_frame(ge, 2, cmds);
+        }
+        /* Reverse backward for 4 ticks so door is halfway back (~15 deg, still NOT closed!) */
+        cmds[0].forwardmove = -200;
+        for (i = 0; i < 4; i++)
+        {
+            VectorSet(dp1->s.origin, -36.0f, 0.0f, 24.0f);
+            dll_gi_linkentity(dp1);
+            dll_step_clients_and_frame(ge, 2, cmds);
+        }
+        assert(door->moveinfo.state == STATE_DOWN);
+        assert(fabsf(door->s.angles[1]) > 5.0f);
+
+        /* Release Activate BEFORE passing 0 deg! */
+        cmds[0].buttons = 0;
+        cmds[0].forwardmove = 0;
+        dll_exec_cmd(ge, dp1, "-activate");
+        dll_step_clients_and_frame(ge, 2, cmds);
+        assert(door->s.sound == 202); /* sound_middle2 active during remaining close! */
+        for (i = 0; i < 20; i++)
+        {
+            dll_step_clients_and_frame(ge, 2, cmds);
+            if (door->moveinfo.state == STATE_BOTTOM)
+                break;
+        }
+        assert(door->moveinfo.state == STATE_BOTTOM);
+        assert(fabsf(door->s.angles[1]) < 0.5f);
+        for (k = 0; k < g_dll_stuff_log_count; k++)
+            if (strstr(g_dll_stuff_log[k], "sndofs") && strstr(g_dll_stuff_log[k], " 201 "))
+                found_close_ofs = 1;
+        for (k = 0; k < g_dll_sound_log_count; k++)
+            if (g_dll_sound_log[k] == 203)
+                found_close_end = 1;
+        assert(found_close_ofs == 1); /* Remaining closing door SFX played! */
+        assert(found_close_end == 1); /* Close-end sound played! */
+
+        /* 30D: Outward -> wait -> walk backward -> PASS 0 deg -> LET GO AFTER -> opens inward + plays open SFX + open-end sound! */
+        g_dll_sound_log_count = 0;
+        g_dll_stuff_log_count = 0;
+        cmds[0].buttons = BUTTON_ACTIVATE;
+        cmds[0].forwardmove = 0;
+        dll_step_clients_and_frame(ge, 2, cmds);
+        dll_exec_cmd(ge, dp1, "+activate");
+        for (i = 0; i < 8; i++)
+        {
+            VectorSet(dp1->s.origin, -36.0f, 0.0f, 24.0f);
+            dll_gi_linkentity(dp1);
+            dll_step_clients_and_frame(ge, 2, cmds);
+        }
+        {
+            float init_yaw = door->s.angles[1];
+            cmds[0].forwardmove = -200;
+            /* Hold until it crosses 0 deg and opens ~15 deg into the opposite side */
+            for (i = 0; i < 25; i++)
+            {
+                VectorSet(dp1->s.origin, -36.0f, 0.0f, 24.0f);
+                dll_gi_linkentity(dp1);
+                dll_step_clients_and_frame(ge, 2, cmds);
+                if (door->moveinfo.state == STATE_UP && door->s.angles[1] * init_yaw < -150.0f)
+                    break;
+            }
+            assert(door->moveinfo.state == STATE_UP);
+            assert(door->s.angles[1] * init_yaw < -150.0f);
+
+            /* Release Activate AFTER passing 0 deg! */
+            cmds[0].buttons = 0;
+            cmds[0].forwardmove = 0;
+            dll_exec_cmd(ge, dp1, "-activate");
+            dll_step_clients_and_frame(ge, 2, cmds);
+            assert(door->s.sound == 102); /* sound_middle active during remaining open! */
+            for (i = 0; i < 25; i++)
+            {
+                dll_step_clients_and_frame(ge, 2, cmds);
+                if (door->moveinfo.state == STATE_TOP)
+                    break;
+            }
+            assert(door->moveinfo.state == STATE_TOP);
+            assert(door->s.angles[1] * init_yaw < -1500.0f);
+            for (k = 0; k < g_dll_stuff_log_count; k++)
+                if (strstr(g_dll_stuff_log[k], "sndofs") && strstr(g_dll_stuff_log[k], " 101 "))
+                    found_open_ofs = 1;
+            for (k = 0; k < g_dll_sound_log_count; k++)
+                if (g_dll_sound_log[k] == 103)
+                    found_open_end = 1;
+            assert(found_open_ofs == 1); /* Remaining opening door SFX played! */
+            assert(found_open_end == 1); /* Fully-open sound played! */
+        }
+
+        /* 30E: Teamed double doors swing through 0 deg together in lockstep! */
+        VectorSet(dp1->s.origin, 164.0f, 0.0f, 24.0f);
+        VectorSet(dp1->client->v_angle, 0.0f, 0.0f, 0.0f);
+        VectorSet(dp1->client->ps.viewangles, 0.0f, 0.0f, 0.0f);
+        dll_gi_linkentity(dp1);
+        cmds[0].buttons = BUTTON_ACTIVATE;
+        cmds[0].forwardmove = 0;
+        dll_step_clients_and_frame(ge, 2, cmds);
+        dll_exec_cmd(ge, dp1, "+activate");
+        for (i = 0; i < 10; i++)
+        {
+            VectorSet(dp1->s.origin, 164.0f, 0.0f, 24.0f);
+            dll_gi_linkentity(dp1);
+            dll_step_clients_and_frame(ge, 2, cmds);
+        }
+        {
+            float ly0 = dbl_l->s.angles[1];
+            float ry0 = dbl_r->s.angles[1];
+            assert(fabsf(ly0) >= 15.0f && fabsf(ry0) >= 15.0f);
+            assert(ly0 * ry0 < 0.0f); /* Leaves swing symmetrically outward! */
+            cmds[0].forwardmove = -200;
+            for (i = 0; i < 65; i++)
+            {
+                VectorSet(dp1->s.origin, 164.0f, 0.0f, 24.0f);
+                dll_gi_linkentity(dp1);
+                dll_step_clients_and_frame(ge, 2, cmds);
+                if (dbl_l->moveinfo.state == STATE_TOP && dbl_r->moveinfo.state == STATE_TOP)
+                    break;
+            }
+            assert(dbl_l->moveinfo.state == STATE_TOP && dbl_r->moveinfo.state == STATE_TOP);
+            assert(dbl_l->s.angles[1] * ly0 < -1500.0f);
+            assert(dbl_r->s.angles[1] * ry0 < -1500.0f);
+        }
+
+        printf("  [%s] 30 Quiet+inward swing-through (fwd/back, early-release close SFX+end, late-release open SFX+end, double doors): OK!\n", label);
+
+        /* ===== TEST 31: Extended Ground Kick Stride Window + Airborne Jump-Kick Hold & Pre-Landing Retraction ===== */
+        {
+            int bash_sound_idx, bash_hits, found_air_hold = 0, found_ckickend = 0;
+
+            /* Reset single door to closed at x=0 */
+            VectorClear(door->s.angles);
+            VectorClear(door->avelocity);
+            door->moveinfo.state = STATE_BOTTOM;
+            door->think = NULL;
+            door->nextthink = 0;
+            door->activate_flags &= ~(ACTIVATE_PULL_OPEN | ACTIVATE_PULLED_THIS_SWING | ACTIVATE_STEALTH_OPEN);
+            dll_gi_linkentity(door);
+
+            /* 31A: Running ground kick started 95u away (whiffs on t=0) connects on stride tick t=0.1..0.2s and bashes door ONCE! */
+            g_dll_sound_log_count = 0;
+            g_dll_stuff_log_count = 0;
+            VectorSet(dp1->s.origin, -95.0f, 32.0f, 24.0f);
+            VectorSet(dp1->velocity, 300.0f, 0.0f, 0.0f);
+            VectorSet(dp1->client->v_angle, 0.0f, 0.0f, 0.0f);
+            dp1->groundentity = ge->edicts;
+            dp1->client->kpx_kick_next_time = 0.0f;
+            dll_gi_linkentity(dp1);
+            VectorSet(dp2->s.origin, 400.0f, 0.0f, 24.0f);
+            dll_gi_linkentity(dp2);
+
+            dll_exec_cmd(ge, dp1, "+kick");
+            assert(door->moveinfo.state == STATE_BOTTOM); /* Too far at t=0 */
+            assert(dp1->client->kpx_kick_active == true);
+            assert(dp1->client->kpx_kick_airborne == false);
+
+            /* Stride forward into door range on tick 1 (-48u) -> active kick window opens door at 3x speed! */
+            VectorSet(dp1->s.origin, -48.0f, 32.0f, 24.0f);
+            VectorSet(dp1->velocity, 300.0f, 0.0f, 0.0f);
+            dll_gi_linkentity(dp1);
+            dll_step_clients_and_frame(ge, 2, NULL);
+            assert(door->moveinfo.state == STATE_UP);
+            assert(fabsf(door->avelocity[1]) >= 250.0f); /* 3x sprint kick speed */
+
+            /* Step 2 more ticks right next to door -> must NOT play duplicate bash sound! */
+            bash_sound_idx = dll_gi_soundindex("world/boardbreak.wav");
+            for (i = 0; i < 2; i++)
+            {
+                VectorSet(dp1->s.origin, -48.0f, 32.0f, 24.0f);
+                dll_gi_linkentity(dp1);
+                dll_step_clients_and_frame(ge, 2, NULL);
+            }
+            bash_hits = 0;
+            for (k = 0; k < g_dll_sound_log_count; k++)
+                if (g_dll_sound_log[k] == bash_sound_idx)
+                    bash_hits++;
+            assert(bash_hits == 1);
+
+            /* After 0.3s total, ground kick active window has expired cleanly */
+            dll_step_clients_and_frame(ge, 2, NULL);
+            assert(dp1->client->kpx_kick_active == false);
+
+            /* 31B: Airborne jump-kick holds extended across full jump arc, kicks enemy mid-flight, retracts just before landing! */
+            g_dll_sound_log_count = 0;
+            g_dll_stuff_log_count = 0;
+            VectorSet(dp1->s.origin, -200.0f, 200.0f, 96.0f);
+            VectorSet(dp1->velocity, 260.0f, 0.0f, 200.0f);
+            VectorSet(dp1->client->v_angle, 0.0f, 0.0f, 0.0f);
+            dp1->groundentity = NULL;
+            dp1->client->kpx_kick_next_time = 0.0f;
+            dll_gi_linkentity(dp1);
+
+            dll_exec_cmd(ge, dp1, "+kick");
+            assert(dp1->client->kpx_kick_active == true);
+            assert(dp1->client->kpx_kick_airborne == true);
+            for (k = 0; k < g_dll_stuff_log_count; k++)
+                if (strstr(g_dll_stuff_log[k], "ckick ") && strstr(g_dll_stuff_log[k], " 1\n"))
+                    found_air_hold = 1;
+            assert(found_air_hold == 1); /* Sent airborne hold flag! */
+
+            /* Stay high in air for 4 frames (0.4s > ground 0.26s window!) -> kick MUST remain active and NOT send ckickend! */
+            for (i = 0; i < 4; i++)
+            {
+                VectorSet(dp1->s.origin, -200.0f, 200.0f, 110.0f - (float)(i * 4));
+                VectorSet(dp1->velocity, 260.0f, 0.0f, 120.0f - (float)(i * 80));
+                dp1->groundentity = NULL;
+                dll_gi_linkentity(dp1);
+                dll_step_clients_and_frame(ge, 2, NULL);
+                assert(dp1->client->kpx_kick_active == true);
+                assert(dp1->client->kpx_kick_airborne == true);
+            }
+
+            /* At t=0.4s mid-air, fly into range of dp2 -> kick force STILL applies ONCE with full airborne sprint momentum! */
+            VectorSet(dp2->s.origin, -152.0f, 200.0f, 98.0f);
+            VectorClear(dp2->velocity);
+            dp2->health = 100;
+            dll_gi_linkentity(dp2);
+            VectorSet(dp1->s.origin, -200.0f, 200.0f, 98.0f);
+            VectorSet(dp1->velocity, 260.0f, 0.0f, -80.0f);
+            dp1->groundentity = NULL;
+            dll_gi_linkentity(dp1);
+            dll_step_clients_and_frame(ge, 2, NULL);
+            assert(dp2->velocity[0] >= 500.0f); /* Flying sprint kick force applied! */
+            assert(dp2->health == 100);
+            {
+                float vx_after_first = dp2->velocity[0];
+                /* Next tick while still airborne near dp2 -> MUST NOT double-hit dp2! */
+                VectorSet(dp1->s.origin, -200.0f, 200.0f, 90.0f);
+                VectorSet(dp1->velocity, 260.0f, 0.0f, -120.0f);
+                dp1->groundentity = NULL;
+                dll_gi_linkentity(dp1);
+                dll_step_clients_and_frame(ge, 2, NULL);
+                assert(fabsf(dp2->velocity[0] - vx_after_first) < 1.0f);
+            }
+
+            /* Now fall to ~16u above floor (origin.z=40, mins.z=-24 -> feet at z=16) at vz=-200 -> ~80ms before landing! */
+            VectorSet(dp1->s.origin, -200.0f, 200.0f, 40.0f);
+            VectorSet(dp1->velocity, 260.0f, 0.0f, -200.0f);
+            dp1->groundentity = NULL;
+            dll_gi_linkentity(dp1);
+            dll_step_clients_and_frame(ge, 2, NULL);
+            assert(dp1->client->kpx_kick_active == false);
+            assert(dp1->client->kpx_kick_airborne == false);
+            for (k = 0; k < g_dll_stuff_log_count; k++)
+                if (strstr(g_dll_stuff_log[k], "ckickend "))
+                    found_ckickend = 1;
+            assert(found_ckickend == 1); /* Sent pre-landing ckickend! */
+
+            printf("  [%s] 31 Extended ground kick stride window (door bash once) + airborne jump-kick hold & pre-landing retract: OK!\n", label);
+        }
     }
 
     ge->Shutdown();
@@ -3511,11 +3972,11 @@ int main(void)
     }
 
 #ifdef _WIN32
-    printf("\n=== TESTS 23-29: Live GetGameAPI End-to-End Verification on BOTH Crash DLLs ===\n");
+    printf("\n=== TESTS 23-31: Live GetGameAPI End-to-End Verification on BOTH Crash DLLs ===\n");
     run_live_dll_suite("JoyBots Crash", "build-crash\\gamex86.dll", true);
     run_live_dll_suite("KPX Crash",     "C:\\Repos\\kpx\\deps\\crash\\build-kpx\\gamex86_kpx.dll", false);
 #endif
 
-    printf("\nALL 29 CRASH 0.6 + JOYBOTS & LIVE DUAL-DLL UNIT TESTS PASSED!\n");
+    printf("\nALL 31 CRASH 0.6 + JOYBOTS & LIVE DUAL-DLL UNIT TESTS PASSED!\n");
     return 0;
 }
