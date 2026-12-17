@@ -497,7 +497,7 @@ void InitGame (void)
 	crash_melee_50		= gi.cvar("crash_melee_50", "1", 0);
 	crash_backstab		= gi.cvar("crash_backstab", "1", 0);
 	jb_crash_bot_vip	= gi.cvar("jb_crash_bot_vip", "0", 0);
-	jb_crash_bot_bomb	= gi.cvar("jb_crash_bot_bomb", "1", 0);
+	jb_crash_bot_bomb	= gi.cvar("jb_crash_bot_bomb", "0", 0);
 	crash_weap_order	= gi.cvar("crash_weap_order", "1", 0);
 	crash_round_hold	= gi.cvar("crash_round_hold", "1", 0);
 	KPX_CrashBal_Init ();

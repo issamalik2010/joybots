@@ -1230,7 +1230,7 @@ static void run_live_dll_suite(const char *label, const char *dll_path, qboolean
     if (is_joybots_dll)
     {
         assert(dll_get_cvar_str("jb_crash_bot_vip")  && strcmp(dll_get_cvar_str("jb_crash_bot_vip"), "0") == 0);
-        assert(dll_get_cvar_str("jb_crash_bot_bomb") && strcmp(dll_get_cvar_str("jb_crash_bot_bomb"), "1") == 0);
+        assert(dll_get_cvar_str("jb_crash_bot_bomb") && strcmp(dll_get_cvar_str("jb_crash_bot_bomb"), "0") == 0);
         /* Disable autofill bots for deterministic live human-client tests */
         dll_gi_cvar_set("jb_enable", "0");
         dll_gi_cvar_set("jb_autofill", "0");
