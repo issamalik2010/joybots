@@ -172,8 +172,8 @@ enum chaseCam {
 #define PLAYING				0
 
 // the "gameversion" client command will print this plus compile date
-#define	GAMEVERSION	"Crash v0.6d"
-#define KPX_FALLBACK_VERSION "0.4.25"
+#define	GAMEVERSION	"Crash v0.6c2"
+#define KPX_FALLBACK_VERSION "0.4.26"
 const char *KPX_GetServerVersion (void);
 
 // protocol bytes that can be directly added to messages
