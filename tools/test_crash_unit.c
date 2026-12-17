@@ -515,8 +515,23 @@ static void dll_gi_setmodel(edict_t *ent, char *name)
     ent->s.modelindex = dll_gi_modelindex(name);
     if (name && name[0] == '*')
     {
-        VectorSet(ent->mins, -64.0f, -64.0f, -64.0f);
-        VectorSet(ent->maxs,  64.0f,  64.0f,  64.0f);
+        if (g_dll_trace_mode == 3 && strcmp(name, "*2") == 0)
+        {
+            /* Real vip_felicity_ext_b6.bsp ent#8 horizontal floor grill */
+            VectorSet(ent->mins, -807.0f, 1080.0f, 599.0f);
+            VectorSet(ent->maxs, -754.0f, 1133.0f, 603.0f);
+        }
+        else if (g_dll_trace_mode == 3 && strcmp(name, "*3") == 0)
+        {
+            /* Real vip_felicity_ext_b6.bsp ent#702 vertical duct grate */
+            VectorSet(ent->mins, -698.0f, 1186.0f, 592.0f);
+            VectorSet(ent->maxs, -653.0f, 1190.0f, 692.0f);
+        }
+        else
+        {
+            VectorSet(ent->mins, -64.0f, -64.0f, -64.0f);
+            VectorSet(ent->maxs,  64.0f,  64.0f,  64.0f);
+        }
     }
 }
 static void dll_gi_linkentity(edict_t *ent)
@@ -617,6 +632,137 @@ static trace_t dll_gi_trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, 
         }
         if (contentmask == CONTENTS_LADDER)
             return tr;
+    }
+
+    /* Mode 3: Real vip_felicity_ext_b6.bsp roof slab, duct trim, and ent#8 (*2) / ent#702 (*3) func_explosive bmodels */
+    if (g_dll_trace_mode == 3)
+    {
+        static const float fel_world[][6] = {
+            /* Roof slab (z=592..600) split around ent#8 hole [-807..-754]x[1080..1133] and duct shaft [-698..-653]x[1133..1186] */
+            { -1600.0f,   600.0f, 592.0f,  -807.0f, 1600.0f, 600.0f }, /* West of ent#8 */
+            {  -807.0f,   600.0f, 592.0f,  -754.0f, 1080.0f, 600.0f }, /* South of ent#8 */
+            {  -807.0f,  1133.0f, 592.0f,  -754.0f, 1600.0f, 600.0f }, /* North of ent#8 */
+            {  -754.0f,   600.0f, 592.0f,  -698.0f, 1600.0f, 600.0f }, /* Between ent#8 & duct */
+            {  -698.0f,   600.0f, 592.0f,  -653.0f, 1133.0f, 600.0f }, /* South of duct shaft */
+            {  -698.0f,  1186.0f, 592.0f,  -653.0f, 1600.0f, 600.0f }, /* North of ent#702 grate */
+            {  -653.0f,   600.0f, 592.0f,   400.0f, 1600.0f, 600.0f }, /* East of duct */
+            /* Solid vertical duct trim walls framing ent#702 at X<=-696 and X>=-653 */
+            {  -716.0f,  1184.0f, 592.0f,  -696.0f, 1194.0f, 692.0f },
+            {  -653.0f,  1184.0f, 592.0f,  -632.0f, 1194.0f, 692.0f },
+            /* Bathroom ceiling / lower separator at z=392..400 so roof Mafia bot never has direct LOS to Crash below at z=24 */
+            { -1600.0f,  -400.0f, 392.0f,   800.0f, 1600.0f, 400.0f },
+            /* Ground floor at z=-32..0 */
+            { -1600.0f,  -400.0f, -32.0f,   800.0f, 1600.0f,   0.0f }
+        };
+        int i, wb;
+        float best_t = 1.0f;
+        edict_t *best_ent = NULL;
+        vec3_t best_norm = { 0, 0, 0 };
+        int best_contents = 0;
+        vec3_t d;
+        VectorSubtract(end, start, d);
+
+        if (contentmask & (MASK_SOLID | MASK_SHOT | MASK_OPAQUE | MASK_PLAYERSOLID | MASK_ALPHA))
+        {
+            /* 1) World brushes */
+            for (wb = 0; wb < (int)(sizeof(fel_world) / sizeof(fel_world[0])); wb++)
+            {
+                float tmin = 0.0f, tmax = 1.0f;
+                int hit_axis = -1, a;
+                float hit_sign = 0.0f;
+                for (a = 0; a < 3; a++)
+                {
+                    float lo = fel_world[wb][a] - bmaxs[a];
+                    float hi = fel_world[wb][a + 3] - bmins[a];
+                    if (fabsf(d[a]) < 1e-6f)
+                    {
+                        if (start[a] < lo || start[a] > hi) { tmin = 2.0f; break; }
+                    }
+                    else
+                    {
+                        float inv = 1.0f / d[a];
+                        float t1 = (lo - start[a]) * inv;
+                        float t2 = (hi - start[a]) * inv;
+                        float sgn = -1.0f;
+                        if (t1 > t2) { float tmp = t1; t1 = t2; t2 = tmp; sgn = 1.0f; }
+                        if (t1 > tmin) { tmin = t1; hit_axis = a; hit_sign = sgn; }
+                        if (t2 < tmax) tmax = t2;
+                        if (tmin > tmax) { tmin = 2.0f; break; }
+                    }
+                }
+                if (tmin <= tmax && tmin >= 0.0f && tmin < best_t)
+                {
+                    best_t = tmin;
+                    best_ent = g_dll_ge ? g_dll_ge->edicts : NULL;
+                    VectorClear(best_norm);
+                    if (hit_axis >= 0) best_norm[hit_axis] = hit_sign;
+                    best_contents = CONTENTS_SOLID;
+                }
+            }
+
+            /* 2) Active SOLID_BBOX and SOLID_BSP entities (ent#8 *2 has WINDOW|ALPHA|TRANSLUCENT) */
+            if (g_dll_ge && g_dll_ge->edicts)
+            {
+                for (i = 1; i < g_dll_ge->num_edicts; i++)
+                {
+                    edict_t *e = dll_ent(g_dll_ge, i);
+                    float tmin = 0.0f, tmax = 1.0f;
+                    int hit_axis = -1, a;
+                    float hit_sign = 0.0f;
+                    qboolean is_alpha_grill;
+                    if (!e->inuse || !e->area.prev || e == passent || (e->solid != SOLID_BBOX && e->solid != SOLID_BSP))
+                        continue;
+                    if (!passent && e->client)
+                        continue; /* Pmove trace ignores players' own SOLID_BBOX */
+                    if (e->solid == SOLID_BSP && e->absmax[0] <= e->absmin[0] && e->absmax[1] <= e->absmin[1])
+                        continue;
+                    if (passent && e->owner == passent)
+                        continue;
+                    is_alpha_grill = (e->model && strcmp(e->model, "*2") == 0) ? true : false;
+                    if (is_alpha_grill && !(contentmask & (CONTENTS_WINDOW | CONTENTS_ALPHA | MASK_PLAYERSOLID)))
+                        continue;
+                    for (a = 0; a < 3; a++)
+                    {
+                        float lo = e->absmin[a] - bmaxs[a];
+                        float hi = e->absmax[a] - bmins[a];
+                        if (fabsf(d[a]) < 1e-6f)
+                        {
+                            if (start[a] < lo || start[a] > hi) { tmin = 2.0f; break; }
+                        }
+                        else
+                        {
+                            float inv = 1.0f / d[a];
+                            float t1 = (lo - start[a]) * inv;
+                            float t2 = (hi - start[a]) * inv;
+                            float sgn = -1.0f;
+                            if (t1 > t2) { float tmp = t1; t1 = t2; t2 = tmp; sgn = 1.0f; }
+                            if (t1 > tmin) { tmin = t1; hit_axis = a; hit_sign = sgn; }
+                            if (t2 < tmax) tmax = t2;
+                            if (tmin > tmax) { tmin = 2.0f; break; }
+                        }
+                    }
+                    if (tmin <= tmax && tmin >= 0.0f && tmin < best_t)
+                    {
+                        best_t = tmin;
+                        best_ent = e;
+                        VectorClear(best_norm);
+                        if (hit_axis >= 0) best_norm[hit_axis] = hit_sign;
+                        best_contents = is_alpha_grill ? (CONTENTS_WINDOW | CONTENTS_ALPHA | CONTENTS_TRANSLUCENT) : CONTENTS_SOLID;
+                    }
+                }
+            }
+        }
+        if (best_ent)
+        {
+            tr.fraction = best_t;
+            tr.endpos[0] = start[0] + d[0] * best_t;
+            tr.endpos[1] = start[1] + d[1] * best_t;
+            tr.endpos[2] = start[2] + d[2] * best_t;
+            VectorCopy(best_norm, tr.plane.normal);
+            tr.contents = best_contents;
+            tr.ent = best_ent;
+        }
+        return tr;
     }
 
     /* Record long MASK_SHOT rays (for sniper spread verification) */
@@ -720,6 +866,49 @@ static void dll_gi_Pmove(pmove_t *pm)
         VectorSet(pm->maxs, 16.0f, 16.0f, 48.0f);
         pm->viewheight = 22.0f;
         pm->s.pm_flags &= ~PMF_DUCKED;
+    }
+    if (g_dll_trace_mode == 3)
+    {
+        /* Faithful PM_ClampAngles + real groundentity trace for live JoyBots breakable test */
+        int k;
+        vec3_t org, down;
+        trace_t tr;
+        for (k = 0; k < 3; k++)
+        {
+            float a = SHORT2ANGLE((short)(pm->cmd.angles[k] + pm->s.delta_angles[k]));
+            if (k == PITCH)
+            {
+                while (a > 180.0f) a -= 360.0f;
+                while (a < -180.0f) a += 360.0f;
+                if (a > 89.0f) a = 89.0f;
+                if (a < -89.0f) a = -89.0f;
+            }
+            pm->viewangles[k] = a;
+        }
+        org[0] = pm->s.origin[0] * 0.125f;
+        org[1] = pm->s.origin[1] * 0.125f;
+        org[2] = pm->s.origin[2] * 0.125f;
+        if (pm->s.pm_type == PM_NORMAL && (pm->cmd.forwardmove != 0 || pm->cmd.sidemove != 0))
+        {
+            float yaw = pm->viewangles[YAW] * (3.14159265358979323846f / 180.0f);
+            float cy = cosf(yaw), sy = sinf(yaw);
+            float dt = (pm->cmd.msec > 0) ? (pm->cmd.msec * 0.001f) : 0.1f;
+            float dx = (cy * pm->cmd.forwardmove + sy * pm->cmd.sidemove) * 0.5f * dt;
+            float dy = (sy * pm->cmd.forwardmove - cy * pm->cmd.sidemove) * 0.5f * dt;
+            vec3_t dst;
+            VectorSet(dst, org[0] + dx, org[1] + dy, org[2]);
+            tr = dll_gi_trace(org, pm->mins, pm->maxs, dst, NULL, MASK_PLAYERSOLID);
+            VectorCopy(tr.endpos, org);
+            pm->s.origin[0] = (short)(org[0] * 8.0f);
+            pm->s.origin[1] = (short)(org[1] * 8.0f);
+        }
+        VectorSet(down, org[0], org[1], org[2] - 2.5f);
+        tr = dll_gi_trace(org, pm->mins, pm->maxs, down, NULL, MASK_PLAYERSOLID);
+        if (tr.fraction < 1.0f && tr.plane.normal[2] >= 0.7f)
+            pm->groundentity = tr.ent ? tr.ent : (g_dll_ge ? g_dll_ge->edicts : NULL);
+        else
+            pm->groundentity = NULL;
+        return;
     }
     if (pm->s.pm_type == PM_NORMAL)
     {
@@ -913,6 +1102,29 @@ static void dll_exec_cmd(game_export_t *ge, edict_t *ent, const char *cmdline)
         g_dll_argc++;
     }
     ge->ClientCommand(ent);
+}
+
+static void dll_exec_svcmd(game_export_t *ge, const char *cmdline)
+{
+    const char *p = cmdline;
+    g_dll_argc = 0;
+    g_dll_args_buf[0] = '\0';
+    while (*p && g_dll_argc < 8)
+    {
+        int len = 0;
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p) break;
+        if (g_dll_argc == 1)
+        {
+            strncpy(g_dll_args_buf, p, sizeof(g_dll_args_buf) - 1);
+            g_dll_args_buf[sizeof(g_dll_args_buf) - 1] = '\0';
+        }
+        while (*p && *p != ' ' && *p != '\t' && len < 127)
+            g_dll_argv_buf[g_dll_argc][len++] = *p++;
+        g_dll_argv_buf[g_dll_argc][len] = '\0';
+        g_dll_argc++;
+    }
+    ge->ServerCommand();
 }
 
 static void dll_step_clients_and_frame(game_export_t *ge, int num_clients, usercmd_t *cmds)
@@ -2400,6 +2612,146 @@ static void run_live_dll_suite(const char *label, const char *dll_path, qboolean
         }
     }
 
+    /* ===== TEST 34 (JoyBots Live DLL): Real vip_felicity_ext_b6.bsp func_explosive Barriers (Round 1 + Round 2 Negative-Health Respawn!) ===== */
+    if (is_joybots_dll)
+    {
+        static const char *felicity_ents =
+            "{\n\"classname\" \"worldspawn\"\n\"message\" \"vip_felicity_unit\"\n}\n"
+            "{\n\"classname\" \"info_player_deathmatch\"\n\"origin\" \"-675 600 24\"\n}\n"
+            "{\n\"classname\" \"info_crash_start\"\n\"origin\" \"-675 600 24\"\n\"angle\" \"90\"\n}\n"
+            "{\n\"classname\" \"info_gang_start\"\n\"origin\" \"-980 1450 624\"\n\"angle\" \"270\"\n}\n"
+            "{\n\"classname\" \"trigger_vip\"\n\"model\" \"*1\"\n\"origin\" \"-675 400 24\"\n}\n"
+            /* Real vip_felicity_ext_b6.bsp ent#8 horizontal floor grill (health=1, dmg=0, spawnflags=8) */
+            "{\n\"classname\" \"func_explosive\"\n\"model\" \"*2\"\n\"health\" \"1\"\n\"spawnflags\" \"8\"\n}\n"
+            /* Real vip_felicity_ext_b6.bsp ent#702 vertical duct grate (health=10, dmg=0) */
+            "{\n\"classname\" \"func_explosive\"\n\"model\" \"*3\"\n\"health\" \"10\"\n}\n";
+        edict_t *cp1 = NULL, *mbot = NULL, *ent8 = NULL, *ent702 = NULL;
+        int round_pass, ticks;
+
+        g_dll_trace_mode = 3;
+        dll_gi_cvar_set("jb_enable", "1");
+        dll_gi_cvar_set("jb_autofill", "0");
+        dll_gi_cvar_set("jb_save_knowledge", "0");
+        dll_gi_cvar_set("jb_explore_pacifist", "0");
+        dll_gi_cvar_set("crash_round_hold", "0");
+        dll_gi_cvar_set("timelimit", "10");
+        dll_gi_cvar_set("map_timelimit", "30");
+
+        ge->SpawnEntities("vip_felicity_unit", (char *)felicity_ents, "");
+        for (i = 0; i < 4; i++) ge->RunFrame();
+
+        for (i = 1; i < ge->num_edicts; i++)
+        {
+            edict_t *e = dll_ent(ge, i);
+            if (!e->inuse || !e->classname || strcmp(e->classname, "func_explosive") != 0)
+                continue;
+            if (e->model && strcmp(e->model, "*2") == 0) ent8 = e;
+            else if (e->model && strcmp(e->model, "*3") == 0) ent702 = e;
+        }
+        assert(ent8 != NULL && ent702 != NULL);
+        assert(ent8->solid == SOLID_BSP && ent8->health == 1 && ent8->takedamage == DAMAGE_YES);
+        assert(ent702->solid == SOLID_BSP && ent702->health == 10 && ent702->takedamage == DAMAGE_YES);
+
+        /* Connect 1 Crash human (slot 0) and spawn 1 live Mafia JoyBot via ServerCommand! */
+        cp1 = dll_ent(ge, 1);
+        dll_connect_client(ge, 0, "CrashVipHost", "");
+        dll_exec_cmd(ge, cp1, "join crash");
+        dll_exec_svcmd(ge, "sv jb_add generic 2 1.2");
+
+        /* Find the live Mafia JoyBot slot */
+        for (i = 2; i <= 8; i++)
+        {
+            edict_t *e = dll_ent(ge, i);
+            if (e->inuse && e->client && e->jb_is_bot) { mbot = e; break; }
+        }
+        assert(mbot != NULL);
+
+        for (round_pass = 1; round_pass <= 2; round_pass++)
+        {
+            float max_pitch_seen = 0.0f;
+
+            /* Wait until MATCH round is active and Mafia JoyBot is spawned with a ready firearm! */
+            for (ticks = 0; ticks < 400; ticks++)
+            {
+                dll_step_clients_and_frame(ge, 1, NULL);
+                if (cp1->playing_ingame == TRUE && mbot->playing_ingame == TRUE &&
+                    mbot->deadflag == DEAD_NO && mbot->client->pers.weapon &&
+                    mbot->client->weaponstate == WEAPON_READY &&
+                    cp1->client->showscores == NO_SCOREBOARD)
+                    break;
+            }
+            assert(cp1->playing_ingame == TRUE && mbot->playing_ingame == TRUE);
+            assert(mbot->client->pers.weapon != NULL);
+
+            if (round_pass == 2)
+            {
+                /* CRITICAL REAL-ENGINE CHECK: Crash 0.6d's respawn_breakables() -> SP_func_explosive()
+                 * MUST have restored solid=SOLID_BSP & takedamage=DAMAGE_YES while leaving NEGATIVE overkill health! */
+                assert(ent8->solid == SOLID_BSP && ent8->takedamage == DAMAGE_YES && ent8->health < 0);
+                assert(ent702->solid == SOLID_BSP && ent702->takedamage == DAMAGE_YES && ent702->health < 0);
+            }
+
+            /* Step past round-hold (10 frames with crash_round_hold=0) */
+            for (ticks = 0; ticks < 16; ticks++)
+                dll_step_clients_and_frame(ge, 1, NULL);
+
+            /* Phase A: Mafia JoyBot standing ON horizontal floor grill ent#8 (-780.5, 1106.5, 627.1)
+             * MUST detect it underfoot, pitch steeply downward (>55 deg old clamp!), shoot, and shatter it! */
+            assert(ent8->solid == SOLID_BSP && ent702->solid == SOLID_BSP);
+            VectorSet(mbot->s.origin, -780.5f, 1106.5f, 627.1f);
+            VectorClear(mbot->velocity);
+            VectorSet(mbot->client->v_angle, 0.0f, 270.0f, 0.0f);
+            mbot->groundentity = ent8;
+            dll_gi_linkentity(mbot);
+
+            for (ticks = 0; ticks < 70 && ent8->solid != SOLID_NOT; ticks++)
+            {
+                /* Keep bot centered above grill if it nudges slightly before braking, simulating standing over the shaft */
+                if (mbot->s.origin[2] < 626.0f) mbot->s.origin[2] = 627.1f;
+                dll_step_clients_and_frame(ge, 1, NULL);
+                if (mbot->client->v_angle[PITCH] > max_pitch_seen)
+                    max_pitch_seen = mbot->client->v_angle[PITCH];
+            }
+            assert(ent8->solid == SOLID_NOT);
+            assert(ent8->health < 0);
+            assert(max_pitch_seen > 55.0f); /* Strictly exceeds old +55 deg breakable pitch clamp! */
+
+            /* Phase B: Mafia JoyBot in front of vertical duct grate ent#702 (-675.5, 1212.0, 624.0)
+             * heading South toward Crash/VIP objective -> MUST aim through duct trim, shoot, and shatter ent#702! */
+            VectorSet(mbot->s.origin, -675.5f, 1212.0f, 624.0f);
+            VectorClear(mbot->velocity);
+            VectorSet(mbot->client->v_angle, 0.0f, 270.0f, 0.0f);
+            mbot->groundentity = ge->edicts;
+            dll_gi_linkentity(mbot);
+
+            for (ticks = 0; ticks < 70 && ent702->solid != SOLID_NOT; ticks++)
+            {
+                dll_step_clients_and_frame(ge, 1, NULL);
+            }
+            assert(ent702->solid == SOLID_NOT);
+            assert(ent702->health < 0);
+
+            if (round_pass == 1)
+            {
+                /* End Round 1 naturally so Crash 0.6d triggers CrashRoundRestart -> respawn_breakables() -> SP_func_explosive()! */
+                cp1->movetype = MOVETYPE_TOSS;
+                cp1->deadflag = DEAD_DEAD;
+                cp1->health = 0;
+                cp1->client->respawn_time = 0.0f;
+                for (ticks = 0; ticks < 150; ticks++)
+                {
+                    dll_step_clients_and_frame(ge, 1, NULL);
+                    if (ent8->solid == SOLID_BSP && ent702->solid == SOLID_BSP)
+                        break;
+                }
+            }
+        }
+
+        g_dll_trace_mode = 0;
+        dll_gi_cvar_set("jb_enable", "0");
+        printf("  [%s] 34 Live JoyBot shatters vip_felicity ent#8 floor grill + ent#702 duct grate in Round 1 AND Round 2 (health<0 respawn!): OK!\n", label);
+    }
+
     ge->Shutdown();
     g_dll_ge = NULL;
     FreeLibrary(hmod);
@@ -2757,6 +3109,405 @@ static trace_t trace_wall_blocks_los(vec3_t start, vec3_t mins, vec3_t maxs, vec
     tr.ent = g_test_world;
     VectorCopy(start, tr.endpos);
     return tr;
+}
+
+/* Faithful Quake2/Kingpin swept-AABB brush intersection helper (with DIST_EPSILON=0.03125f) */
+static qboolean test_clip_aabb(const vec3_t start, const vec3_t mins, const vec3_t maxs,
+                               const vec3_t end, const float box[6],
+                               float *best_t, vec3_t best_norm, qboolean *best_startsolid)
+{
+    float t_enter = -1e9f, t_exit = 1e9f;
+    int hit_axis = -1, a;
+    float hit_sign = 0.0f;
+    qboolean inside_all = true;
+    vec3_t d;
+    float dlen;
+
+    d[0] = end[0] - start[0];
+    d[1] = end[1] - start[1];
+    d[2] = end[2] - start[2];
+    dlen = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+
+    for (a = 0; a < 3; a++)
+    {
+        float lo = box[a]     - (maxs ? maxs[a] : 0.0f);
+        float hi = box[a + 3] - (mins ? mins[a] : 0.0f);
+        if (start[a] <= lo + 1e-4f || start[a] >= hi - 1e-4f)
+            inside_all = false;
+        if (fabsf(d[a]) < 1e-6f)
+        {
+            if (start[a] <= lo + 1e-4f || start[a] >= hi - 1e-4f)
+                return false;
+        }
+        else
+        {
+            float inv = 1.0f / d[a];
+            float t1 = (lo - start[a]) * inv;
+            float t2 = (hi - start[a]) * inv;
+            float sgn = -1.0f;
+            if (t1 > t2) { float tmp = t1; t1 = t2; t2 = tmp; sgn = 1.0f; }
+            if (t1 > t_enter) { t_enter = t1; hit_axis = a; hit_sign = sgn; }
+            if (t2 < t_exit) t_exit = t2;
+            if (t_enter > t_exit)
+                return false;
+        }
+    }
+
+    if (t_enter < 0.0f)
+    {
+        if (!inside_all)
+            return false; /* Grazing outward touch, not penetrating */
+        if (0.0f <= *best_t)
+        {
+            *best_t = 0.0f;
+            *best_startsolid = true;
+            VectorClear(best_norm);
+            if (hit_axis >= 0) best_norm[hit_axis] = hit_sign;
+            return true;
+        }
+        return false;
+    }
+
+    if (t_enter < *best_t && t_enter <= 1.0f)
+    {
+        float t = t_enter;
+        if (dlen > 0.05f)
+        {
+            t -= 0.03125f / dlen;
+            if (t < 0.0f) t = 0.0f;
+        }
+        if (t < *best_t)
+        {
+            *best_t = t;
+            *best_startsolid = false;
+            VectorClear(best_norm);
+            if (hit_axis >= 0) best_norm[hit_axis] = hit_sign;
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Scenario for TEST 32: Exact vip_felicity_ext_b6.bsp roof barriers (ent#8 floor grill + ent#702 duct grate) */
+static edict_t *g_fel_ent8 = NULL;
+static edict_t *g_fel_ent702 = NULL;
+static qboolean g_fel_ent8_pure_alpha = false;
+
+static trace_t trace_vip_felicity_exact(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *passent, int mask)
+{
+    static const float fel_world[][6] = {
+        { -1600.0f,   600.0f, 592.0f,  -807.0f, 1600.0f, 600.0f },
+        {  -807.0f,   600.0f, 592.0f,  -754.0f, 1080.0f, 600.0f },
+        {  -807.0f,  1133.0f, 592.0f,  -754.0f, 1600.0f, 600.0f },
+        {  -754.0f,   600.0f, 592.0f,  -698.0f, 1600.0f, 600.0f },
+        {  -698.0f,   600.0f, 592.0f,  -653.0f, 1133.0f, 600.0f },
+        {  -698.0f,  1186.0f, 592.0f,  -653.0f, 1600.0f, 600.0f },
+        {  -653.0f,   600.0f, 592.0f,   400.0f, 1600.0f, 600.0f },
+        /* Solid duct trim framing ent#702 at X<=-696 and X>=-653 */
+        {  -716.0f,  1184.0f, 592.0f,  -696.0f, 1194.0f, 692.0f },
+        {  -653.0f,  1184.0f, 592.0f,  -632.0f, 1194.0f, 692.0f },
+        /* Bathroom floor below at Z=400 */
+        { -1600.0f,   600.0f, 384.0f,   400.0f, 1600.0f, 400.0f }
+    };
+    trace_t tr;
+    float best_t = 1.0f;
+    vec3_t best_norm = { 0, 0, 0 };
+    qboolean best_ss = false;
+    edict_t *best_ent = NULL;
+    int best_contents = 0;
+    int i;
+    (void)passent;
+
+    memset(&tr, 0, sizeof(tr));
+    tr.fraction = 1.0f;
+    VectorCopy(end, tr.endpos);
+
+    for (i = 0; i < (int)(sizeof(fel_world) / sizeof(fel_world[0])); i++)
+    {
+        if (test_clip_aabb(start, mins, maxs, end, fel_world[i], &best_t, best_norm, &best_ss))
+        {
+            best_ent = g_test_world;
+            best_contents = CONTENTS_SOLID;
+        }
+    }
+    if (g_fel_ent8 && g_fel_ent8->inuse && g_fel_ent8->solid != SOLID_NOT)
+    {
+        qboolean mask_hits = g_fel_ent8_pure_alpha ? ((mask & CONTENTS_ALPHA) != 0)
+                                                   : ((mask & (CONTENTS_WINDOW | CONTENTS_ALPHA | MASK_PLAYERSOLID)) != 0);
+        if (mask_hits)
+        {
+            float box8[6];
+            box8[0] = g_fel_ent8->absmin[0]; box8[1] = g_fel_ent8->absmin[1]; box8[2] = g_fel_ent8->absmin[2];
+            box8[3] = g_fel_ent8->absmax[0]; box8[4] = g_fel_ent8->absmax[1]; box8[5] = g_fel_ent8->absmax[2];
+            if (test_clip_aabb(start, mins, maxs, end, box8, &best_t, best_norm, &best_ss))
+            {
+                best_ent = g_fel_ent8;
+                best_contents = g_fel_ent8_pure_alpha ? CONTENTS_ALPHA
+                                                      : (CONTENTS_WINDOW | CONTENTS_ALPHA | CONTENTS_TRANSLUCENT);
+            }
+        }
+    }
+    if (g_fel_ent702 && g_fel_ent702->inuse && g_fel_ent702->solid != SOLID_NOT &&
+        (mask & (MASK_SHOT | MASK_SOLID | MASK_PLAYERSOLID)))
+    {
+        float box702[6];
+        box702[0] = g_fel_ent702->absmin[0]; box702[1] = g_fel_ent702->absmin[1]; box702[2] = g_fel_ent702->absmin[2];
+        box702[3] = g_fel_ent702->absmax[0]; box702[4] = g_fel_ent702->absmax[1]; box702[5] = g_fel_ent702->absmax[2];
+        if (test_clip_aabb(start, mins, maxs, end, box702, &best_t, best_norm, &best_ss))
+        {
+            best_ent = g_fel_ent702;
+            best_contents = CONTENTS_SOLID;
+        }
+    }
+    if (best_ent)
+    {
+        tr.fraction = best_t;
+        tr.startsolid = best_ss;
+        tr.allsolid = best_ss;
+        tr.endpos[0] = start[0] + (end[0] - start[0]) * best_t;
+        tr.endpos[1] = start[1] + (end[1] - start[1]) * best_t;
+        tr.endpos[2] = start[2] + (end[2] - start[2]) * best_t;
+        VectorCopy(best_norm, tr.plane.normal);
+        tr.contents = best_contents;
+        tr.ent = best_ent;
+    }
+    return tr;
+}
+
+/* Scenario for TEST 33: Exact bom_550hope.bsp HatchBasement Ladder #3 (b#1527) + 3-sided guardrails + 80x80 hatch hole */
+static trace_t trace_bom_550hope_ladder(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *passent, int mask)
+{
+    /* Exact extracted BSP brush coordinates from bom_550hope.bsp around b#1527 */
+    static const float hope_ladder[6] = { -722.0f, 453.0f, -224.0f, -686.0f, 454.0f, 12.0f };
+    static const float hope_solid[][6] = {
+        /* Basement floor at Z=-288 */
+        { -1200.0f,   0.0f, -320.0f,  -200.0f, 900.0f, -288.0f },
+        /* Solid vertical ladder side rails b#1387 / b#1388 (float 64u above basement floor at Z=-224!) */
+        {  -722.0f, 454.0f, -224.0f,  -720.0f, 462.0f,   16.0f },
+        {  -688.0f, 454.0f, -224.0f,  -686.0f, 462.0f,   16.0f },
+        /* Top curved handles b#1389..1394 (32u spacing = 0u clearance for 32u player!) */
+        {  -722.0f, 454.0f,    0.0f,  -720.0f, 486.0f,   22.0f },
+        {  -688.0f, 454.0f,    0.0f,  -686.0f, 486.0f,   22.0f },
+        /* Street floor slab Z=[-32, 0] surrounding 80x80 open hatch hole X=(-744,-664), Y=(384,464) */
+        { -1200.0f,   0.0f,  -32.0f,  -744.0f, 900.0f,    0.0f }, /* West slab */
+        {  -664.0f,   0.0f,  -32.0f,  -200.0f, 900.0f,    0.0f }, /* East slab */
+        {  -744.0f,   0.0f,  -32.0f,  -664.0f, 384.0f,    0.0f }, /* South slab (open exit!) */
+        {  -744.0f, 464.0f,  -32.0f,  -664.0f, 900.0f,    0.0f }, /* North slab */
+        /* 3-sided solid guardrails around hatch (West, East, North; South Y<384 is open!) */
+        {  -752.0f, 384.0f,    0.0f,  -748.0f, 470.0f,   48.0f }, /* West guardrail (leaves 4u rim X=[-748,-744]) */
+        {  -660.0f, 384.0f,    0.0f,  -656.0f, 470.0f,   48.0f }, /* East guardrail (leaves 4u rim X=[-664,-660]) */
+        {  -752.0f, 468.0f,    0.0f,  -656.0f, 472.0f,   48.0f }, /* North guardrail (15u behind ladder face!) */
+        /* Solid North building wall behind hatch */
+        { -1200.0f, 496.0f,  -32.0f,  -200.0f, 520.0f,  160.0f }
+    };
+    trace_t tr;
+    float best_t = 1.0f;
+    vec3_t best_norm = { 0, 0, 0 };
+    qboolean best_ss = false;
+    int best_contents = 0;
+    int i;
+    (void)passent;
+
+    memset(&tr, 0, sizeof(tr));
+    tr.fraction = 1.0f;
+    VectorCopy(end, tr.endpos);
+
+    if (mask & (MASK_SOLID | MASK_PLAYERSOLID | MASK_SHOT | MASK_OPAQUE))
+    {
+        for (i = 0; i < (int)(sizeof(hope_solid) / sizeof(hope_solid[0])); i++)
+        {
+            if (test_clip_aabb(start, mins, maxs, end, hope_solid[i], &best_t, best_norm, &best_ss))
+                best_contents = CONTENTS_SOLID;
+        }
+    }
+    if (mask & CONTENTS_LADDER)
+    {
+        if (test_clip_aabb(start, mins, maxs, end, hope_ladder, &best_t, best_norm, &best_ss))
+            best_contents = CONTENTS_LADDER;
+    }
+    if (best_contents)
+    {
+        tr.fraction = best_t;
+        tr.startsolid = best_ss;
+        tr.allsolid = best_ss;
+        tr.endpos[0] = start[0] + (end[0] - start[0]) * best_t;
+        tr.endpos[1] = start[1] + (end[1] - start[1]) * best_t;
+        tr.endpos[2] = start[2] + (end[2] - start[2]) * best_t;
+        VectorCopy(best_norm, tr.plane.normal);
+        tr.contents = best_contents;
+        tr.ent = g_test_world;
+    }
+    return tr;
+}
+
+/* Faithful Kingpin Pmove ladder + step-slide simulator (matches pmove_response.c & pmove_locomotion.c) */
+static void sim_kp_pmove_step(edict_t *ent, const vec3_t angles, const usercmd_t *cmd, float dt, qboolean *out_on_ladder)
+{
+    vec3_t flat_fwd, right, check_end, wishvel, step_up, step_fwd, step_dn;
+    float yaw = angles[YAW] * (3.14159265358979323846f / 180.0f);
+    float cy = cosf(yaw), sy = sinf(yaw);
+    qboolean on_ladder = false;
+    trace_t tr;
+
+    /* Crouch / stand hull update */
+    VectorSet(ent->mins, -16.0f, -16.0f, -24.0f);
+    if (cmd->upmove < 0)
+    {
+        VectorSet(ent->maxs, 16.0f, 16.0f, 24.0f);
+        ent->client->ps.pmove.pm_flags |= PMF_DUCKED;
+    }
+    else
+    {
+        vec3_t stand_max = { 16.0f, 16.0f, 48.0f };
+        tr = gi.trace(ent->s.origin, ent->mins, stand_max, ent->s.origin, ent, MASK_PLAYERSOLID);
+        if (!tr.startsolid)
+        {
+            VectorCopy(stand_max, ent->maxs);
+            ent->client->ps.pmove.pm_flags &= ~PMF_DUCKED;
+        }
+    }
+
+    flat_fwd[0] = cy; flat_fwd[1] = sy; flat_fwd[2] = 0.0f;
+    right[0] = sy; right[1] = -cy; right[2] = 0.0f;
+
+    /* PM_CheckSpecialMovement: 1.0u trace along flatforward for CONTENTS_LADDER */
+    VectorMA(ent->s.origin, 1.0f, flat_fwd, check_end);
+    tr = gi.trace(ent->s.origin, ent->mins, ent->maxs, check_end, ent, MASK_PLAYERSOLID | CONTENTS_LADDER);
+    if (tr.fraction < 1.0f && (tr.contents & CONTENTS_LADDER))
+        on_ladder = true;
+    if (out_on_ladder) *out_on_ladder = on_ladder;
+
+    if (on_ladder)
+    {
+        float fscale = (float)cmd->forwardmove * 0.75f;
+        float sscale = (float)cmd->sidemove * 0.75f;
+        wishvel[0] = flat_fwd[0] * fscale + right[0] * sscale;
+        wishvel[1] = flat_fwd[1] * fscale + right[1] * sscale;
+        /* kp_pmove_add_currents: clamp horizontal ladder speed to +-25 u/s */
+        if (wishvel[0] >  25.0f) wishvel[0] =  25.0f;
+        if (wishvel[0] < -25.0f) wishvel[0] = -25.0f;
+        if (wishvel[1] >  25.0f) wishvel[1] =  25.0f;
+        if (wishvel[1] < -25.0f) wishvel[1] = -25.0f;
+
+        if (cmd->upmove > 0)
+            wishvel[2] = 200.0f;
+        else if (cmd->upmove < 0)
+            wishvel[2] = -200.0f;
+        else if (cmd->forwardmove > 0 && angles[PITCH] <= -15.0f)
+            wishvel[2] = 200.0f;
+        else if (cmd->forwardmove > 0 && angles[PITCH] >= 15.0f)
+            wishvel[2] = -200.0f;
+        else
+            wishvel[2] = 0.0f;
+
+        ent->velocity[0] = wishvel[0];
+        ent->velocity[1] = wishvel[1];
+        /* Active vertical braking at 800*dt toward wishvel[2] */
+        if (ent->velocity[2] < wishvel[2])
+        {
+            ent->velocity[2] += 800.0f * dt;
+            if (ent->velocity[2] > wishvel[2]) ent->velocity[2] = wishvel[2];
+        }
+        else if (ent->velocity[2] > wishvel[2])
+        {
+            ent->velocity[2] -= 800.0f * dt;
+            if (ent->velocity[2] < wishvel[2]) ent->velocity[2] = wishvel[2];
+        }
+    }
+    else
+    {
+        float maxspd = (ent->client->ps.pmove.pm_flags & PMF_DUCKED) ? 150.0f : 300.0f;
+        float fm = (float)cmd->forwardmove, sm = (float)cmd->sidemove;
+        float mag = sqrtf(fm * fm + sm * sm);
+        if (mag > maxspd) { fm *= maxspd / mag; sm *= maxspd / mag; }
+        if (ent->groundentity)
+        {
+            ent->velocity[0] = flat_fwd[0] * fm + right[0] * sm;
+            ent->velocity[1] = flat_fwd[1] * fm + right[1] * sm;
+            if (cmd->upmove > 0)
+            {
+                ent->velocity[2] = 270.0f;
+                ent->groundentity = NULL;
+            }
+        }
+        else
+        {
+            /* Air control + gravity */
+            ent->velocity[0] += (flat_fwd[0] * fm + right[0] * sm - ent->velocity[0]) * 0.25f;
+            ent->velocity[1] += (flat_fwd[1] * fm + right[1] * sm - ent->velocity[1]) * 0.25f;
+            ent->velocity[2] -= 800.0f * dt;
+        }
+    }
+
+    /* Sub-stepped slide + 18u STEPSIZE lift (matches kp_pmove_step_slide) */
+    {
+        vec3_t start_pos, dst, clipped_vel;
+        int iter;
+        float time_left = dt;
+        VectorCopy(ent->s.origin, start_pos);
+        VectorCopy(ent->velocity, clipped_vel);
+
+        /* Direct slide move */
+        for (iter = 0; iter < 3 && time_left > 1e-4f; iter++)
+        {
+            VectorMA(ent->s.origin, time_left, clipped_vel, dst);
+            tr = gi.trace(ent->s.origin, ent->mins, ent->maxs, dst, ent, MASK_PLAYERSOLID);
+            VectorCopy(tr.endpos, ent->s.origin);
+            if (tr.fraction >= 1.0f) break;
+            time_left *= (1.0f - tr.fraction);
+            {
+                float backoff = DotProduct(clipped_vel, tr.plane.normal);
+                if (backoff < 0.0f)
+                {
+                    clipped_vel[0] -= tr.plane.normal[0] * backoff;
+                    clipped_vel[1] -= tr.plane.normal[1] * backoff;
+                    clipped_vel[2] -= tr.plane.normal[2] * backoff;
+                }
+            }
+        }
+
+        /* Try 18u step-up if horizontal motion was blocked (e.g. stepping from ladder onto top floor rim!) */
+        {
+            float direct_xy = sqrtf((ent->s.origin[0] - start_pos[0]) * (ent->s.origin[0] - start_pos[0]) +
+                                    (ent->s.origin[1] - start_pos[1]) * (ent->s.origin[1] - start_pos[1]));
+            float want_xy = sqrtf(ent->velocity[0] * ent->velocity[0] + ent->velocity[1] * ent->velocity[1]) * dt;
+            if (want_xy > 0.5f && direct_xy < want_xy * 0.85f)
+            {
+                VectorCopy(start_pos, step_up);
+                step_up[2] += 18.0f;
+                tr = gi.trace(start_pos, ent->mins, ent->maxs, step_up, ent, MASK_PLAYERSOLID);
+                VectorCopy(tr.endpos, step_up);
+                VectorSet(step_fwd, step_up[0] + ent->velocity[0] * dt, step_up[1] + ent->velocity[1] * dt, step_up[2]);
+                tr = gi.trace(step_up, ent->mins, ent->maxs, step_fwd, ent, MASK_PLAYERSOLID);
+                VectorCopy(tr.endpos, step_fwd);
+                VectorSet(step_dn, step_fwd[0], step_fwd[1], step_fwd[2] - 18.0f);
+                tr = gi.trace(step_fwd, ent->mins, ent->maxs, step_dn, ent, MASK_PLAYERSOLID);
+                {
+                    float step_xy = sqrtf((tr.endpos[0] - start_pos[0]) * (tr.endpos[0] - start_pos[0]) +
+                                          (tr.endpos[1] - start_pos[1]) * (tr.endpos[1] - start_pos[1]));
+                    if (step_xy > direct_xy + 0.25f)
+                        VectorCopy(tr.endpos, ent->s.origin);
+                }
+            }
+        }
+        VectorCopy(clipped_vel, ent->velocity);
+    }
+
+    /* Ground categorization */
+    {
+        vec3_t down;
+        VectorSet(down, ent->s.origin[0], ent->s.origin[1], ent->s.origin[2] - 0.5f);
+        tr = gi.trace(ent->s.origin, ent->mins, ent->maxs, down, ent, MASK_PLAYERSOLID);
+        if (tr.fraction < 1.0f && tr.plane.normal[2] >= 0.7f && ent->velocity[2] <= 50.0f)
+        {
+            ent->groundentity = tr.ent ? tr.ent : g_test_world;
+            if (ent->velocity[2] < 0.0f) ent->velocity[2] = 0.0f;
+        }
+        else
+        {
+            ent->groundentity = NULL;
+        }
+    }
 }
 
 int main(void)
@@ -3276,17 +4027,27 @@ int main(void)
         assert(fabsf(aim_ctr[0] - 104.0f) < 10.0f);
         assert(fabsf(aim_ctr[2] - 25.0f) < 10.0f);
 
-        /* Non-damageable or already broken func_explosive is ignored */
+        /* Non-damageable, broken (SOLID_NOT), or hidden (SVF_NOCLIENT) func_explosive is ignored */
         exp_ent->takedamage = DAMAGE_NO;
         assert(JB_NavFindBlockingBreakableEx(cm1, &jb_bots[0], steer_dir, NULL, &found_ent, aim_ctr) == false);
         exp_ent->takedamage = DAMAGE_YES;
-        exp_ent->health = 0;
+        exp_ent->solid = SOLID_NOT;
         assert(JB_NavFindBlockingBreakableEx(cm1, &jb_bots[0], steer_dir, NULL, &found_ent, aim_ctr) == false);
+        exp_ent->solid = SOLID_BSP;
+        exp_ent->svflags = SVF_NOCLIENT;
+        assert(JB_NavFindBlockingBreakableEx(cm1, &jb_bots[0], steer_dir, NULL, &found_ent, aim_ctr) == false);
+
+        /* Crash 0.6d Round 2+ respawned func_explosive retains negative overkill health while SOLID_BSP + DAMAGE_YES:
+         * MUST STILL BE DETECTED so bots shoot barriers in Round 2+! */
+        exp_ent->svflags = 0;
+        exp_ent->health = -34;
+        assert(JB_NavFindBlockingBreakableEx(cm1, &jb_bots[0], steer_dir, NULL, &found_ent, aim_ctr) == true);
+        assert(found_ent == exp_ent);
 
         g_test_explosive = NULL;
         mock_trace_hook = NULL;
     }
-    printf("  12 func_explosive low/high blocker detection & center aiming verified: OK!\n");
+    printf("  12 func_explosive low/high blocker detection, broken states & Round-2+ negative-health respawn: OK!\n");
 
     printf("\n=== TEST 13: Crash Team-Skin Consistency (Team 1 = 056 057, Team 2 = 031 031) ===\n");
     {
@@ -3971,12 +4732,294 @@ int main(void)
         printf("  22 jb_crash_bot_vip & jb_crash_bot_bomb (0/1 with humans & 0-human fallback): OK!\n");
     }
 
+    printf("\n=== TEST 32: vip_felicity_ext_b6.bsp Exact func_explosive Barriers (ent#8 Floor Grill & ent#702 Duct Grate) ===\n");
+    {
+        static jb_node_t fel_nodes[4];
+        edict_t *mb, *ent8, *ent702, *found_ent = NULL;
+        vec3_t steer_dir, aim_ctr, eye, dir_b, ang_b;
+        int t;
+
+        memset(mock_edicts, 0, sizeof(mock_edicts));
+        memset(&jb_nav, 0, sizeof(jb_nav));
+        memset(&level, 0, sizeof(level));
+        globals.num_edicts = 48;
+        level.crash_gametype = VIP_MAP;
+        level.time = 400.0f;
+
+        /* Exact extracted BSP brush bounds from vip_felicity_ext_b6.bsp */
+        ent8 = &mock_edicts[20];
+        ent8->inuse = true;
+        ent8->classname = "func_explosive";
+        ent8->solid = SOLID_BSP;
+        ent8->takedamage = DAMAGE_YES;
+        ent8->health = 1;
+        ent8->dmg = 0;
+        VectorSet(ent8->absmin, -807.0f, 1080.0f, 599.0f);
+        VectorSet(ent8->absmax, -754.0f, 1133.0f, 603.0f);
+
+        ent702 = &mock_edicts[21];
+        ent702->inuse = true;
+        ent702->classname = "func_explosive";
+        ent702->solid = SOLID_BSP;
+        ent702->takedamage = DAMAGE_YES;
+        ent702->health = 10;
+        ent702->dmg = 0;
+        VectorSet(ent702->absmin, -698.0f, 1186.0f, 592.0f);
+        VectorSet(ent702->absmax, -653.0f, 1190.0f, 692.0f);
+
+        g_fel_ent8 = ent8;
+        g_fel_ent702 = ent702;
+        g_fel_ent8_pure_alpha = false;
+        mock_trace_hook = trace_vip_felicity_exact;
+
+        /* Exact live .jbk nodes from vip_felicity_ext_b6.jbk: N149 above ent#8 -> N144 bathroom floor below */
+        memset(fel_nodes, 0, sizeof(fel_nodes));
+        VectorSet(fel_nodes[0].origin, -764.8f, 1132.4f, 627.1f); /* N149 */
+        VectorSet(fel_nodes[1].origin, -776.2f, 1116.9f, 423.1f); /* N144 drop target */
+        VectorSet(fel_nodes[2].origin, -679.9f, 1193.0f, 616.1f); /* N259 front of ent#702 */
+        VectorSet(fel_nodes[3].origin, -679.9f, 1149.1f, 423.1f); /* N260 behind ent#702 */
+        jb_nav.nodes = fel_nodes;
+        jb_nav.num_nodes = 4;
+
+        /* 32A: Bot standing dead-center ON horizontal floor grill ent#8 with ZERO horizontal steer_dir! */
+        mb = setup_player(0, 2, true, CRASH_NORMAL, -780.5f, 1106.5f, 627.1f);
+        mb->groundentity = ent8;
+        jb_bots[0].path[0] = 1; jb_bots[0].path_len = 1; jb_bots[0].path_idx = 0;
+        VectorCopy(fel_nodes[1].origin, jb_bots[0].goal_pos);
+        VectorClear(steer_dir);
+
+        assert(JB_NavFindBlockingBreakableEx(mb, &jb_bots[0], steer_dir, NULL, &found_ent, aim_ctr) == true);
+        assert(found_ent == ent8);
+        assert(aim_ctr[0] >= -807.0f && aim_ctr[0] <= -754.0f);
+        assert(aim_ctr[1] >= 1080.0f && aim_ctr[1] <= 1133.0f);
+        assert(fabsf(aim_ctr[2] - 601.0f) <= 6.0f);
+
+        /* Pure CONTENTS_ALPHA grill + Crash Round 2+ negative overkill health (-34) STILL detected! */
+        g_fel_ent8_pure_alpha = true;
+        ent8->health = -34;
+        found_ent = NULL;
+        assert(JB_NavFindBlockingBreakableEx(mb, &jb_bots[0], steer_dir, NULL, &found_ent, aim_ctr) == true);
+        assert(found_ent == ent8);
+
+        /* Verify steep downward aim pitch (>78 deg old clamp, >55 deg old gaze clamp!) reaches ent#8 underfoot! */
+        VectorCopy(mb->s.origin, eye); eye[2] += 22.0f;
+        VectorSubtract(aim_ctr, eye, dir_b);
+        vectoangles(dir_b, ang_b);
+        while (ang_b[PITCH] > 180.0f) ang_b[PITCH] -= 360.0f;
+        assert(ang_b[PITCH] >= 80.0f); /* Straight-down floor grill requires >= 80 deg pitch! */
+        VectorSet(jb_bots[0].cur_angles, 0.0f, 0.0f, 0.0f);
+        VectorSet(jb_bots[0].ideal_angles, ang_b[PITCH] > 86.0f ? 86.0f : ang_b[PITCH], ang_b[YAW], 0.0f);
+        for (t = 0; t < 10; t++)
+            JB_SmoothAnglesEx(&jb_bots[0], 0.1f, JB_GAZE_COMBAT, 600.0f);
+        assert(jb_bots[0].cur_angles[PITCH] >= 82.0f); /* Cleared both old +55 and +78 clamps! */
+
+        /* Also works from N149 lip (-764.8, 1132.4, 627.1) NOT standing directly on ent#8 (groundentity = world)! */
+        VectorSet(mb->s.origin, -764.8f, 1132.4f, 627.1f);
+        mb->groundentity = g_test_world;
+        VectorSet(steer_dir, -0.59f, -0.80f, 0.0f);
+        found_ent = NULL;
+        assert(JB_NavFindBlockingBreakableEx(mb, &jb_bots[0], steer_dir, NULL, &found_ent, aim_ctr) == true);
+        assert(found_ent == ent8);
+
+        /* Broken ent#8 (SOLID_NOT + DAMAGE_NO) is cleanly ignored */
+        ent8->solid = SOLID_NOT;
+        ent8->takedamage = DAMAGE_NO;
+        assert(JB_NavFindBlockingBreakableEx(mb, &jb_bots[0], steer_dir, NULL, &found_ent, aim_ctr) == false);
+
+        /* 32B: Framed vertical duct grate ent#702 from N259 AND oblique angle (-642, 1216, 616) in Round 1 & Round 2+! */
+        VectorSet(mb->s.origin, -642.0f, 1216.0f, 616.0f);
+        mb->groundentity = g_test_world;
+        jb_bots[0].path[0] = 3; jb_bots[0].path_len = 1; jb_bots[0].path_idx = 0;
+        VectorCopy(fel_nodes[3].origin, jb_bots[0].goal_pos);
+        VectorSet(steer_dir, -0.49f, -0.87f, 0.0f);
+
+        ent702->health = 10;
+        found_ent = NULL;
+        assert(JB_NavFindBlockingBreakableEx(mb, &jb_bots[0], steer_dir, NULL, &found_ent, aim_ctr) == true);
+        assert(found_ent == ent702);
+        {
+            trace_t tr_los;
+            VectorCopy(mb->s.origin, eye); eye[2] += 22.0f;
+            tr_los = gi.trace(eye, vec3_origin, vec3_origin, aim_ctr, mb, MASK_SHOT | MASK_ALPHA);
+            assert(tr_los.ent == ent702); /* Clear inset aim point avoids flanking solid duct trim! */
+        }
+        ent702->health = -25; /* Round 2+ respawned negative overkill health! */
+        found_ent = NULL;
+        assert(JB_NavFindBlockingBreakableEx(mb, &jb_bots[0], steer_dir, NULL, &found_ent, aim_ctr) == true);
+        assert(found_ent == ent702);
+
+        g_fel_ent8 = NULL;
+        g_fel_ent702 = NULL;
+        g_fel_ent8_pure_alpha = false;
+        mock_trace_hook = NULL;
+        jb_nav.nodes = NULL;
+        jb_nav.num_nodes = 0;
+        printf("  32 vip_felicity_ext_b6 ent#8 floor grill (pure ALPHA, 85deg pitch, R2 health<0) & ent#702 framed duct grate: OK!\n");
+    }
+
+    printf("\n=== TEST 33: bom_550hope.bsp Exact HatchBasement Ladder #3 (b#1527) Closed-Loop Climb & Guardrail Dismount ===\n");
+    {
+        static jb_node_t hope_nodes[6];
+        edict_t *lb;
+        vec3_t wish_out, lad_dir;
+        jb_ladder_info_t lp;
+        int tick;
+        qboolean reached_top = false, exited_hatch = false, fell_back = false;
+
+        memset(mock_edicts, 0, sizeof(mock_edicts));
+        memset(&jb_nav, 0, sizeof(jb_nav));
+        memset(&level, 0, sizeof(level));
+        globals.num_edicts = 48;
+        level.crash_gametype = BOMB_MAP;
+        level.time = 500.0f;
+        mock_trace_hook = trace_bom_550hope_ladder;
+
+        /* Exact real .jbk ladder nodes from vps_bom_550hope.jbk (including off-center N374 and direct N371->N370 over hatch hole!) */
+        memset(hope_nodes, 0, sizeof(hope_nodes));
+        VectorSet(hope_nodes[0].origin, -718.0f, 406.0f, -264.0f); hope_nodes[0].type = JB_NODE_WALK;   /* Basement approach */
+        VectorSet(hope_nodes[1].origin, -730.0f, 421.0f, -153.0f); hope_nodes[1].type = JB_NODE_LADDER; /* Real off-center N374! */
+        VectorSet(hope_nodes[2].origin, -704.0f, 437.0f,  -70.0f); hope_nodes[2].type = JB_NODE_LADDER; /* Mid-shaft N373 */
+        VectorSet(hope_nodes[3].origin, -704.0f, 437.0f,   24.0f); hope_nodes[3].type = JB_NODE_LADDER; /* Top N371 */
+        VectorSet(hope_nodes[4].origin, -702.0f, 296.0f,   24.0f); hope_nodes[4].type = JB_NODE_WALK;   /* Street N370 (direct across hole!) */
+        jb_nav.nodes = hope_nodes;
+        jb_nav.num_nodes = 5;
+
+        /* 33A: Approaching floating ladder (Z=-224, 64u off floor) MUST NOT trigger auto-crouch crawl-under! */
+        lb = setup_player(0, 1, true, CRASH_NORMAL, -704.0f, 404.0f, -264.0f);
+        jb_bots[0].cur_angles[YAW] = 90.0f;
+        jb_bots[0].path[0] = 1; jb_bots[0].path[1] = 2; jb_bots[0].path[2] = 3; jb_bots[0].path[3] = 4;
+        jb_bots[0].path_len = 4; jb_bots[0].path_idx = 0;
+        VectorCopy(hope_nodes[4].origin, jb_bots[0].goal_pos);
+        memset(&ucmd, 0, sizeof(ucmd));
+        JB_NavSteer(lb, &jb_bots[0], 0.1f, hope_nodes[1].origin, true, &ucmd, wish_out);
+        assert(ucmd.upmove >= 0); /* NEVER ducks under the 64u floating ladder! */
+
+        /* 33B: Off-center West edge (-732, 437, -264) MUST pick broad +Y face (0,1,0) over 1u +X razor edge, with East lat_corr! */
+        VectorSet(lb->s.origin, -732.0f, 437.0f, -264.0f);
+        assert(jb_probe_ladder_info(lb, true, &lp) == true);
+        assert(lp.ladder_dir[1] > 0.9f && fabsf(lp.ladder_dir[0]) < 0.1f); /* Broad +Y face, NOT 1u +X side edge! */
+        assert(lp.thin_side_only == false);
+        /* tang = (-ldir.y, ldir.x) = (-1, 0) West -> tang * lat_corr must push +X East toward ladder center X=-704! */
+        assert((-lp.ladder_dir[1] * lp.lat_corr) > 0.25f);
+
+        /* 33C: Full closed-loop 10Hz Kingpin Pmove climb from basement (-718, 406, -264) through off-center N374,
+         * top blocked-North-guardrail side-dismount onto 4u rim, and shaft-avoiding exit South to street N370! */
+        lb = setup_player(0, 1, true, CRASH_NORMAL, -718.0f, 406.0f, -264.0f);
+        jb_bots[0].cur_angles[YAW] = 90.0f;
+        jb_bots[0].cur_angles[PITCH] = 0.0f;
+        jb_bots[0].path[0] = 1; jb_bots[0].path[1] = 2; jb_bots[0].path[2] = 3; jb_bots[0].path[3] = 4;
+        jb_bots[0].path_len = 4; jb_bots[0].path_idx = 0;
+        VectorCopy(hope_nodes[4].origin, jb_bots[0].goal_pos);
+
+        for (tick = 0; tick < 160; tick++)
+        {
+            vec3_t cur_wp;
+            int wp_idx = jb_bots[0].path[jb_bots[0].path_idx];
+            qboolean on_lad_pm = false;
+            float turn_spd;
+            int gmode;
+
+            level.time += 0.1f;
+            VectorCopy(hope_nodes[wp_idx].origin, cur_wp);
+
+            /* Match jb_brain.c waypoint advancement (including off-center ladder node pass-through!) */
+            while (jb_bots[0].path_idx < jb_bots[0].path_len - 1)
+            {
+                int ni = jb_bots[0].path[jb_bots[0].path_idx];
+                float dx = hope_nodes[ni].origin[0] - lb->s.origin[0];
+                float dy = hope_nodes[ni].origin[1] - lb->s.origin[1];
+                float dz = hope_nodes[ni].origin[2] - lb->s.origin[2];
+                float d2d = sqrtf(dx * dx + dy * dy);
+                qboolean is_lad = (hope_nodes[ni].type == JB_NODE_LADDER) ? true : false;
+                qboolean on_lad_recent = (jb_bots[0].ladder_time > 0.0f && (level.time - jb_bots[0].ladder_time) <= 0.25f) ? true : false;
+                float r2d = (is_lad && on_lad_recent) ? 44.0f : 34.0f;
+                float rz  = is_lad ? 26.0f : 52.0f;
+                qboolean passed_lad_z = false;
+                if (is_lad && on_lad_recent && d2d < 64.0f)
+                {
+                    int nnext = jb_bots[0].path[jb_bots[0].path_idx + 1];
+                    float nz = hope_nodes[nnext].origin[2];
+                    if (nz > hope_nodes[ni].origin[2] + 8.0f && lb->s.origin[2] >= hope_nodes[ni].origin[2] - 12.0f)
+                        passed_lad_z = true;
+                    else if (fabsf(nz - hope_nodes[ni].origin[2]) <= 36.0f && lb->s.origin[2] >= hope_nodes[ni].origin[2] - 6.0f)
+                        passed_lad_z = true;
+                }
+                if ((d2d < r2d && fabsf(dz) < rz) || passed_lad_z)
+                {
+                    jb_bots[0].prev_node = ni;
+                    jb_bots[0].path_idx++;
+                    VectorCopy(hope_nodes[jb_bots[0].path[jb_bots[0].path_idx]].origin, cur_wp);
+                }
+                else
+                    break;
+            }
+
+            memset(&ucmd, 0, sizeof(ucmd));
+            JB_NavSteer(lb, &jb_bots[0], 0.1f, cur_wp, true, &ucmd, wish_out);
+
+            /* Match jb_update_gaze speed mode: JB_GAZE_COMBAT on active ladder, JB_GAZE_ALERT during ladder approach/grace */
+            if (jb_bots[0].ladder_time > 0.0f && (level.time - jb_bots[0].ladder_time) <= 0.05f)
+            {
+                gmode = JB_GAZE_COMBAT;
+                turn_spd = 520.0f;
+            }
+            else
+            {
+                float wy = JB_AngleMod(vectoyaw(wish_out));
+                jb_bots[0].ideal_angles[YAW] = wy;
+                jb_bots[0].ideal_angles[PITCH] = 0.0f;
+                gmode = JB_GAZE_ALERT;
+                turn_spd = 420.0f;
+            }
+            JB_SmoothAnglesEx(&jb_bots[0], 0.1f, gmode, turn_spd);
+
+            /* Project world-space move intent onto current facing angles just like JB_NavSteer/ClientThink */
+            sim_kp_pmove_step(lb, jb_bots[0].cur_angles, &ucmd, 0.1f, &on_lad_pm);
+
+            if (lb->groundentity && lb->s.origin[2] >= 23.5f)
+                reached_top = true;
+            if (reached_top && lb->s.origin[2] < -40.0f)
+                fell_back = true;
+            if (reached_top && lb->groundentity && lb->s.origin[2] >= 23.5f && lb->s.origin[1] <= 340.0f)
+            {
+                exited_hatch = true;
+                break;
+            }
+        }
+        assert(reached_top == true);
+        assert(fell_back == false); /* NEVER overshoots top or walks diagonally back into 288u hatch hole! */
+        assert(exited_hatch == true);
+        assert(jb_bots[0].escape_until <= level.time);
+
+        /* 33D: Razor side-edge wrap-around (-738.5, 453.5, -264) & back-rail approach (-704, 478, -264) */
+        lb = setup_player(0, 1, true, CRASH_NORMAL, -738.5f, 453.5f, -264.0f);
+        jb_bots[0].cur_angles[YAW] = 0.0f;
+        jb_bots[0].path[0] = 3; jb_bots[0].path_len = 1; jb_bots[0].path_idx = 0;
+        memset(&ucmd, 0, sizeof(ucmd));
+        JB_NavSteer(lb, &jb_bots[0], 0.1f, hope_nodes[3].origin, true, &ucmd, wish_out);
+        assert(jb_probe_ladder_info(lb, true, &lp) == true && lp.thin_side_only == true);
+        assert(wish_out[1] < -0.2f); /* Wraps cleanly South toward front face instead of climbing 1u edge! */
+        (void)lad_dir;
+
+        lb = setup_player(0, 1, true, CRASH_NORMAL, -700.0f, 478.0f, -264.0f);
+        jb_bots[0].cur_angles[YAW] = 270.0f;
+        jb_bots[0].path[0] = 1; jb_bots[0].path_len = 1; jb_bots[0].path_idx = 0;
+        memset(&ucmd, 0, sizeof(ucmd));
+        JB_NavSteer(lb, &jb_bots[0], 0.1f, hope_nodes[1].origin, true, &ucmd, wish_out);
+        assert(fabsf(wish_out[0]) > 0.25f); /* Back-of-ladder feelers route laterally around solid back rails! */
+
+        mock_trace_hook = NULL;
+        jb_nav.nodes = NULL;
+        jb_nav.num_nodes = 0;
+        printf("  33 bom_550hope b#1527 floating ladder (no crawl-under, broad +Y lock, guardrail rim dismount & hole exit): OK!\n");
+    }
+
 #ifdef _WIN32
-    printf("\n=== TESTS 23-31: Live GetGameAPI End-to-End Verification on BOTH Crash DLLs ===\n");
+    printf("\n=== TESTS 23-31 & 34: Live GetGameAPI End-to-End Verification on BOTH Crash DLLs ===\n");
     run_live_dll_suite("JoyBots Crash", "build-crash\\gamex86.dll", true);
     run_live_dll_suite("KPX Crash",     "C:\\Repos\\kpx\\deps\\crash\\build-kpx\\gamex86_kpx.dll", false);
 #endif
 
-    printf("\nALL 31 CRASH 0.6 + JOYBOTS & LIVE DUAL-DLL UNIT TESTS PASSED!\n");
+    printf("\nALL 34 CRASH 0.6 + JOYBOTS & LIVE DUAL-DLL UNIT TESTS PASSED!\n");
     return 0;
 }

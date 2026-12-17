@@ -173,6 +173,8 @@ enum chaseCam {
 
 // the "gameversion" client command will print this plus compile date
 #define	GAMEVERSION	"Crash v0.6d"
+#define KPX_FALLBACK_VERSION "0.4.25"
+const char *KPX_GetServerVersion (void);
 
 // protocol bytes that can be directly added to messages
 #define	svc_muzzleflash		1
@@ -1641,6 +1643,7 @@ typedef struct
 	int			vote;  // MH: stores the players vote
 	int			scoreboard_frame; // MH: added to avoid multiple scoreboard updates and overflows
 	int			radarhint;	// MH: radar key display
+	qboolean	kpx_hold_sent;	// KPX: pre-round hold countdown active on client
 
 	int			checktime;	// MH: time for cvar checks
 

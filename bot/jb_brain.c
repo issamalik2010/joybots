@@ -2025,8 +2025,9 @@ static void jb_update_gaze(edict_t *bot_ent, jb_bot_t *b, const vec3_t steer_tar
     }
     if (b->ladder_time > 0.0f && (level.time - b->ladder_time) <= 0.05f)
     {
-        if (bot_ent->waterlevel >= 1 || b->water_exit_idx >= 0)
-            b->gaze_mode = JB_GAZE_COMBAT;
+        /* Keep fast JB_GAZE_COMBAT turn authority on ALL ladders (dry and water) so bots align
+         * cmd->angles[YAW] squarely onto narrow freestanding rungs in ~0.15s instead of stalling! */
+        b->gaze_mode = JB_GAZE_COMBAT;
         return;
     }
     if (b->waterjump_time > 0.0f && (level.time - b->waterjump_time) <= 0.05f)
@@ -2055,18 +2056,20 @@ static void jb_update_gaze(edict_t *bot_ent, jb_bot_t *b, const vec3_t steer_tar
         }
     }
 
-    /* 0b. Breakable func_explosive blocking our path (aim & smash glass/vents/grates/barricades when no enemy!) */
+    /* 0b. Breakable func_explosive blocking our path (aim & smash glass/vents/grates/barricades when no enemy!)
+     *     Allow steep pitch up to +-86 deg so horizontal floor grates directly underfoot (e.g. vip_felicity *8)
+     *     can be aimed straight down and shot open cleanly! */
     if (!b->enemy && b->breakable_target && b->breakable_target->inuse && level.time < b->breakable_until)
     {
         vec3_t tang;
         VectorSubtract(b->breakable_pos, eye, dir);
-        if (VectorLength(dir) > 8.0f)
+        if (VectorLength(dir) > 4.0f)
         {
             vectoangles(dir, tang);
             while (tang[PITCH] > 180.0f)  tang[PITCH] -= 360.0f;
             while (tang[PITCH] < -180.0f) tang[PITCH] += 360.0f;
-            if (tang[PITCH] > 55.0f)  tang[PITCH] = 55.0f;
-            if (tang[PITCH] < -55.0f) tang[PITCH] = -55.0f;
+            if (tang[PITCH] > 86.0f)  tang[PITCH] = 86.0f;
+            if (tang[PITCH] < -86.0f) tang[PITCH] = -86.0f;
             b->ideal_angles[YAW] = JB_AngleMod(tang[YAW]);
             b->ideal_angles[PITCH] = tang[PITCH];
             b->gaze_mode = JB_GAZE_COMBAT;
@@ -2181,9 +2184,10 @@ static void jb_update_gaze(edict_t *bot_ent, jb_bot_t *b, const vec3_t steer_tar
         (b->ladder_time > 0.0f && (level.time - b->ladder_time) < 0.25f) ||
         (b->waterjump_time > 0.0f && (level.time - b->waterjump_time) < 0.25f))
     {
-        /* Use smooth JB_GAZE_ALERT (<=170 deg/s spring) during curved trick-jump arcs so 90-180 deg
-         * air-strafe sweeps look natural and calm in 1st-person spectate! */
-        b->gaze_mode = (b->trick_phase == JB_TPHASE_AIR || b->trick_phase == JB_TPHASE_DOUBLE_TAP)
+        /* Use smooth JB_GAZE_ALERT (never CRUISE with its 10.5 deg deadzone!) during curved trick-jump
+         * arcs and active ladder climbing/grace so rungs stay cleanly tracked! */
+        b->gaze_mode = (b->trick_phase == JB_TPHASE_AIR || b->trick_phase == JB_TPHASE_DOUBLE_TAP ||
+                        (b->ladder_time > 0.0f && (level.time - b->ladder_time) < 0.25f))
             ? JB_GAZE_ALERT : JB_GAZE_CRUISE;
         return;
     }
@@ -2201,8 +2205,8 @@ static void jb_update_gaze(edict_t *bot_ent, jb_bot_t *b, const vec3_t steer_tar
             if (VectorLength(dir) > 4.0f)
             {
                 b->ideal_angles[YAW] = JB_AngleMod(vectoyaw(dir));
-                b->ideal_angles[PITCH] = (steer_target[2] < bot_ent->s.origin[2] - 24.0f) ? 14.0f : -14.0f;
-                b->gaze_mode = JB_GAZE_CRUISE;
+                b->ideal_angles[PITCH] = (steer_target[2] < bot_ent->s.origin[2] - 24.0f) ? 16.0f : -18.0f;
+                b->gaze_mode = JB_GAZE_ALERT;
                 return;
             }
         }
@@ -4187,9 +4191,34 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
                     (bot_ent->s.origin[2] > jb_nav.nodes[wn].origin[2] + 12.0f && d2d < 44.0f))
                     reached = true;
             }
-            else if (d2d < 28.0f && dz < 36.0f)
+            else
             {
-                reached = true;
+                qboolean on_dry_lad = (!bot_ent->groundentity ||
+                                       (b->ladder_time > 0.0f && (level.time - b->ladder_time) < 0.35f)) ? true : false;
+                if (d2d < (on_dry_lad ? 44.0f : 28.0f) && dz < 36.0f)
+                {
+                    reached = true;
+                }
+                else if (b->path_idx + 1 < b->path_len)
+                {
+                    /* While climbing up/down a dry ladder shaft, advance smoothly past off-center
+                     * intermediate/top ladder nodes once we reach or pass their Z height so bots
+                     * centered on the rungs never stall or climb back down to chase an edge node! */
+                    int wn2 = b->path[b->path_idx + 1];
+                    if (wn2 >= 0 && wn2 < jb_nav.num_nodes && d2d < 64.0f)
+                    {
+                        float next_z = jb_nav.nodes[wn2].origin[2];
+                        float cur_z = jb_nav.nodes[wn].origin[2];
+                        if (on_dry_lad && next_z > cur_z + 12.0f && bot_ent->s.origin[2] >= cur_z - 12.0f)
+                            reached = true;
+                        else if (on_dry_lad && next_z < cur_z - 12.0f && bot_ent->s.origin[2] <= cur_z + 12.0f)
+                            reached = true;
+                        else if (bot_ent->groundentity && dz < 28.0f &&
+                                 fabsf(next_z - bot_ent->s.origin[2]) < 28.0f &&
+                                 bot_ent->s.origin[2] >= cur_z - 8.0f)
+                            reached = true;
+                    }
+                }
             }
         }
         else if (b->path_idx + 1 < b->path_len &&
@@ -4286,7 +4315,8 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
     }
     else if (b->path_len > 0 && b->path_idx < b->path_len &&
         b->path_progress_time > 0.0f &&
-        (level.time - b->path_progress_time) > ((bot_ent->waterlevel >= 1) ? 5.5f : 3.5f))
+        (level.time - b->path_progress_time) >
+            ((bot_ent->waterlevel >= 1 || (b->ladder_time > 0.0f && (level.time - b->ladder_time) < 0.35f)) ? 5.5f : 3.5f))
     {
         int wn = b->path[b->path_idx];
         if (b->cur_node >= 0 && wn >= 0 && wn < jb_nav.num_nodes)
@@ -4849,10 +4879,15 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         }
     }
 
-    /* Waiting to line up, activate, shoot a blocking func_explosive, or step through a just-opened door is NOT wall-stuck! */
+    /* Waiting to line up, activate, shoot a blocking func_explosive, or step through a just-opened door is NOT wall-stuck!
+     * Note: Crash 0.6d Round 2+ respawned func_explosive entities keep negative overkill health while SOLID_BSP + DAMAGE_YES. */
     if ((b->activate_target && b->activate_target->inuse && level.time < b->activate_until) ||
-        (b->breakable_target && b->breakable_target->inuse && b->breakable_target->solid != SOLID_NOT &&
-         b->breakable_target->health > 0 && level.time < b->breakable_until) ||
+        (b->breakable_target && b->breakable_target->inuse &&
+         b->breakable_target->solid != SOLID_NOT && !(b->breakable_target->svflags & SVF_NOCLIENT) &&
+         b->breakable_target->takedamage != DAMAGE_NO &&
+         ((b->breakable_target->classname && strcmp(b->breakable_target->classname, "func_explosive") == 0) ||
+          b->breakable_target->health > 0) &&
+         level.time < b->breakable_until) ||
         (b->next_activate_time > 0.0f && level.time < b->next_activate_time + 0.30f))
     {
         b->stuck_ref_time = level.time;
@@ -4999,7 +5034,8 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
                     bot_ent->client->reload_weapon = true;
                 }
             }
-            else if (!JB_IsExplorePacifist() && !b->enemy && (level.time - b->enemy_seen_time) > 2.5f &&
+            else if (!JB_IsExplorePacifist() && !b->enemy && !b->breakable_target &&
+                     (level.time - b->enemy_seen_time) > 2.5f &&
                      JB_BotShouldRequestReload(bot_ent, false))
             {
                 /* Safe out-of-combat top-off reload (< 45% clip) */
@@ -5024,20 +5060,30 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         qboolean pacifist_break_ok = false;
         if (b->breakable_target)
         {
+            qboolean is_fexp = (b->breakable_target->classname &&
+                                strcmp(b->breakable_target->classname, "func_explosive") == 0) ? true : false;
             if (!b->breakable_target->inuse || b->breakable_target->solid == SOLID_NOT ||
+                (b->breakable_target->svflags & SVF_NOCLIENT) ||
                 b->breakable_target->takedamage == DAMAGE_NO ||
-                b->breakable_target->health <= 0 || level.time >= b->breakable_until || b->enemy)
+                (!is_fexp && b->breakable_target->health <= 0) ||
+                level.time >= b->breakable_until || b->enemy)
             {
                 b->breakable_target = NULL;
             }
             else if (JB_BehavEnabled(JB_BEHAV_DOORS))
             {
-                vec3_t eye, dir_b, ang_b;
-                float dist_b;
+                vec3_t eye, dir_b, ang_b, fwd_aim, aim_end;
+                float dist_b, dist2d_b;
+                qboolean floor_underfoot, hold_for_blast;
+                trace_t tr_aim;
                 VectorCopy(bot_ent->s.origin, eye);
                 eye[2] += (bot_ent->viewheight > 4) ? (float)bot_ent->viewheight : 22.0f;
                 VectorSubtract(b->breakable_pos, eye, dir_b);
                 dist_b = VectorLength(dir_b);
+                dist2d_b = sqrtf(dir_b[0] * dir_b[0] + dir_b[1] * dir_b[1]);
+                floor_underfoot = (b->breakable_pos[2] < bot_ent->s.origin[2] - 8.0f && dist2d_b < 56.0f) ? true : false;
+                hold_for_blast = (b->breakable_target->dmg >= 80 && dist_b < 96.0f &&
+                                  (b->breakable_until - level.time) > 2.6f) ? true : false;
 
                 if (dist_b > 280.0f)
                 {
@@ -5045,12 +5091,17 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
                 }
                 else
                 {
-                    /* Stand back cleanly from explosive barricades (dmg > 0, e.g. vip_felicity dmg 80) to avoid self-blast! */
+                    /* Stand back cleanly from explosive barricades (dmg > 0) or hold steady over a floor grate! */
                     if (bot_ent->groundentity)
                     {
                         if (b->breakable_target->dmg > 0 && dist_b < 120.0f)
                         {
                             ucmd->forwardmove = -220;
+                            ucmd->sidemove = 0;
+                        }
+                        else if (floor_underfoot)
+                        {
+                            ucmd->forwardmove = 0;
                             ucmd->sidemove = 0;
                         }
                         else if (dist_b < 96.0f)
@@ -5060,11 +5111,12 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
                         }
                     }
 
-                    /* Hold a ranged gun if available (never try to shoot an explosive grate with bomb/defuse!) */
+                    /* Hold a safe bullet gun if available (never shoot a grate with bomb/defuse/throwable!) */
                     if (bot_ent->client->pers.weapon && bot_ent->client->pers.weapon->pickup_name)
                     {
                         const char *wn = bot_ent->client->pers.weapon->pickup_name;
                         if (!strcmp(wn, "bomb") || !strcmp(wn, "defuse") ||
+                            !Q_stricmp(wn, "grenade") || !Q_stricmp(wn, "molotov") ||
                             ((!strcmp(wn, "Pipe") || !strcmp(wn, "Crowbar")) && JB_BotHasRealWeapon(bot_ent)))
                         {
                             b->next_weap_switch = 0.0f;
@@ -5075,16 +5127,24 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
                     vectoangles(dir_b, ang_b);
                     while (ang_b[PITCH] > 180.0f)  ang_b[PITCH] -= 360.0f;
                     while (ang_b[PITCH] < -180.0f) ang_b[PITCH] += 360.0f;
-                    if (fabsf(JB_AngleDiff(ang_b[YAW], b->cur_angles[YAW])) < 16.0f &&
-                        fabsf(ang_b[PITCH] - b->cur_angles[PITCH]) < 18.0f)
+
+                    /* Verify live crosshair hit OR angular alignment (relaxing yaw singularity when looking straight down!) */
+                    AngleVectors(b->cur_angles, fwd_aim, NULL, NULL);
+                    VectorMA(eye, 280.0f, fwd_aim, aim_end);
+                    tr_aim = gi.trace(eye, vec3_origin, vec3_origin, aim_end, bot_ent, MASK_SHOT | MASK_ALPHA);
+
+                    if (!hold_for_blast &&
+                        (tr_aim.ent == b->breakable_target ||
+                         (fabsf(ang_b[PITCH] - b->cur_angles[PITCH]) < 18.0f &&
+                          (fabsf(ang_b[PITCH]) >= 68.0f ||
+                           fabsf(JB_AngleDiff(ang_b[YAW], b->cur_angles[YAW])) < 16.0f))))
                     {
                         if (JB_IsExplorePacifist())
                         {
                             /* In pacifist mode ONLY break a passage-blocking func_explosive when ZERO players are in line of fire! */
-                            if (b->breakable_target->classname &&
-                                strcmp(b->breakable_target->classname, "func_explosive") == 0)
+                            if (is_fexp)
                             {
-                                trace_t tr_pac = gi.trace(eye, vec3_origin, vec3_origin, b->breakable_pos, bot_ent, MASK_SHOT);
+                                trace_t tr_pac = gi.trace(eye, vec3_origin, vec3_origin, b->breakable_pos, bot_ent, MASK_SHOT | MASK_ALPHA);
                                 if (!tr_pac.ent || !tr_pac.ent->client)
                                 {
                                     ucmd->buttons |= BUTTON_ATTACK;

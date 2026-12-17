@@ -752,8 +752,8 @@ void JB_SmoothAnglesEx(jb_bot_t *b, float dt, int gaze_mode, float max_turn_deg_
     dp = b->ideal_angles[PITCH] - b->cur_angles[PITCH];
     step_p = jb_spring_step(dp, &b->pitch_vel, omega_p, max_p, dz_p, dt);
     b->cur_angles[PITCH] += step_p;
-    if (b->cur_angles[PITCH] > 78.0f)  b->cur_angles[PITCH] = 78.0f;
-    if (b->cur_angles[PITCH] < -78.0f) b->cur_angles[PITCH] = -78.0f;
+    if (b->cur_angles[PITCH] > 86.0f)  b->cur_angles[PITCH] = 86.0f;
+    if (b->cur_angles[PITCH] < -86.0f) b->cur_angles[PITCH] = -86.0f;
     b->cur_angles[ROLL] = 0.0f;
 
     if (gaze_mode == JB_GAZE_CRUISE)

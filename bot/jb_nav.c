@@ -2654,9 +2654,13 @@ static qboolean jb_is_shootable_explosive(const edict_t *e)
         return false;
     if (strcmp(e->classname, "func_explosive") != 0)
         return false;
-    if (e->solid == SOLID_NOT)
+    if (e->solid == SOLID_NOT || (e->svflags & SVF_NOCLIENT))
         return false;
-    if (e->takedamage == DAMAGE_NO || e->health <= 0 || e->health > 600)
+    /* Note: Crash 0.6d respawn_funcexp() re-runs SP_func_explosive(), which restores
+     * SOLID_BSP + DAMAGE_YES without resetting negative overkill health from the prior round
+     * (e.g. vip_felicity health=1/10 vent grates carry health=-34/-25 in Round 2+).
+     * Any SOLID_BSP DAMAGE_YES func_explosive with health <= 600 shatters on impact in T_Damage. */
+    if (e->takedamage == DAMAGE_NO || e->health > 600)
         return false;
     return true;
 }
@@ -2679,14 +2683,53 @@ qboolean JB_NavFindBlockingBreakableEx(edict_t *bot_ent, const jb_bot_t *b, cons
 {
     static const float z_offs[3] = { 18.0f, 4.0f, 34.0f };
     static const float ang_offs[3] = { 0.0f, 22.0f, -22.0f };
+    const int break_mask = MASK_SHOT | MASK_ALPHA;
     vec3_t dirs[2];
     int num_dirs = 0, d_idx, z_idx, a_idx, ei;
     float ray_len = (b && b->stuck_accum > 0.20f) ? 235.0f : 195.0f;
-    vec3_t eye;
+    vec3_t eye, tgt3d;
+    qboolean has_tgt3d = false, want_drop = false;
 
     if (out_ent) *out_ent = NULL;
     if (!bot_ent)
         return false;
+
+    VectorCopy(bot_ent->s.origin, eye);
+    eye[2] += (bot_ent->viewheight > 4) ? (float)bot_ent->viewheight : 18.0f;
+    VectorClear(tgt3d);
+
+    /* Derive 3D path/goal target so horizontal floor grates & downward vent drops are detected
+     * even when standing directly over the drop point (where 2D steer_dir shrinks near zero). */
+    if (b)
+    {
+        if (jb_nav.nodes && b->path_len > 0 && b->path_idx < b->path_len)
+        {
+            int wn = b->path[b->path_idx];
+            if (wn >= 0 && wn < jb_nav.num_nodes)
+            {
+                VectorCopy(jb_nav.nodes[wn].origin, tgt3d);
+                has_tgt3d = true;
+                if (b->path_idx + 1 < b->path_len)
+                {
+                    int wn2 = b->path[b->path_idx + 1];
+                    if (wn2 >= 0 && wn2 < jb_nav.num_nodes &&
+                        jb_dist2d(bot_ent->s.origin, tgt3d) < 64.0f &&
+                        fabsf(tgt3d[2] - bot_ent->s.origin[2]) < 36.0f &&
+                        jb_nav.nodes[wn2].origin[2] < bot_ent->s.origin[2] - 32.0f)
+                    {
+                        VectorCopy(jb_nav.nodes[wn2].origin, tgt3d);
+                    }
+                }
+            }
+        }
+        if (!has_tgt3d && b->goal_type != JB_GOAL_EXPLORE)
+        {
+            VectorCopy(b->goal_pos, tgt3d);
+            has_tgt3d = true;
+        }
+        if (has_tgt3d && tgt3d[2] < bot_ent->s.origin[2] - 32.0f)
+            want_drop = true;
+    }
 
     if (steer_dir && VectorLength((vec_t *)steer_dir) > 0.1f)
     {
@@ -2706,10 +2749,83 @@ qboolean JB_NavFindBlockingBreakableEx(edict_t *bot_ent, const jb_bot_t *b, cons
             num_dirs++;
         }
     }
-    if (num_dirs == 0)
+
+    /* 0. Direct floor/drop-blocking func_explosive check (e.g. vip_felicity horizontal vent grate *8):
+     *    - Standing directly on a shootable func_explosive while wanting to drop below
+     *    - Straight-down trace under feet while wanting to drop below (or stuck)
+     *    - Direct 3D ray from eye toward tgt3d (catches both angled floor grates & vertical shaft vents!) */
+    if (want_drop && jb_is_shootable_explosive(bot_ent->groundentity))
+    {
+        vec3_t ctr;
+        trace_t vtr;
+        jb_explosive_aim_point(bot_ent->groundentity, bot_ent->s.origin, ctr);
+        vtr = gi.trace(eye, vec3_origin, vec3_origin, ctr, bot_ent, break_mask);
+        if (vtr.ent != bot_ent->groundentity && vtr.fraction < 0.95f)
+        {
+            vec3_t down_e;
+            VectorSet(down_e, bot_ent->s.origin[0], bot_ent->s.origin[1], bot_ent->s.origin[2] - 64.0f);
+            vtr = gi.trace(eye, vec3_origin, vec3_origin, down_e, bot_ent, break_mask);
+            if (vtr.ent == bot_ent->groundentity)
+                VectorCopy(vtr.endpos, ctr);
+        }
+        if (out_ent) *out_ent = bot_ent->groundentity;
+        if (out_center) VectorCopy(ctr, out_center);
+        return true;
+    }
+
+    if (want_drop || (b && b->stuck_accum > 0.20f))
+    {
+        vec3_t down_e;
+        trace_t dtr;
+        VectorSet(down_e, bot_ent->s.origin[0], bot_ent->s.origin[1], bot_ent->s.origin[2] - 64.0f);
+        dtr = gi.trace(eye, vec3_origin, vec3_origin, down_e, bot_ent, break_mask);
+        if (dtr.fraction < 1.0f && jb_is_shootable_explosive(dtr.ent) &&
+            (want_drop || (dtr.ent->absmax[2] - dtr.ent->absmin[2]) <= 16.0f))
+        {
+            vec3_t ctr;
+            trace_t vtr;
+            jb_explosive_aim_point(dtr.ent, dtr.endpos, ctr);
+            vtr = gi.trace(eye, vec3_origin, vec3_origin, ctr, bot_ent, break_mask);
+            if (vtr.ent != dtr.ent && vtr.fraction < 0.95f)
+                VectorCopy(dtr.endpos, ctr);
+            if (out_ent) *out_ent = dtr.ent;
+            if (out_center) VectorCopy(ctr, out_center);
+            return true;
+        }
+    }
+
+    if (has_tgt3d)
+    {
+        vec3_t to3, ray_e;
+        float len3;
+        VectorSubtract(tgt3d, eye, to3);
+        len3 = VectorLength(to3);
+        if (len3 > 8.0f)
+        {
+            float probe3 = (len3 < ray_len) ? len3 : ray_len;
+            trace_t tr3;
+            VectorScale(to3, probe3 / len3, to3);
+            VectorAdd(eye, to3, ray_e);
+            tr3 = gi.trace(eye, vec3_origin, vec3_origin, ray_e, bot_ent, break_mask);
+            if (tr3.fraction < 1.0f && jb_is_shootable_explosive(tr3.ent))
+            {
+                vec3_t ctr;
+                trace_t vtr;
+                jb_explosive_aim_point(tr3.ent, tr3.endpos, ctr);
+                vtr = gi.trace(eye, vec3_origin, vec3_origin, ctr, bot_ent, break_mask);
+                if (vtr.ent != tr3.ent && vtr.fraction < 0.95f)
+                    VectorCopy(tr3.endpos, ctr);
+                if (out_ent) *out_ent = tr3.ent;
+                if (out_center) VectorCopy(ctr, out_center);
+                return true;
+            }
+        }
+    }
+
+    if (num_dirs == 0 && !want_drop)
         return false;
 
-    /* 1. Multi-height, multi-angle forward ray sweep (catches floor vents, grates, glass & barricades!) */
+    /* 1. Multi-height, multi-angle forward ray sweep (catches vents, grates, glass & barricades!) */
     for (d_idx = 0; d_idx < num_dirs; d_idx++)
     {
         float base_yaw = vectoyaw(dirs[d_idx]);
@@ -2727,15 +2843,36 @@ qboolean JB_NavFindBlockingBreakableEx(edict_t *bot_ent, const jb_bot_t *b, cons
                 trace_t tr;
                 VectorSet(ray_s, bot_ent->s.origin[0], bot_ent->s.origin[1], bot_ent->s.origin[2] + z_offs[z_idx]);
                 VectorMA(ray_s, ray_len, r_fwd, ray_e);
-                tr = gi.trace(ray_s, vec3_origin, vec3_origin, ray_e, bot_ent, MASK_SHOT);
+                tr = gi.trace(ray_s, vec3_origin, vec3_origin, ray_e, bot_ent, break_mask);
                 if (tr.fraction < 1.0f && jb_is_shootable_explosive(tr.ent))
                 {
                     vec3_t ctr;
                     trace_t vtr;
                     jb_explosive_aim_point(tr.ent, tr.endpos, ctr);
-                    VectorCopy(bot_ent->s.origin, eye);
-                    eye[2] += (bot_ent->viewheight > 4) ? (float)bot_ent->viewheight : 18.0f;
-                    vtr = gi.trace(eye, vec3_origin, vec3_origin, ctr, bot_ent, MASK_SHOT);
+                    vtr = gi.trace(eye, vec3_origin, vec3_origin, ctr, bot_ent, break_mask);
+                    if (vtr.ent != tr.ent && vtr.fraction < 0.95f)
+                        VectorCopy(tr.endpos, ctr);
+                    if (out_ent) *out_ent = tr.ent;
+                    if (out_center) VectorCopy(ctr, out_center);
+                    return true;
+                }
+            }
+
+            /* Downward-angled step probe when heading for a drop: catches floor grates 1-2 steps ahead */
+            if (want_drop && a_idx == 0)
+            {
+                vec3_t ray_e;
+                trace_t tr;
+                VectorSet(ray_e, bot_ent->s.origin[0] + r_fwd[0] * 80.0f,
+                                 bot_ent->s.origin[1] + r_fwd[1] * 80.0f,
+                                 bot_ent->s.origin[2] - 44.0f);
+                tr = gi.trace(eye, vec3_origin, vec3_origin, ray_e, bot_ent, break_mask);
+                if (tr.fraction < 1.0f && jb_is_shootable_explosive(tr.ent))
+                {
+                    vec3_t ctr;
+                    trace_t vtr;
+                    jb_explosive_aim_point(tr.ent, tr.endpos, ctr);
+                    vtr = gi.trace(eye, vec3_origin, vec3_origin, ctr, bot_ent, break_mask);
                     if (vtr.ent != tr.ent && vtr.fraction < 0.95f)
                         VectorCopy(tr.endpos, ctr);
                     if (out_ent) *out_ent = tr.ent;
@@ -2747,7 +2884,7 @@ qboolean JB_NavFindBlockingBreakableEx(edict_t *bot_ent, const jb_bot_t *b, cons
     }
 
     /* 2. Proximity blocking func_explosive scan along desired path (crucial for thin grates/barricades
-     *    like vip_felicity Mafia spawn when approaching or stuck against the brush face!) */
+     *    like vip_felicity Mafia spawn when approaching, standing over, or stuck against the brush face!) */
     if (g_edicts && globals.num_edicts > 1)
     {
         edict_t *best_e = NULL;
@@ -2755,8 +2892,6 @@ qboolean JB_NavFindBlockingBreakableEx(edict_t *bot_ent, const jb_bot_t *b, cons
         float best_d = (b && b->stuck_accum > 0.20f) ? 240.0f : 175.0f;
         int start_i = (maxclients && maxclients->value > 0) ? ((int)maxclients->value + 1) : 1;
 
-        VectorCopy(bot_ent->s.origin, eye);
-        eye[2] += (bot_ent->viewheight > 4) ? (float)bot_ent->viewheight : 18.0f;
         VectorClear(best_ctr);
 
         for (ei = start_i; ei < globals.num_edicts; ei++)
@@ -2764,6 +2899,7 @@ qboolean JB_NavFindBlockingBreakableEx(edict_t *bot_ent, const jb_bot_t *b, cons
             edict_t *e = &g_edicts[ei];
             vec3_t ctr, nearest, to_e;
             float box_d, dz, dot_best = -1.0f;
+            qboolean is_floor_grate;
             int a;
             trace_t vtr;
 
@@ -2785,31 +2921,56 @@ qboolean JB_NavFindBlockingBreakableEx(edict_t *bot_ent, const jb_bot_t *b, cons
             if (dz > 96.0f)
                 continue;
 
-            VectorSubtract(ctr, bot_ent->s.origin, to_e);
-            to_e[2] = 0.0f;
-            if (VectorNormalize(to_e) > 0.1f)
+            is_floor_grate = ((e->absmax[2] - e->absmin[2]) <= 16.0f &&
+                              e->absmax[2] <= bot_ent->s.origin[2] + 6.0f &&
+                              e->absmin[2] >= bot_ent->s.origin[2] - 48.0f) ? true : false;
+
+            if (is_floor_grate && want_drop && box_d < 96.0f)
             {
-                for (d_idx = 0; d_idx < num_dirs; d_idx++)
+                /* Floor vent grate right underneath / beside our drop path: no horizontal cone filter! */
+                dot_best = 1.0f;
+            }
+            else if (num_dirs > 0)
+            {
+                VectorSubtract(ctr, bot_ent->s.origin, to_e);
+                to_e[2] = 0.0f;
+                if (VectorNormalize(to_e) > 0.1f)
                 {
-                    float dp = DotProduct(to_e, dirs[d_idx]);
-                    if (dp > dot_best) dot_best = dp;
+                    for (d_idx = 0; d_idx < num_dirs; d_idx++)
+                    {
+                        float dp = DotProduct(to_e, dirs[d_idx]);
+                        if (dp > dot_best) dot_best = dp;
+                    }
                 }
+                else
+                {
+                    dot_best = 1.0f;
+                }
+
+                if (dot_best < ((box_d < 64.0f && b && b->stuck_accum > 0.20f) ? 0.05f : 0.42f))
+                    continue;
             }
             else
             {
-                dot_best = 1.0f;
+                continue;
             }
 
-            if (dot_best < ((box_d < 64.0f && b && b->stuck_accum > 0.20f) ? 0.05f : 0.42f))
-                continue;
-
-            /* Verify direct MASK_SHOT line to brush so we never shoot through solid walls */
-            vtr = gi.trace(eye, vec3_origin, vec3_origin, ctr, bot_ent, MASK_SHOT);
+            /* Verify direct MASK_SHOT|MASK_ALPHA line to brush so we never shoot through solid walls.
+             * Also probe slightly inset from nearest corner so wall-framed duct grates aren't clipped by trim! */
+            vtr = gi.trace(eye, vec3_origin, vec3_origin, ctr, bot_ent, break_mask);
             if (vtr.ent != e && vtr.fraction < 0.92f)
             {
-                vtr = gi.trace(eye, vec3_origin, vec3_origin, nearest, bot_ent, MASK_SHOT);
+                vec3_t inset;
+                inset[0] = nearest[0] * 0.80f + ctr[0] * 0.20f;
+                inset[1] = nearest[1] * 0.80f + ctr[1] * 0.20f;
+                inset[2] = nearest[2] * 0.80f + ctr[2] * 0.20f;
+                vtr = gi.trace(eye, vec3_origin, vec3_origin, inset, bot_ent, break_mask);
                 if (vtr.ent != e && vtr.fraction < 0.92f)
-                    continue;
+                {
+                    vtr = gi.trace(eye, vec3_origin, vec3_origin, nearest, bot_ent, break_mask);
+                    if (vtr.ent != e && vtr.fraction < 0.92f)
+                        continue;
+                }
                 VectorCopy(vtr.endpos, ctr);
             }
 
@@ -6872,12 +7033,40 @@ static void jb_nav_bridge_unlinked_ladders(void)
             VectorSet(p_top, hit_p[0] + nrm[0] * 14.0f, hit_p[1] + nrm[1] * 14.0f, z_top + 16.0f);
             VectorSet(p_land, hit_p[0] - nrm[0] * 32.0f, hit_p[1] - nrm[1] * 32.0f, z_top + 24.0f);
 
-            /* Verify dry floor at top landing (either past ladder or to the side) */
+            /* Verify dry unobstructed floor at top landing (forward past ladder, or lateral rim if railing/wall blocks forward!) */
             {
+                trace_t fwd_tr = gi.trace(p_top, tv(-15, -15, -18), tv(15, 15, 44), p_land, NULL, MASK_PLAYERSOLID);
                 trace_t ftr = gi.trace(tv(p_land[0], p_land[1], z_top + 28.0f), vec3_origin, vec3_origin,
                                        tv(p_land[0], p_land[1], z_top - 48.0f), NULL, MASK_SOLID);
-                if (!ftr.startsolid && ftr.fraction < 1.0f)
+                if (fwd_tr.fraction < 0.70f || ftr.startsolid || ftr.fraction >= 1.0f)
+                {
+                    vec3_t tang;
+                    float sgn;
+                    VectorSet(tang, -nrm[1], nrm[0], 0.0f);
+                    for (sgn = 1.0f; sgn >= -1.0f; sgn -= 2.0f)
+                    {
+                        vec3_t cand;
+                        trace_t str, sftr;
+                        VectorSet(cand, p_top[0] + tang[0] * (32.0f * sgn),
+                                        p_top[1] + tang[1] * (32.0f * sgn),
+                                        z_top + 16.0f);
+                        str = gi.trace(p_top, tv(-15, -15, -18), tv(15, 15, 44), cand, NULL, MASK_PLAYERSOLID);
+                        if (str.fraction >= 0.45f)
+                        {
+                            sftr = gi.trace(str.endpos, tv(-15, -15, -24), tv(15, 15, 4),
+                                            tv(str.endpos[0], str.endpos[1], str.endpos[2] - 48.0f), NULL, MASK_PLAYERSOLID);
+                            if (!sftr.startsolid && sftr.fraction < 1.0f && sftr.plane.normal[2] >= 0.70f)
+                            {
+                                VectorCopy(sftr.endpos, p_land);
+                                break;
+                            }
+                        }
+                    }
+                }
+                else
+                {
                     p_land[2] = ftr.endpos[2] + 24.0f;
+                }
             }
 
             nb = jb_nav_add_node(p_bot, JB_NODE_LADDER, JB_NF_VERIFIED);
@@ -7001,139 +7190,282 @@ void JB_NavLevelShutdown(void)
 /* =========================================================================
  * ReaperBot Dynamic Trail Learning (Exact Ledge-Lip Takeoffs & Air Bends)
  * ========================================================================= */
-static qboolean jb_is_on_ladder_ex(edict_t *ent, vec3_t ladder_dir_out)
+typedef struct {
+    qboolean    on_ladder;
+    qboolean    startsolid;
+    qboolean    thin_side_only;
+    qboolean    has_z_bot;
+    qboolean    has_z_top;
+    vec3_t      ladder_dir;
+    float       dist;
+    float       lat_corr;
+    float       z_bot;
+    float       z_top;
+} jb_ladder_info_t;
+
+static qboolean jb_probe_ladder_info(edict_t *ent, qboolean force_stand_hull, jb_ladder_info_t *out)
 {
     static const float card_x[4] = { 1.0f, -1.0f, 0.0f, 0.0f };
     static const float card_y[4] = { 0.0f, 0.0f, 1.0f, -1.0f };
-    vec3_t fwd, end, ldir;
-    trace_t tr, tr_sol;
+    static const float lat_offs[7] = { -22.0f, -12.0f, -5.0f, 0.0f, 5.0f, 12.0f, 22.0f };
+    vec3_t cand_dirs[5];
+    int num_cands = 0, ci;
+    vec3_t fwd, mins, maxs;
     qboolean found_startsolid = false;
-    int k;
+    qboolean have_best = false;
+    float best_score = -1e9f;
+    jb_ladder_info_t best;
 
-    if (ladder_dir_out)
-        VectorClear(ladder_dir_out);
+    memset(&best, 0, sizeof(best));
+    if (out)
+        memset(out, 0, sizeof(*out));
+    if (!ent)
+        return false;
+
+    VectorCopy(ent->mins, mins);
+    VectorCopy(ent->maxs, maxs);
+    if (force_stand_hull && maxs[2] < 48.0f)
+        maxs[2] = 48.0f;
 
     AngleVectors(ent->s.angles, fwd, NULL, NULL);
     fwd[2] = 0.0f;
     if (VectorLength(fwd) > 0.01f)
     {
         VectorNormalize(fwd);
-        VectorMA(ent->s.origin, 22.0f, fwd, end);
-        tr = gi.trace(ent->s.origin, ent->mins, ent->maxs, end, ent, CONTENTS_LADDER);
-        if (tr.fraction < 1.0f && (tr.contents & CONTENTS_LADDER))
+        VectorCopy(fwd, cand_dirs[num_cands]);
+        num_cands++;
+    }
+    for (ci = 0; ci < 4; ci++)
+    {
+        VectorSet(cand_dirs[num_cands], card_x[ci], card_y[ci], 0.0f);
+        num_cands++;
+    }
+
+    /* Evaluate ALL candidate directions instead of early-returning on the first cardinal hit!
+     * On freestanding thin ladders (e.g. bom_550hope 36x1u hatch ladder or 12x2u chain), checking
+     * +-X before +-Y otherwise latches onto the 1u-thick razor side edge instead of the broad rung face. */
+    for (ci = 0; ci < num_cands; ci++)
+    {
+        vec3_t end, ldir, nrm, tang;
+        trace_t tr, tr_sol;
+        float dist, sc;
+        int breadth = 0, hits_neg = 0, hits_pos = 0, hit_ctr = 0;
+        float lat_corr = 0.0f;
+        qboolean jamb_blocked = false;
+
+        VectorMA(ent->s.origin, 22.0f, cand_dirs[ci], end);
+        tr = gi.trace(ent->s.origin, mins, maxs, end, ent, CONTENTS_LADDER);
+        if (tr.fraction >= 1.0f || !(tr.contents & CONTENTS_LADDER))
+            continue;
+        if (tr.startsolid)
         {
-            if (tr.startsolid)
+            found_startsolid = true;
+            continue;
+        }
+
+        tr_sol = gi.trace(ent->s.origin, mins, maxs, end, ent, MASK_SOLID);
+        if (tr_sol.fraction < tr.fraction - 0.05f && !(tr_sol.contents & CONTENTS_LADDER))
+            continue;
+
+        /* On recessed water ladders (e.g. team_green_river 44u-wide, 5u-recessed alcoves!),
+         * if the hull hits concrete on one side of the recess before touching the rungs,
+         * do not falsely lock on_ladder while still off-center in water! */
+        if (ent->waterlevel >= 1 && ent->velocity[2] < 40.0f &&
+            VectorLength(tr.plane.normal) > 0.5f && fabsf(tr.plane.normal[2]) < 0.5f)
+        {
+            float sgn;
+            VectorSet(nrm, tr.plane.normal[0], tr.plane.normal[1], 0.0f);
+            VectorNormalize(nrm);
+            VectorSet(tang, -nrm[1], nrm[0], 0.0f);
+            for (sgn = -1.0f; sgn <= 1.0f; sgn += 2.0f)
             {
-                found_startsolid = true;
-            }
-            else
-            {
-                tr_sol = gi.trace(ent->s.origin, ent->mins, ent->maxs, end, ent, MASK_SOLID);
-                if (tr_sol.fraction >= tr.fraction - 0.05f || (tr_sol.contents & CONTENTS_LADDER))
+                vec3_t es, ee;
+                trace_t tl, ts;
+                VectorSet(es, ent->s.origin[0] + tang[0] * (13.0f * sgn),
+                              ent->s.origin[1] + tang[1] * (13.0f * sgn), ent->s.origin[2]);
+                VectorSet(ee, es[0] - nrm[0] * 38.0f, es[1] - nrm[1] * 38.0f, es[2]);
+                tl = gi.trace(es, vec3_origin, vec3_origin, ee, ent, CONTENTS_LADDER);
+                ts = gi.trace(es, vec3_origin, vec3_origin, ee, ent, MASK_SOLID);
+                if (ts.fraction < 1.0f && !(ts.contents & CONTENTS_LADDER) &&
+                    (tl.fraction >= 1.0f || ts.fraction < tl.fraction - 0.02f))
                 {
-                    qboolean jamb_blocked = false;
-                    /* On recessed water ladders (e.g. team_green_river 44u-wide, 5u-recessed alcoves!),
-                     * if the hull hits concrete on one side of the recess before touching the rungs,
-                     * do not falsely lock on_ladder while still off-center in water! */
-                    if (ent->waterlevel >= 1 && ent->velocity[2] < 40.0f &&
-                        VectorLength(tr.plane.normal) > 0.5f && fabsf(tr.plane.normal[2]) < 0.5f)
-                    {
-                        vec3_t nrm, tang;
-                        float sgn;
-                        VectorSet(nrm, tr.plane.normal[0], tr.plane.normal[1], 0.0f);
-                        VectorNormalize(nrm);
-                        VectorSet(tang, -nrm[1], nrm[0], 0.0f);
-                        for (sgn = -1.0f; sgn <= 1.0f; sgn += 2.0f)
-                        {
-                            vec3_t es, ee;
-                            trace_t tl, ts;
-                            VectorSet(es, ent->s.origin[0] + tang[0] * (13.0f * sgn),
-                                          ent->s.origin[1] + tang[1] * (13.0f * sgn), ent->s.origin[2]);
-                            VectorSet(ee, es[0] - nrm[0] * 38.0f, es[1] - nrm[1] * 38.0f, es[2]);
-                            tl = gi.trace(es, vec3_origin, vec3_origin, ee, ent, CONTENTS_LADDER);
-                            ts = gi.trace(es, vec3_origin, vec3_origin, ee, ent, MASK_SOLID);
-                            if (ts.fraction < 1.0f && !(ts.contents & CONTENTS_LADDER) &&
-                                (tl.fraction >= 1.0f || ts.fraction < tl.fraction - 0.02f))
-                            {
-                                jamb_blocked = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (!jamb_blocked)
-                    {
-                        if (VectorLength(tr.plane.normal) > 0.5f && fabsf(tr.plane.normal[2]) < 0.5f)
-                        {
-                            VectorSet(ldir, -tr.plane.normal[0], -tr.plane.normal[1], 0.0f);
-                            VectorNormalize(ldir);
-                            if (ladder_dir_out) VectorCopy(ldir, ladder_dir_out);
-                        }
-                        return true;
-                    }
+                    jamb_blocked = true;
+                    break;
                 }
             }
+        }
+        if (jamb_blocked)
+            continue;
+
+        if (VectorLength(tr.plane.normal) > 0.5f && fabsf(tr.plane.normal[2]) < 0.5f)
+        {
+            VectorSet(ldir, -tr.plane.normal[0], -tr.plane.normal[1], 0.0f);
+            VectorNormalize(ldir);
+        }
+        else
+        {
+            VectorCopy(cand_dirs[ci], ldir);
+        }
+        dist = tr.fraction * 22.0f;
+        VectorSet(tang, -ldir[1], ldir[0], 0.0f);
+
+        /* Measure lateral face breadth & centerline offset at an active rung height
+         * (covers mid-shaft, elevated floating ladder bottoms near head height, and near-top rungs!) */
+        {
+            float z_cands[3];
+            int zi, li;
+            float reach = dist + 28.0f;
+            z_cands[0] = ent->s.origin[2] + 8.0f;
+            z_cands[1] = ent->s.origin[2] + 42.0f;
+            z_cands[2] = ent->s.origin[2] - 20.0f;
+
+            for (zi = 0; zi < 3; zi++)
+            {
+                int bn = 0, bp = 0, bc = 0;
+                for (li = 0; li < 7; li++)
+                {
+                    vec3_t ps, pe;
+                    trace_t pt;
+                    VectorSet(ps, ent->s.origin[0] + tang[0] * lat_offs[li],
+                                  ent->s.origin[1] + tang[1] * lat_offs[li],
+                                  z_cands[zi]);
+                    VectorMA(ps, reach, ldir, pe);
+                    pt = gi.trace(ps, vec3_origin, vec3_origin, pe, ent, CONTENTS_LADDER);
+                    if (pt.fraction < 1.0f && (pt.contents & CONTENTS_LADDER))
+                    {
+                        if (lat_offs[li] < -0.5f) bn++;
+                        else if (lat_offs[li] > 0.5f) bp++;
+                        else bc++;
+                    }
+                }
+                if ((bn + bp + bc) > breadth)
+                {
+                    breadth = bn + bp + bc;
+                    hits_neg = bn;
+                    hits_pos = bp;
+                    hit_ctr = bc;
+                }
+                if (breadth >= 3)
+                    break;
+            }
+        }
+
+        if (hits_pos > hits_neg)
+            lat_corr = (hits_pos - hits_neg >= 2 || !hit_ctr) ? 0.36f : 0.22f;
+        else if (hits_neg > hits_pos)
+            lat_corr = (hits_neg - hits_pos >= 2 || !hit_ctr) ? -0.36f : -0.22f;
+
+        /* Strongly prefer broad climbable faces (breadth >= 2) over 1-2u razor side edges! */
+        sc = (breadth >= 2 ? 100.0f : 0.0f) + (float)breadth * 8.0f - dist * 1.8f;
+        if (ci == 0)
+            sc += 2.0f;
+
+        if (!have_best || sc > best_score)
+        {
+            have_best = true;
+            best_score = sc;
+            best.on_ladder = true;
+            VectorCopy(ldir, best.ladder_dir);
+            best.dist = dist;
+            best.lat_corr = lat_corr;
+            best.thin_side_only = (breadth <= 1) ? true : false;
         }
     }
 
-    /* Check all 4 cardinal directions too so decoupled gaze never misses a ladder (e.g. green_river canal!) */
-    for (k = 0; k < 4; k++)
+    if (have_best)
     {
-        VectorSet(fwd, card_x[k], card_y[k], 0.0f);
-        VectorMA(ent->s.origin, 22.0f, fwd, end);
-        tr = gi.trace(ent->s.origin, ent->mins, ent->maxs, end, ent, CONTENTS_LADDER);
-        if (tr.fraction < 1.0f && (tr.contents & CONTENTS_LADDER))
+        /* On dry ladders, probe local vertical ladder extents around the bot so we detect both
+         * floating elevated bottom rungs (e.g. bom_550hope z=-224 above floor z=-288) and exact ladder top! */
+        if (ent->waterlevel == 0 && VectorLength(best.ladder_dir) > 0.1f)
         {
-            if (tr.startsolid)
+            float reach = best.dist + 26.0f;
+            float z_step;
+            float top_hit = -1e9f, bot_hit = 1e9f;
+            int hit_cnt = 0;
+
+            for (z_step = -22.0f; z_step <= 46.0f; z_step += 8.0f)
             {
-                found_startsolid = true;
-                continue;
-            }
-            tr_sol = gi.trace(ent->s.origin, ent->mins, ent->maxs, end, ent, MASK_SOLID);
-            if (tr_sol.fraction >= tr.fraction - 0.05f || (tr_sol.contents & CONTENTS_LADDER))
-            {
-                qboolean jamb_blocked = false;
-                if (ent->waterlevel >= 1 && ent->velocity[2] < 40.0f &&
-                    VectorLength(tr.plane.normal) > 0.5f && fabsf(tr.plane.normal[2]) < 0.5f)
+                vec3_t ps, pe;
+                trace_t pt;
+                VectorSet(ps, ent->s.origin[0], ent->s.origin[1], ent->s.origin[2] + z_step);
+                VectorMA(ps, reach, best.ladder_dir, pe);
+                pt = gi.trace(ps, tv(-12.0f, -12.0f, -2.0f), tv(12.0f, 12.0f, 2.0f), pe, ent, CONTENTS_LADDER);
+                if (pt.startsolid || (pt.fraction < 1.0f && (pt.contents & CONTENTS_LADDER)))
                 {
-                    vec3_t nrm, tang;
-                    float sgn;
-                    VectorSet(nrm, tr.plane.normal[0], tr.plane.normal[1], 0.0f);
-                    VectorNormalize(nrm);
-                    VectorSet(tang, -nrm[1], nrm[0], 0.0f);
-                    for (sgn = -1.0f; sgn <= 1.0f; sgn += 2.0f)
+                    float hz = ent->s.origin[2] + z_step;
+                    if (hz < bot_hit) bot_hit = hz;
+                    if (hz > top_hit) top_hit = hz;
+                    hit_cnt++;
+                }
+            }
+            if (hit_cnt > 0)
+            {
+                if (bot_hit > ent->s.origin[2] - 18.0f)
+                {
+                    best.has_z_bot = true;
+                    best.z_bot = bot_hit;
+                }
+                if (top_hit < ent->s.origin[2] + 38.0f)
+                {
+                    best.has_z_top = true;
+                    best.z_top = top_hit;
+                }
+            }
+
+            /* Confirm thin_side_only ONLY when the ladder truly has a wider perpendicular face
+             * (prevents misclassifying a thin 2u vertical pole/rope!). */
+            if (best.thin_side_only)
+            {
+                vec3_t tang, s1, e1;
+                float sgn;
+                qboolean wider_perp = false;
+                VectorSet(tang, -best.ladder_dir[1], best.ladder_dir[0], 0.0f);
+                for (sgn = -1.0f; sgn <= 1.0f && !wider_perp; sgn += 2.0f)
+                {
+                    float zt = best.has_z_bot ? (best.z_bot + 4.0f) : (ent->s.origin[2] + 8.0f);
+                    VectorSet(s1, ent->s.origin[0] + best.ladder_dir[0] * (best.dist + 26.0f) + tang[0] * (18.0f * sgn),
+                                  ent->s.origin[1] + best.ladder_dir[1] * (best.dist + 26.0f) + tang[1] * (18.0f * sgn),
+                                  zt);
+                    VectorSet(e1, s1[0] - tang[0] * (36.0f * sgn), s1[1] - tang[1] * (36.0f * sgn), zt);
                     {
-                        vec3_t es, ee;
-                        trace_t tl, ts;
-                        VectorSet(es, ent->s.origin[0] + tang[0] * (13.0f * sgn),
-                                      ent->s.origin[1] + tang[1] * (13.0f * sgn), ent->s.origin[2]);
-                        VectorSet(ee, es[0] - nrm[0] * 38.0f, es[1] - nrm[1] * 38.0f, es[2]);
-                        tl = gi.trace(es, vec3_origin, vec3_origin, ee, ent, CONTENTS_LADDER);
-                        ts = gi.trace(es, vec3_origin, vec3_origin, ee, ent, MASK_SOLID);
-                        if (ts.fraction < 1.0f && !(ts.contents & CONTENTS_LADDER) &&
-                            (tl.fraction >= 1.0f || ts.fraction < tl.fraction - 0.02f))
-                        {
-                            jamb_blocked = true;
-                            break;
-                        }
+                        trace_t pt = gi.trace(s1, vec3_origin, vec3_origin, e1, ent, CONTENTS_LADDER);
+                        if (pt.fraction < 1.0f && (pt.contents & CONTENTS_LADDER))
+                            wider_perp = true;
                     }
                 }
-                if (jamb_blocked)
-                    continue;
-                if (VectorLength(tr.plane.normal) > 0.5f && fabsf(tr.plane.normal[2]) < 0.5f)
-                {
-                    VectorSet(ldir, -tr.plane.normal[0], -tr.plane.normal[1], 0.0f);
-                    VectorNormalize(ldir);
-                    if (ladder_dir_out) VectorCopy(ldir, ladder_dir_out);
-                }
-                return true;
+                if (!wider_perp)
+                    best.thin_side_only = false;
             }
         }
-    }
-    /* Inside a wide/enclosed CONTENTS_LADDER volume (e.g. team_green_river N403): return true with
-     * zero ladder_dir_out so JB_NavSteer climbs smoothly along wish_dir instead of ramming +X into a shaft wall! */
-    if (found_startsolid)
+
+        if (out) *out = best;
         return true;
+    }
+
+    /* Inside a wide/enclosed CONTENTS_LADDER volume (e.g. team_green_river N403): return true with
+     * zero ladder_dir so JB_NavSteer climbs smoothly along wish_dir instead of ramming +X into a shaft wall! */
+    if (found_startsolid)
+    {
+        if (out)
+        {
+            out->on_ladder = true;
+            out->startsolid = true;
+        }
+        return true;
+    }
     return false;
+}
+
+static qboolean jb_is_on_ladder_ex(edict_t *ent, vec3_t ladder_dir_out)
+{
+    jb_ladder_info_t info;
+    if (ladder_dir_out)
+        VectorClear(ladder_dir_out);
+    if (!jb_probe_ladder_info(ent, false, &info))
+        return false;
+    if (ladder_dir_out)
+        VectorCopy(info.ladder_dir, ladder_dir_out);
+    return true;
 }
 
 static qboolean jb_is_on_ladder(edict_t *ent)
@@ -9881,6 +10213,7 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
     qboolean approach_takeoff = false;
     qboolean center_ok = true;
     qboolean on_ladder;
+    jb_ladder_info_t linfo;
     qboolean approaching_ladder = false;
     qboolean approaching_waterjump = false;
     qboolean just_left_ladder = false;
@@ -9890,6 +10223,7 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
 
     VectorClear(wish_dir);
     VectorClear(ladder_dir);
+    memset(&linfo, 0, sizeof(linfo));
     if (!JB_BehavEnabled(JB_BEHAV_MOVE))
     {
         ucmd->forwardmove = 0;
@@ -9901,7 +10235,21 @@ void JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qb
         VectorClear(wish_move_out);
         return;
     }
-    on_ladder = jb_is_on_ladder_ex(bot_ent, ladder_dir);
+    /* Probe with standing hull height when trying to climb UP so a briefly crouched bot
+     * approaching an elevated floating ladder (e.g. bom_550hope z=-224 above floor z=-288)
+     * still detects it, stands up, and latches cleanly! */
+    {
+        qboolean want_stand_lad = (has_target && desired_pos[2] > bot_ent->s.origin[2] + 24.0f) ? true : false;
+        if (!want_stand_lad && jb_nav.nodes && b->path_len > 0 && b->path_idx < b->path_len)
+        {
+            int wn_chk = b->path[b->path_idx];
+            if (wn_chk >= 0 && wn_chk < jb_nav.num_nodes && jb_nav.nodes[wn_chk].type == JB_NODE_LADDER)
+                want_stand_lad = true;
+        }
+        on_ladder = jb_probe_ladder_info(bot_ent, want_stand_lad, &linfo);
+        if (on_ladder)
+            VectorCopy(linfo.ladder_dir, ladder_dir);
+    }
 
     /* ---------------------------------------------------------------------
      * 0a. Active Water-Exit & Demo-Backed Opaque-Water Sneaky-Escape Control
@@ -10887,7 +11235,8 @@ skip_water_exit_ctrl:
         on_ladder = false;
 
     /* Check ladder climbing ONLY when actually intending to climb/descend (or in water / already airborne on rungs!).
-     * Prevents grounded bots brushing past a wall ladder (e.g. green_river N381 at z=24) from latching nose-first! */
+     * Prevents grounded bots brushing past a wall ladder (e.g. green_river N381 at z=24) or just stepping onto
+     * a top hatch rim from latching nose-first back onto the rungs! */
     if (on_ladder)
     {
         qboolean want_ladder = (bot_ent->waterlevel >= 1 || !bot_ent->groundentity) ? true : false;
@@ -10897,7 +11246,14 @@ skip_water_exit_ctrl:
         {
             int wn = b->path[b->path_idx];
             if (wn >= 0 && wn < jb_nav.num_nodes && jb_nav.nodes[wn].type == JB_NODE_LADDER)
-                want_ladder = true;
+            {
+                /* If we JUST stepped solidly onto the top floor at/above this ladder node, release! */
+                if (!(bot_ent->groundentity && b->ladder_time > 0.0f &&
+                      (level.time - b->ladder_time) < 1.0f &&
+                      bot_ent->s.origin[2] >= jb_nav.nodes[wn].origin[2] - 8.0f &&
+                      fabsf(desired_pos[2] - bot_ent->s.origin[2]) <= 24.0f))
+                    want_ladder = true;
+            }
         }
         if (!want_ladder && JB_IsExplorePacifist() && level.time >= b->escape_until)
         {
@@ -10908,12 +11264,82 @@ skip_water_exit_ctrl:
             on_ladder = false;
     }
 
+    /* If grounded and ONLY touching a razor-thin <=2u side edge of a freestanding ladder
+     * (e.g. bom_550hope 36x1u hatch ladder), step smoothly around onto its open broad face
+     * instead of trying to climb the razor edge! */
+    if (on_ladder && linfo.thin_side_only && bot_ent->groundentity && bot_ent->waterlevel == 0 &&
+        VectorLength(ladder_dir) > 0.1f)
+    {
+        vec3_t tang, best_side_d;
+        float sgn, best_fsc = -1e9f;
+        qboolean found_front = false;
+        VectorSet(tang, -ladder_dir[1], ladder_dir[0], 0.0f);
+        VectorClear(best_side_d);
+        for (sgn = 1.0f; sgn >= -1.0f; sgn -= 2.0f)
+        {
+            vec3_t s_pt, e_pt, cand_sd;
+            trace_t tl, ts;
+            float zt = linfo.has_z_bot ? (linfo.z_bot + 4.0f) : (bot_ent->s.origin[2] + 8.0f);
+            VectorScale(tang, sgn, cand_sd);
+            /* Probe with player-width hull (-15..+15) so solid back rails (e.g. bom_550hope b#1387/1388)
+             * that allow a point ray through the middle are properly rejected in favor of the open front face! */
+            VectorSet(s_pt, bot_ent->s.origin[0] + ladder_dir[0] * (linfo.dist + 26.0f) + tang[0] * (32.0f * sgn),
+                            bot_ent->s.origin[1] + ladder_dir[1] * (linfo.dist + 26.0f) + tang[1] * (32.0f * sgn),
+                            zt);
+            VectorSet(e_pt, s_pt[0] - tang[0] * (36.0f * sgn), s_pt[1] - tang[1] * (36.0f * sgn), zt);
+            tl = gi.trace(s_pt, tv(-15, -15, -2), tv(15, 15, 24), e_pt, bot_ent, CONTENTS_LADDER);
+            ts = gi.trace(s_pt, tv(-15, -15, -2), tv(15, 15, 24), e_pt, bot_ent, MASK_SOLID);
+            if (!tl.startsolid && tl.fraction < 1.0f && (tl.contents & CONTENTS_LADDER) &&
+                !ts.startsolid && (ts.fraction >= tl.fraction - 0.005f || (ts.contents & CONTENTS_LADDER)))
+            {
+                float fsc = (ts.fraction - tl.fraction) * 20.0f;
+                if (VectorLength(wish_dir) > 0.1f)
+                    fsc += DotProduct(cand_sd, wish_dir) * 2.0f;
+                if (fsc > best_fsc)
+                {
+                    best_fsc = fsc;
+                    VectorCopy(cand_sd, best_side_d);
+                    found_front = true;
+                }
+            }
+        }
+        if (found_front)
+        {
+            vec3_t wrap_d;
+            b->crouch_until = 0.0f;
+            wrap_d[0] = best_side_d[0] * 0.85f + ladder_dir[0] * 0.45f;
+            wrap_d[1] = best_side_d[1] * 0.85f + ladder_dir[1] * 0.45f;
+            wrap_d[2] = 0.0f;
+            VectorNormalize(wrap_d);
+            b->ideal_angles[YAW] = JB_AngleMod(vectoyaw(wrap_d));
+            b->ideal_angles[PITCH] = 0.0f;
+            b->gaze_mode = JB_GAZE_COMBAT;
+            jb_project_wish_to_ucmd(b, wrap_d, 340.0f, ucmd);
+            ucmd->upmove = 0;
+            VectorCopy(wrap_d, wish_move_out);
+            return;
+        }
+    }
+
     if (on_ladder)
     {
-        vec3_t climb_dir;
+        vec3_t climb_dir, tang, side_dir;
         qboolean in_water_lad = (bot_ent->waterlevel >= 1) ? true : false;
         /* NEVER descend while submerged/wading in canal water — always climb straight out! */
         qboolean descending = (!in_water_lad && has_target && desired_pos[2] < bot_ent->s.origin[2] - 24.0f) ? true : false;
+        qboolean has_higher_wp = (jb_nav.nodes && b->path_len > 0 && b->path_idx + 1 < b->path_len &&
+                                  b->path[b->path_idx + 1] >= 0 && b->path[b->path_idx + 1] < jb_nav.num_nodes &&
+                                  jb_nav.nodes[b->path[b->path_idx + 1]].origin[2] > desired_pos[2] + 32.0f) ? true : false;
+        qboolean near_top = (!descending && !has_higher_wp && has_target &&
+                             desired_pos[2] >= bot_ent->s.origin[2] - 12.0f &&
+                             (desired_pos[2] - bot_ent->s.origin[2]) < 44.0f &&
+                             VectorLength(wish_dir) > 0.1f) ? true : false;
+        qboolean geom_near_top = (!descending && !in_water_lad && linfo.has_z_top &&
+                                  bot_ent->s.origin[2] >= linfo.z_top - 4.0f) ? true : false;
+        qboolean side_dismounting = false;
+        float side_floor_z = 0.0f;
+        float lad_stall_lim = in_water_lad ? 0.70f : 1.35f;
+
         if (!in_water_lad && JB_IsExplorePacifist() && !has_target && !bot_ent->groundentity)
         {
             /* Free-roaming pacifist explorer mid-ladder: descend if blocked overhead, climb up otherwise! */
@@ -10925,107 +11351,284 @@ skip_water_exit_ctrl:
             if (tr_top.fraction < 0.35f)
                 descending = true;
         }
-        qboolean has_higher_wp = (jb_nav.nodes && b->path_len > 0 && b->path_idx + 1 < b->path_len &&
-                                  b->path[b->path_idx + 1] >= 0 && b->path[b->path_idx + 1] < jb_nav.num_nodes &&
-                                  jb_nav.nodes[b->path[b->path_idx + 1]].origin[2] > desired_pos[2] + 32.0f) ? true : false;
-        qboolean near_top = (!descending && !has_higher_wp && has_target &&
-                             desired_pos[2] >= bot_ent->s.origin[2] - 12.0f &&
-                             (desired_pos[2] - bot_ent->s.origin[2]) < 44.0f &&
-                             VectorLength(wish_dir) > 0.1f) ? true : false;
-        float lad_stall_lim = in_water_lad ? 0.70f : 0.85f;
-        /* Reset ladder stall timer ONLY on monotonic directional vertical climb progress (never on
-         * up/down oscillation bobbing at a ladder top/edge, e.g. team_stack (406,378,269)!) */
-        if (!descending
-                ? (bot_ent->s.origin[2] > b->stuck_ref_pos[2] + (in_water_lad ? 8.0f : 14.0f))
-                : (bot_ent->s.origin[2] < b->stuck_ref_pos[2] - 14.0f))
+
+        VectorClear(side_dir);
+        VectorSet(tang, -ladder_dir[1], ladder_dir[0], 0.0f);
+
+        /* Geometric top-of-ladder blocked-forward check (e.g. bom_550hope 3-sided guardrail hatch):
+         * If stepping straight forward (+ladder_dir) is blocked by a guardrail/handles/wall at the top,
+         * probe lateral (+-tang) solid floor rims so the bot slides cleanly onto the rim instead of
+         * slamming into the guardrail and falling back down the shaft! */
+        if ((geom_near_top || near_top) && !descending && !in_water_lad && VectorLength(ladder_dir) > 0.1f)
         {
-            VectorCopy(bot_ent->s.origin, b->stuck_ref_pos);
-            b->stuck_ref_time = level.time;
-            b->stuck_accum = 0.0f;
-            b->stuck_stage = 0;
-            JB_NavResetBoxTrap(b, bot_ent->s.origin);
-        }
-        else if (b->stuck_ref_time > 0.0f && (level.time - b->stuck_ref_time) > lad_stall_lim)
-        {
-            float ly = (VectorLength(ladder_dir) > 0.1f) ? vectoyaw(ladder_dir) : b->cur_angles[YAW];
-            b->stuck_stage++;
-            b->total_stuck_recoveries++;
-            if (in_water_lad && b->stuck_stage == 1 && VectorLength(ladder_dir) > 0.1f)
+            vec3_t f_start, f_end, f_down;
+            trace_t f_tr, f_flr;
+            qboolean fwd_clear = false;
+
+            VectorCopy(bot_ent->s.origin, f_start);
+            if (linfo.has_z_top && f_start[2] < linfo.z_top + 14.0f)
+                f_start[2] = linfo.z_top + 14.0f;
+            VectorMA(f_start, 34.0f, ladder_dir, f_end);
+            f_tr = gi.trace(f_start, tv(-15, -15, -20), tv(15, 15, 44), f_end, bot_ent, MASK_PLAYERSOLID);
+            if (!f_tr.startsolid && f_tr.fraction >= 0.72f)
             {
-                /* Grazing edge of canal ladder: slide TANGENTIALLY parallel to wall toward ladder center
-                 * (+ slight off-wall pullback) instead of pushing nose-first back into the concrete wall! */
-                vec3_t tang;
-                float tsign = 1.0f;
-                VectorSet(tang, -ladder_dir[1], ladder_dir[0], 0.0f);
-                if (VectorLength(wish_dir) > 0.1f && DotProduct(tang, wish_dir) < 0.0f)
-                    tsign = -1.0f;
-                b->escape_dir[0] = tang[0] * tsign * 0.90f - ladder_dir[0] * 0.30f;
-                b->escape_dir[1] = tang[1] * tsign * 0.90f - ladder_dir[1] * 0.30f;
-                b->escape_dir[2] = 0.0f;
-                if (VectorLength(b->escape_dir) > 0.05f)
-                    VectorNormalize(b->escape_dir);
-                b->escape_until = level.time + 0.42f;
+                vec3_t f_up;
+                VectorSet(f_up, f_tr.endpos[0], f_tr.endpos[1], f_tr.endpos[2] + 18.0f);
+                VectorSet(f_down, f_tr.endpos[0], f_tr.endpos[1], f_tr.endpos[2] - 48.0f);
+                f_flr = gi.trace(f_up, tv(-15, -15, -24), tv(15, 15, 4), f_down, bot_ent, MASK_PLAYERSOLID);
+                if (!f_flr.startsolid && f_flr.fraction < 1.0f && f_flr.plane.normal[2] >= 0.70f)
+                    fwd_clear = true;
+            }
+
+            if (!fwd_clear)
+            {
+                float best_ssc = -1e9f;
+                float sgn;
+                vec3_t s_start;
+                VectorCopy(bot_ent->s.origin, s_start);
+                if (linfo.has_z_top && s_start[2] < linfo.z_top + 10.0f)
+                    s_start[2] = linfo.z_top + 10.0f;
+                for (sgn = 1.0f; sgn >= -1.0f; sgn -= 2.0f)
+                {
+                    vec3_t cand_d, s_end, s_up, s_down;
+                    trace_t s_tr, s_flr;
+                    VectorScale(tang, sgn, cand_d);
+                    VectorMA(s_start, 36.0f, cand_d, s_end);
+                    /* -18u mins.z matches Kingpin's 18u STEPSIZE inside kp_pmove_step_slide() on ladders! */
+                    s_tr = gi.trace(s_start, tv(-15, -15, -18), tv(15, 15, 44), s_end, bot_ent, MASK_PLAYERSOLID);
+                    if (s_tr.startsolid || s_tr.fraction < 0.35f)
+                        continue;
+                    VectorSet(s_up, s_tr.endpos[0], s_tr.endpos[1], s_tr.endpos[2] + 18.0f);
+                    VectorSet(s_down, s_tr.endpos[0], s_tr.endpos[1], s_tr.endpos[2] - 44.0f);
+                    s_flr = gi.trace(s_up, tv(-15, -15, -24), tv(15, 15, 4), s_down, bot_ent, MASK_PLAYERSOLID);
+                    if (!s_flr.startsolid && s_flr.fraction < 1.0f && s_flr.plane.normal[2] >= 0.70f)
+                    {
+                        float ssc = s_tr.fraction * 10.0f;
+                        if (VectorLength(wish_dir) > 0.1f)
+                            ssc += DotProduct(cand_d, wish_dir) * 20.0f;
+                        /* Bonus if walking back (-ladder_dir) along this rim toward the open hatch exit is clear */
+                        {
+                            vec3_t exit_e;
+                            trace_t e_tr;
+                            exit_e[0] = s_flr.endpos[0] - ladder_dir[0] * 48.0f;
+                            exit_e[1] = s_flr.endpos[1] - ladder_dir[1] * 48.0f;
+                            exit_e[2] = s_flr.endpos[2];
+                            e_tr = gi.trace(s_flr.endpos, tv(-15, -15, -18), tv(15, 15, 44), exit_e, bot_ent, MASK_PLAYERSOLID);
+                            ssc += e_tr.fraction * 12.0f;
+                        }
+                        if (ssc > best_ssc)
+                        {
+                            best_ssc = ssc;
+                            VectorCopy(cand_d, side_dir);
+                            side_floor_z = s_flr.endpos[2] - 24.0f; /* floor surface Z */
+                            side_dismounting = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        /* Never stay crouched while climbing/approaching a ladder! */
+        b->crouch_until = 0.0f;
+
+        /* Reset ladder stall timer on monotonic vertical progress — OR on horizontal top-dismount slide
+         * progress — OR while still turning squarely onto the rungs during the initial latch ticks! */
+        {
+            float lad_yaw = (VectorLength(ladder_dir) > 0.1f) ? vectoyaw(ladder_dir) : b->cur_angles[YAW];
+            float yaw_err = fabsf(JB_AngleDiff(lad_yaw, b->cur_angles[YAW]));
+            qboolean made_progress = false;
+            if (side_dismounting)
+            {
+                if (jb_dist2d(bot_ent->s.origin, b->stuck_ref_pos) >= 6.0f ||
+                    bot_ent->s.origin[2] > b->stuck_ref_pos[2] + 8.0f)
+                    made_progress = true;
+            }
+            else if (!descending)
+            {
+                if (bot_ent->s.origin[2] > b->stuck_ref_pos[2] + (in_water_lad ? 8.0f : 12.0f) ||
+                    (bot_ent->groundentity && linfo.dist > 5.0f && jb_dist2d(bot_ent->s.origin, b->stuck_ref_pos) >= 8.0f))
+                    made_progress = true;
             }
             else
             {
-                jb_pick_escape_heading(bot_ent, b, ly, 0.75f, false);
-                if (b->path_len > 0 && b->path_idx < b->path_len)
-                    JB_NavAddTaboo(b, b->path[b->path_idx], 2.5f);
-                b->path_len = 0;
-                b->path_idx = 0;
+                if (bot_ent->s.origin[2] < b->stuck_ref_pos[2] - 12.0f)
+                    made_progress = true;
             }
-            b->stuck_ref_time = level.time;
-            VectorCopy(bot_ent->s.origin, b->stuck_ref_pos);
-            on_ladder = false;
+
+            if (made_progress)
+            {
+                VectorCopy(bot_ent->s.origin, b->stuck_ref_pos);
+                b->stuck_ref_time = level.time;
+                b->stuck_accum = 0.0f;
+                b->stuck_stage = 0;
+                JB_NavResetBoxTrap(b, bot_ent->s.origin);
+            }
+            else if (b->stuck_ref_time > 0.0f &&
+                     (level.time - b->stuck_ref_time) > (yaw_err > 35.0f ? (lad_stall_lim + 0.45f) : lad_stall_lim))
+            {
+                float ly = lad_yaw;
+                b->stuck_stage++;
+                b->total_stuck_recoveries++;
+                if (in_water_lad && b->stuck_stage == 1 && VectorLength(ladder_dir) > 0.1f)
+                {
+                    /* Grazing edge of canal ladder: slide TANGENTIALLY parallel to wall toward ladder center
+                     * (+ slight off-wall pullback) instead of pushing nose-first back into the concrete wall! */
+                    float tsign = 1.0f;
+                    if (VectorLength(wish_dir) > 0.1f && DotProduct(tang, wish_dir) < 0.0f)
+                        tsign = -1.0f;
+                    b->escape_dir[0] = tang[0] * tsign * 0.90f - ladder_dir[0] * 0.30f;
+                    b->escape_dir[1] = tang[1] * tsign * 0.90f - ladder_dir[1] * 0.30f;
+                    b->escape_dir[2] = 0.0f;
+                    if (VectorLength(b->escape_dir) > 0.05f)
+                        VectorNormalize(b->escape_dir);
+                    b->escape_until = level.time + 0.42f;
+                }
+                else
+                {
+                    jb_pick_escape_heading(bot_ent, b, ly, 0.75f, false);
+                    if (b->path_len > 0 && b->path_idx < b->path_len)
+                        JB_NavAddTaboo(b, b->path[b->path_idx], 2.5f);
+                    b->path_len = 0;
+                    b->path_idx = 0;
+                }
+                b->stuck_ref_time = level.time;
+                VectorCopy(bot_ent->s.origin, b->stuck_ref_pos);
+                on_ladder = false;
+            }
         }
 
         if (on_ladder)
         {
-            b->ladder_time = level.time;
-            ucmd->upmove = descending ? -260 : 400;
-            if (VectorLength(ladder_dir) > 0.1f)
+            float lad_yaw = (VectorLength(ladder_dir) > 0.1f) ? JB_AngleMod(vectoyaw(ladder_dir)) : desired_yaw;
+            float yaw_err = fabsf(JB_AngleDiff(lad_yaw, b->cur_angles[YAW]));
+            qboolean high_bottom_rung = (!in_water_lad && !descending && bot_ent->groundentity &&
+                                         linfo.has_z_bot && linfo.z_bot > bot_ent->s.origin[2] + 12.0f) ? true : false;
+
+            if (side_dismounting)
             {
-                VectorCopy(ladder_dir, climb_dir);
-                if (VectorLength(wish_dir) > 0.1f && (near_top || in_water_lad))
+                /* Check if our hull is ALREADY over solid rim floor -> release cleanly onto rim! */
+                trace_t under_tr = gi.trace(bot_ent->s.origin, tv(-15, -15, -24), tv(15, 15, 4),
+                                            tv(bot_ent->s.origin[0], bot_ent->s.origin[1], bot_ent->s.origin[2] - 18.0f),
+                                            bot_ent, MASK_PLAYERSOLID);
+                if (bot_ent->groundentity && !under_tr.startsolid && under_tr.fraction < 1.0f &&
+                    under_tr.plane.normal[2] >= 0.70f && under_tr.endpos[2] >= side_floor_z + 16.0f)
                 {
-                    /* Stay firmly square into ladder rungs while climbing out of water (0.85),
-                     * and blend toward dry-bank wish_dir when vaulting over the top lip (0.55)! */
-                    float w_lad = near_top ? 0.55f : 0.85f;
-                    float w_wish = 1.0f - w_lad;
-                    climb_dir[0] = ladder_dir[0] * w_lad + wish_dir[0] * w_wish;
-                    climb_dir[1] = ladder_dir[1] * w_lad + wish_dir[1] * w_wish;
-                    climb_dir[2] = 0.0f;
-                    if (VectorLength(climb_dir) > 0.05f)
+                    on_ladder = false;
+                }
+                else
+                {
+                    /* Slide sideways onto the open East/West rim while keeping yaw squarely into ladder_dir
+                     * so Kingpin pml.ladder stays 100% locked! Brake early (origin.z >= floor+10 while vz > 80)
+                     * so upward inertia settles cleanly at origin.z = floor+26..30, NEVER overshooting z_top+24! */
+                    qboolean hold_z = (bot_ent->s.origin[2] >= side_floor_z + 24.0f ||
+                                       (bot_ent->s.origin[2] >= side_floor_z + 10.0f && bot_ent->velocity[2] > 80.0f) ||
+                                       (linfo.has_z_top && bot_ent->s.origin[2] >= linfo.z_top + 16.0f))
+                                      ? true : false;
+                    b->ladder_time = level.time;
+                    if (bot_ent->s.origin[2] < side_floor_z + 10.0f)
+                    {
+                        climb_dir[0] = ladder_dir[0] * 0.85f + side_dir[0] * 0.35f;
+                        climb_dir[1] = ladder_dir[1] * 0.85f + side_dir[1] * 0.35f;
+                        climb_dir[2] = 0.0f;
                         VectorNormalize(climb_dir);
+                        ucmd->upmove = 400;
+                        b->ideal_angles[PITCH] = -24.0f;
+                    }
                     else
-                        VectorCopy(ladder_dir, climb_dir);
+                    {
+                        climb_dir[0] = side_dir[0] * 0.92f + ladder_dir[0] * 0.39f;
+                        climb_dir[1] = side_dir[1] * 0.92f + ladder_dir[1] * 0.39f;
+                        climb_dir[2] = 0.0f;
+                        VectorNormalize(climb_dir);
+                        ucmd->upmove = hold_z ? 0 : 400;
+                        b->ideal_angles[PITCH] = hold_z ? 0.0f : -18.0f;
+                    }
+                    b->ideal_angles[YAW] = lad_yaw;
+                    b->gaze_mode = JB_GAZE_COMBAT;
+                    VectorCopy(climb_dir, wish_move_out);
+                    jb_project_wish_to_ucmd(b, climb_dir, 380.0f, ucmd);
+                    return;
                 }
             }
-            else
+
+            if (on_ladder)
             {
-                VectorCopy(wish_dir, climb_dir);
+                b->ladder_time = level.time;
+                if (VectorLength(ladder_dir) > 0.1f)
+                {
+                    VectorCopy(ladder_dir, climb_dir);
+                    if (VectorLength(wish_dir) > 0.1f && (near_top || in_water_lad))
+                    {
+                        /* Stay firmly square into ladder rungs while climbing out of water (0.85),
+                         * and blend toward dry-bank wish_dir when vaulting over an open top lip (0.55)! */
+                        float w_lad = near_top ? 0.55f : 0.85f;
+                        float w_wish = 1.0f - w_lad;
+                        climb_dir[0] = ladder_dir[0] * w_lad + wish_dir[0] * w_wish;
+                        climb_dir[1] = ladder_dir[1] * w_lad + wish_dir[1] * w_wish;
+                        climb_dir[2] = 0.0f;
+                        if (VectorLength(climb_dir) > 0.05f)
+                            VectorNormalize(climb_dir);
+                        else
+                            VectorCopy(ladder_dir, climb_dir);
+                    }
+                    else if (!in_water_lad && fabsf(linfo.lat_corr) > 0.05f)
+                    {
+                        /* Self-center laterally onto narrow freestanding ladder rungs so bots stay dead-center! */
+                        climb_dir[0] = ladder_dir[0] + tang[0] * linfo.lat_corr;
+                        climb_dir[1] = ladder_dir[1] + tang[1] * linfo.lat_corr;
+                        climb_dir[2] = 0.0f;
+                        VectorNormalize(climb_dir);
+                    }
+                }
+                else
+                {
+                    VectorCopy(wish_dir, climb_dir);
+                }
+
+                /* Never bunny-jump prematurely 15-20u away from a dry ladder while still grounded!
+                 * Walk smoothly onto contact (dist <= 5u) first so Kingpin's 1u pml.ladder trace latches
+                 * cleanly — or execute a crisp vertical hop onto an elevated floating bottom rung! */
+                if (descending)
+                {
+                    ucmd->upmove = -260;
+                }
+                else if (in_water_lad || !bot_ent->groundentity)
+                {
+                    ucmd->upmove = 400;
+                }
+                else if (high_bottom_rung && linfo.dist <= 16.0f && yaw_err < 35.0f)
+                {
+                    ucmd->upmove = 400;
+                }
+                else if (linfo.dist <= 5.0f && yaw_err < 45.0f)
+                {
+                    ucmd->upmove = 400;
+                }
+                else
+                {
+                    ucmd->upmove = 0;
+                }
+
+                VectorCopy(climb_dir, wish_move_out);
+                /* Full-power drive into ladder rungs so PM_LadderMove / PM_WaterMove climbs out cleanly! */
+                jb_project_wish_to_ucmd(b, climb_dir, (near_top || in_water_lad) ? 360.0f : 320.0f, ucmd);
+                /* Kingpin PM_CheckSpecialMovement requires cmd->angles[YAW] (flatforward 1u trace!) to face
+                 * the ladder rungs to set pml.ladder=true, and kp_pmove_add_currents climbs UP at pitch <= -15!
+                 * Use JB_GAZE_COMBAT so turning onto the ladder face completes in ~0.15s instead of 1.0s! */
+                if (in_water_lad)
+                {
+                    b->ideal_angles[YAW] = lad_yaw;
+                    b->ideal_angles[PITCH] = -20.0f;
+                    b->gaze_mode = JB_GAZE_COMBAT;
+                }
+                else if (!b->enemy || b->enemy_lost_time > 0.0f)
+                {
+                    b->ideal_angles[YAW] = lad_yaw;
+                    b->ideal_angles[PITCH] = descending ? 20.0f : -24.0f;
+                    b->gaze_mode = JB_GAZE_COMBAT;
+                }
+                return;
             }
-            VectorCopy(climb_dir, wish_move_out);
-            /* Full-power drive into ladder rungs so PM_LadderMove / PM_WaterMove climbs out cleanly! */
-            jb_project_wish_to_ucmd(b, climb_dir, (near_top || in_water_lad) ? 360.0f : 310.0f, ucmd);
-            /* Kingpin PM_CheckSpecialMovement requires cmd->angles[YAW] (flatforward 1u trace!) to face
-             * the ladder rungs to set pml.ladder=true — align yaw squarely into rungs whenever not
-             * actively shooting a live visible enemy (including remembered enemy_lost_time > 0)! */
-            if (in_water_lad)
-            {
-                b->ideal_angles[YAW] = (VectorLength(ladder_dir) > 0.1f)
-                                       ? JB_AngleMod(vectoyaw(ladder_dir)) : desired_yaw;
-                b->ideal_angles[PITCH] = -16.0f;
-                b->gaze_mode = JB_GAZE_ALERT;
-            }
-            else if (!b->enemy || b->enemy_lost_time > 0.0f)
-            {
-                b->ideal_angles[YAW] = (VectorLength(climb_dir) > 0.1f)
-                                       ? JB_AngleMod(vectoyaw(climb_dir)) : desired_yaw;
-                b->ideal_angles[PITCH] = descending ? 16.0f : -16.0f;
-                b->gaze_mode = JB_GAZE_ALERT;
-            }
-            return;
         }
     }
 
@@ -11045,6 +11648,7 @@ skip_water_exit_ctrl:
         qboolean near_takeoff = (has_target && !escaping &&
                                  approach_takeoff && jb_dist2d(bot_ent->s.origin, desired_pos) < 84.0f);
         qboolean run_feelers = !escaping;
+        qboolean blocked_behind_rail = false;
         int best_feeler_idx = 0;
 
         /* Detect canal/pit ladder approach, water-jumpable dock ledges (<=64u rise), and top-lip ladder dismount:
@@ -11062,8 +11666,9 @@ skip_water_exit_ctrl:
                 {
                     approaching_ladder = true;
                 }
-                /* Learned JB_EDGE_CROUCH tunnel/duct edge on active A* path -> proactively duck! */
-                if (bot_ent->waterlevel == 0 && wn >= 0 && wn < jb_nav.num_nodes &&
+                /* Learned JB_EDGE_CROUCH tunnel/duct edge on active A* path -> proactively duck
+                 * (EXCEPT when approaching a ladder to climb — never duck under floating ladder rungs!) */
+                if (!approaching_ladder && bot_ent->waterlevel == 0 && wn >= 0 && wn < jb_nav.num_nodes &&
                     ((b->prev_node >= 0 && JB_NavGetEdgeInfo(b->prev_node, wn, &et, NULL, NULL) && et == JB_EDGE_CROUCH) ||
                      (b->path_idx + 1 < b->path_len &&
                       JB_NavGetEdgeInfo(wn, b->path[b->path_idx + 1], &et, NULL, NULL) && et == JB_EDGE_CROUCH &&
@@ -11148,17 +11753,37 @@ skip_water_exit_ctrl:
                 }
             }
             if (b->ladder_time > 0.0f && (level.time - b->ladder_time) < 0.40f &&
+                !bot_ent->groundentity &&
                 desired_pos[2] >= bot_ent->s.origin[2] - 16.0f)
             {
-                just_left_ladder = true; /* Keep driving forward & up over the top lip onto the dry bank! */
+                just_left_ladder = true; /* Keep driving forward & up over the top lip while still airborne! */
             }
         }
 
-        if (near_takeoff || approaching_ladder || just_left_ladder)
+        if (near_takeoff || just_left_ladder)
         {
             run_feelers = false;
-            if (approaching_ladder || just_left_ladder)
+            if (just_left_ladder)
                 center_ok = false;
+        }
+        else if (approaching_ladder)
+        {
+            /* Disable feelers on clean ladder approach, EXCEPT when approaching a freestanding ladder
+             * from behind its solid rails (non-ladder solid wall blocks direct approach -> steer around!). */
+            if (bot_ent->waterlevel == 0 && has_target && VectorLength(wish_dir) > 0.1f)
+            {
+                vec3_t chk_e;
+                trace_t tr_s, tr_l;
+                VectorMA(bot_ent->s.origin, 56.0f, wish_dir, chk_e);
+                tr_s = gi.trace(bot_ent->s.origin, tv(-16, -16, -5.5f), tv(16, 16, 46.0f), chk_e, bot_ent, MASK_SOLID);
+                tr_l = gi.trace(bot_ent->s.origin, tv(-16, -16, -5.5f), tv(16, 16, 46.0f), chk_e, bot_ent, CONTENTS_LADDER);
+                if (tr_s.fraction < 0.90f && !(tr_s.contents & CONTENTS_LADDER) &&
+                    (tr_l.fraction >= 1.0f || tr_s.fraction < tr_l.fraction - 0.04f))
+                    blocked_behind_rail = true;
+            }
+            if (!blocked_behind_rail)
+                run_feelers = false;
+            center_ok = false;
         }
         else if (near_safe)
         {
@@ -11191,11 +11816,42 @@ skip_water_exit_ctrl:
             vec3_t hit_n0;
             qboolean step0 = false, haz0 = false, wdrop0 = false;
             qboolean avoid_w = !jb_bot_wants_water_now(bot_ent, b, desired_pos, has_target);
+            qboolean avoid_shaft_drop = (bot_ent->groundentity && bot_ent->waterlevel == 0 &&
+                                         b->ladder_time > 0.0f && (level.time - b->ladder_time) < 1.8f &&
+                                         (!has_target || desired_pos[2] >= bot_ent->s.origin[2] - 32.0f)) ? true : false;
             float frac0;
             float pref_side = (level.time < b->feeler_side_until) ? b->last_feeler_side : 0.0f;
             qboolean client_ahead = false;
 
             frac0 = jb_probe_dir_water(bot_ent, desired_yaw, 96.0f, &step0, &haz0, avoid_w ? &wdrop0 : NULL, hit_n0);
+            if (blocked_behind_rail)
+            {
+                /* Clip straight feeler against full standing height (maxs.z=46) so floating back rails
+                 * above maxs.z=34 (e.g. bom_550hope z=-224) are seen as solid obstructions to route around! */
+                vec3_t ha, hf, he;
+                trace_t htr;
+                VectorSet(ha, 0.0f, desired_yaw, 0.0f);
+                AngleVectors(ha, hf, NULL, NULL);
+                VectorMA(bot_ent->s.origin, 96.0f, hf, he);
+                htr = gi.trace(bot_ent->s.origin, tv(-16, -16, -5.5f), tv(16, 16, 46.0f), he, bot_ent, MASK_SOLID);
+                if (htr.fraction < frac0)
+                {
+                    frac0 = htr.fraction;
+                    VectorCopy(htr.plane.normal, hit_n0);
+                }
+            }
+            if (avoid_shaft_drop && !haz0)
+            {
+                vec3_t fa, ff, ds, de;
+                trace_t dtr;
+                VectorSet(fa, 0.0f, desired_yaw, 0.0f);
+                AngleVectors(fa, ff, NULL, NULL);
+                VectorMA(bot_ent->s.origin, 28.0f, ff, ds);
+                VectorSet(de, ds[0], ds[1], ds[2] - 88.0f);
+                dtr = gi.trace(ds, tv(-14, -14, -24), tv(14, 14, 4), de, bot_ent, MASK_PLAYERSOLID);
+                if (!dtr.startsolid && dtr.fraction >= 1.0f)
+                    haz0 = true;
+            }
 
             if (frac0 <= 0.65f)
                 center_ok = false;
@@ -11227,6 +11883,17 @@ skip_water_exit_ctrl:
                     qboolean step_ok = false, haz = false, wdrop = false;
                     qboolean is_ledge_f = false, is_crouch_f = false;
                     float frac = (i == 0) ? frac0 : jb_probe_dir_water(bot_ent, y, 96.0f, &step_ok, &haz, avoid_w ? &wdrop : NULL, NULL);
+                    if (i > 0 && blocked_behind_rail)
+                    {
+                        vec3_t ha, hf, he;
+                        trace_t htr;
+                        VectorSet(ha, 0.0f, y, 0.0f);
+                        AngleVectors(ha, hf, NULL, NULL);
+                        VectorMA(bot_ent->s.origin, 96.0f, hf, he);
+                        htr = gi.trace(bot_ent->s.origin, tv(-16, -16, -5.5f), tv(16, 16, 46.0f), he, bot_ent, MASK_SOLID);
+                        if (htr.fraction < frac)
+                            frac = htr.fraction;
+                    }
                     float align = cosf(feeler_offsets[i] * (JB_PI / 180.0f));
                     float sc = frac * 1.48f + align * 0.68f;
                     if (i == 0)
@@ -11234,6 +11901,20 @@ skip_water_exit_ctrl:
                         step_ok = step0;
                         haz = haz0;
                         wdrop = wdrop0;
+                    }
+                    else if (avoid_shaft_drop && !haz)
+                    {
+                        /* Right after climbing out of a floor hatch onto a narrow rim (e.g. bom_550hope),
+                         * penalize cutting diagonally back over the 288u open shaft hole! */
+                        vec3_t fa, ff, ds, de;
+                        trace_t dtr;
+                        VectorSet(fa, 0.0f, y, 0.0f);
+                        AngleVectors(fa, ff, NULL, NULL);
+                        VectorMA(bot_ent->s.origin, 28.0f, ff, ds);
+                        VectorSet(de, ds[0], ds[1], ds[2] - 88.0f);
+                        dtr = gi.trace(ds, tv(-14, -14, -24), tv(14, 14, 4), de, bot_ent, MASK_PLAYERSOLID);
+                        if (!dtr.startsolid && dtr.fraction >= 1.0f)
+                            haz = true;
                     }
 
                     if (haz)
@@ -11538,10 +12219,30 @@ skip_water_exit_ctrl:
         /* Crusher evasion overrides cautious walking/anchor pauses */
     }
 
-    /* Automatic low-ceiling crouch detector (48..71u tall vents, safe doors & ducts on any map!) */
-    if (!need_crouch_pass && bot_ent->waterlevel == 0 && !b->air_jumping && !approach_takeoff)
+    /* Automatic low-ceiling crouch detector (48..71u tall vents, safe doors & ducts on any map!)
+     * NEVER auto-crouch when approaching a ladder to climb — otherwise floating ladders whose bottom
+     * rungs start 64u off the floor (e.g. bom_550hope z=-224 above z=-288) trick bots into crawling
+     * right underneath the ladder without ever being able to grab it! */
+    if (approaching_ladder && has_target && desired_pos[2] > bot_ent->s.origin[2] + 20.0f)
     {
-        if (jb_probe_needs_crouch(bot_ent, best_yaw, 64.0f, NULL))
+        need_crouch_pass = false;
+        b->crouch_until = 0.0f;
+    }
+    if (!need_crouch_pass && !approaching_ladder && bot_ent->waterlevel == 0 && !b->air_jumping && !approach_takeoff)
+    {
+        qboolean ladder_ahead_up = false;
+        if (has_target && desired_pos[2] > bot_ent->s.origin[2] + 24.0f)
+        {
+            vec3_t la, lf, le;
+            trace_t ltr;
+            VectorSet(la, 0.0f, best_yaw, 0.0f);
+            AngleVectors(la, lf, NULL, NULL);
+            VectorMA(bot_ent->s.origin, 64.0f, lf, le);
+            ltr = gi.trace(bot_ent->s.origin, tv(-15, -15, -5.5f), tv(15, 15, 47.0f), le, bot_ent, CONTENTS_LADDER);
+            if (ltr.startsolid || (ltr.fraction < 1.0f && (ltr.contents & CONTENTS_LADDER)))
+                ladder_ahead_up = true;
+        }
+        if (!ladder_ahead_up && jb_probe_needs_crouch(bot_ent, best_yaw, 64.0f, NULL))
         {
             need_crouch_pass = true;
         }

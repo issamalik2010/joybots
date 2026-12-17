@@ -1319,6 +1319,10 @@ void SpawnEntities (char *mapname, char *entities, char *spawnpoint)
 	// MH: refresh map list at start of each map (moved from InitGame)
 	read_map_file();
 
+	// Make KPX MOTD logo downloadable via kpded2 when KPX branding is active
+	if (kpded2 && KPX_GetServerVersion())
+		gi.imageindex("pics/mmod/kpx_logo.tga");
+
 	// MH: map voting
 	if (allow_map_voting && num_maps)
 	{
