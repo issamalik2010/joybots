@@ -485,6 +485,8 @@ void InitGame (void)
 	crash_bomb_retract	= gi.cvar("crash_bomb_retract", "1", 0);
 	crash_team_outline	= gi.cvar("crash_team_outline", "0", 0);
 	crash_radar_teammates = gi.cvar("crash_radar_teammates", "1", 0);
+	sv_killer_health	= gi.cvar("sv_killer_health", "1", 0);
+	sv_killer_armor		= gi.cvar("sv_killer_armor", "1", 0);
 	bm_team_softcoll	= gi.cvar("bm_team_softcoll", "1", 0);
 	bm_team_grenades	= gi.cvar("bm_team_grenades", "0", 0);
 	sv_stealth_doors	= gi.cvar("sv_stealth_doors", "1", 0);

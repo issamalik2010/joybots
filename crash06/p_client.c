@@ -244,6 +244,114 @@ qboolean IsNeutral (edict_t *ent)
 	return false;
 }
 
+static void KPX_PrintKillerStats (edict_t *victim, edict_t *attacker)
+{
+	qboolean	show_health;
+	qboolean	show_armor;
+	gitem_t		*it;
+	int			head_val = 0, body_val = 0, legs_val = 0;
+	const char	*head_tag = NULL, *body_tag = NULL, *legs_tag = NULL;
+	int			has_armor = 0;
+	int			hp;
+	char		buf[256];
+	size_t		pos;
+
+	if (!victim || !victim->client || !attacker || !attacker->client || victim == attacker)
+		return;
+
+	show_health = (sv_killer_health && sv_killer_health->value != 0.0f) ? true : false;
+	show_armor = (sv_killer_armor && sv_killer_armor->value != 0.0f) ? true : false;
+	if (!show_health && !show_armor)
+		return;
+
+	hp = (attacker->health > 0) ? attacker->health : 0;
+
+	if (show_armor)
+	{
+		it = FindItem ("Helmet Armor Heavy");
+		if (it && attacker->client->pers.inventory[ITEM_INDEX(it)] > 0)
+		{
+			head_val = attacker->client->pers.inventory[ITEM_INDEX(it)];
+			head_tag = "HH";
+		}
+		else
+		{
+			it = FindItem ("Helmet Armor");
+			if (it && attacker->client->pers.inventory[ITEM_INDEX(it)] > 0)
+			{
+				head_val = attacker->client->pers.inventory[ITEM_INDEX(it)];
+				head_tag = "LH";
+			}
+		}
+
+		it = FindItem ("Jacket Armor Heavy");
+		if (it && attacker->client->pers.inventory[ITEM_INDEX(it)] > 0)
+		{
+			body_val = attacker->client->pers.inventory[ITEM_INDEX(it)];
+			body_tag = "HB";
+		}
+		else
+		{
+			it = FindItem ("Jacket Armor");
+			if (it && attacker->client->pers.inventory[ITEM_INDEX(it)] > 0)
+			{
+				body_val = attacker->client->pers.inventory[ITEM_INDEX(it)];
+				body_tag = "LB";
+			}
+		}
+
+		it = FindItem ("Legs Armor Heavy");
+		if (it && attacker->client->pers.inventory[ITEM_INDEX(it)] > 0)
+		{
+			legs_val = attacker->client->pers.inventory[ITEM_INDEX(it)];
+			legs_tag = "HL";
+		}
+		else
+		{
+			it = FindItem ("Legs Armor");
+			if (it && attacker->client->pers.inventory[ITEM_INDEX(it)] > 0)
+			{
+				legs_val = attacker->client->pers.inventory[ITEM_INDEX(it)];
+				legs_tag = "LL";
+			}
+		}
+
+		has_armor = (head_tag || body_tag || legs_tag) ? 1 : 0;
+	}
+
+	if (show_health && !has_armor)
+	{
+		gi.cprintf (victim, PRINT_MEDIUM, "%s had %i health\n", attacker->client->pers.netname, hp);
+		return;
+	}
+	if (!show_health && !has_armor)
+		return;
+
+	Com_sprintf (buf, sizeof(buf), "%s had ", attacker->client->pers.netname);
+	if (show_health)
+	{
+		pos = strlen (buf);
+		Com_sprintf (buf + pos, sizeof(buf) - pos, "+ %i", hp);
+	}
+	if (head_tag)
+	{
+		pos = strlen (buf);
+		Com_sprintf (buf + pos, sizeof(buf) - pos, "%s%s %i", show_health ? "  " : "", head_tag, head_val);
+	}
+	if (body_tag)
+	{
+		pos = strlen (buf);
+		Com_sprintf (buf + pos, sizeof(buf) - pos, "%s%s %i", (show_health || head_tag) ? "  " : "", body_tag, body_val);
+	}
+	if (legs_tag)
+	{
+		pos = strlen (buf);
+		Com_sprintf (buf + pos, sizeof(buf) - pos, "%s%s %i", (show_health || head_tag || body_tag) ? "  " : "", legs_tag, legs_val);
+	}
+
+	gi.cprintf (victim, PRINT_MEDIUM, "%s\n", buf);
+}
+
 void ClientObituary (edict_t *self, edict_t *inflictor, edict_t *attacker)
 {
 	int			mod;
@@ -380,6 +488,8 @@ snap				UPDATESCORE
 			if (backstab && attacker != self)
 			{
 				gi.bprintf (PRINT_MEDIUM, "%s was assassinated by %s\n", self->client->pers.netname, attacker->client->pers.netname);
+				if (mod != MOD_RESTART && mod != MOD_TELEFRAG)
+					KPX_PrintKillerStats (self, attacker);
 				if ((deathmatch->value) && (mod != MOD_RESTART) && (mod != MOD_TELEFRAG))
 				{
 					if (ff)
@@ -392,6 +502,8 @@ snap				UPDATESCORE
 			if (sniper_hs && attacker != self)
 			{
 				gi.bprintf (PRINT_MEDIUM, "%s's head blown smoove off by %s\n", self->client->pers.netname, attacker->client->pers.netname);
+				if (mod != MOD_RESTART && mod != MOD_TELEFRAG)
+					KPX_PrintKillerStats (self, attacker);
 				if ((deathmatch->value) && (mod != MOD_RESTART) && (mod != MOD_TELEFRAG))
 				{
 					if (ff)
@@ -493,6 +605,8 @@ snap				UPDATESCORE
 			if (message)
 			{
 				gi.bprintf (PRINT_MEDIUM,"%s %s %s%s\n", self->client->pers.netname, message, attacker->client->pers.netname, message2);
+				if (attacker != self && mod != MOD_RESTART && mod != MOD_TELEFRAG)
+					KPX_PrintKillerStats (self, attacker);
 				if ((deathmatch->value) && (mod != MOD_RESTART) && (mod != MOD_TELEFRAG))
 				{
 					if (ff)

@@ -134,6 +134,8 @@ cvar_t	*crash_easy_bomb;
 cvar_t	*crash_bomb_retract;
 cvar_t	*crash_team_outline;
 cvar_t	*crash_radar_teammates;
+cvar_t	*sv_killer_health;
+cvar_t	*sv_killer_armor;
 cvar_t	*bm_team_softcoll;
 cvar_t	*bm_team_grenades;
 cvar_t	*sv_stealth_doors;

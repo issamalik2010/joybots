@@ -1069,6 +1069,8 @@ extern	cvar_t	*crash_easy_bomb;
 extern	cvar_t	*crash_bomb_retract;
 extern	cvar_t	*crash_team_outline;
 extern	cvar_t	*crash_radar_teammates;
+extern	cvar_t	*sv_killer_health;
+extern	cvar_t	*sv_killer_armor;
 extern	cvar_t	*bm_team_softcoll;
 extern	cvar_t	*bm_team_grenades;
 extern	cvar_t	*sv_stealth_doors;
