@@ -392,6 +392,7 @@ void Start_Match () // Starts the match
 			gi.centerprintf(self,"round %d has started!\n", level.roundnum);*/ // MH: removed because centerprintf clears all other text from screen
 		self->client->resp.is_spawn = false;
 		self->client->resp.enterframe = level.framenum;
+		KPX_CrashKickAirlockClear (self);
 		// MH: clear round result message from screen
 		if (self->client->showscores >= SCORE_ROUNDEND)
 		{

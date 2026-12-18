@@ -677,8 +677,8 @@ static edict_t *jb_pick_bot_to_evict(int require_team)
         if (require_team > 0 && e->client->pers.team != require_team)
             continue;
 
-        /* Evict a bot whose human counterpart just entered active play FIRST! */
-        if (!allow_dop && b->persona_idx >= 0)
+        /* Evict a bot whose human counterpart just entered active play FIRST (never pinned/voted bots!) */
+        if (!allow_dop && !b->pinned && b->persona_idx >= 0)
         {
             int htier = jb_persona_human_tier(b->persona_idx);
             if (htier >= 2) sc += 120.0f;
@@ -1345,7 +1345,7 @@ void JB_PopThink(void)
                 if (!be->inuse || !be->jb_is_bot || !be->client)
                     continue;
                 bb = JB_GetBot(be);
-                if (!bb || !bb->active)
+                if (!bb || !bb->active || bb->pinned)
                     continue;
                 if (((bb->persona_idx >= 0 && jb_persona_human_tier(bb->persona_idx) >= 1) ||
                      JB_NameMatchesConnectedHuman(bb->profile.name)) &&
@@ -1448,7 +1448,7 @@ void JB_PopThink(void)
                 if (!be->inuse || !be->jb_is_bot || !be->client)
                     continue;
                 bb = JB_GetBot(be);
-                if (!bb || !bb->active)
+                if (!bb || !bb->active || bb->pinned)
                     continue;
                 if ((bb->persona_idx >= 0 && jb_persona_human_tier(bb->persona_idx) >= 1) ||
                     JB_NameMatchesConnectedHuman(bb->profile.name))

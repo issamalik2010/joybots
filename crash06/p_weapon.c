@@ -3751,6 +3751,7 @@ void ThrowFlamingStuff (edict_t *self, char *modelname, float speed, vec3_t orig
 
 	// MH: modified (flames now cause damage, and reduced velocity)
 	chunk = G_Spawn();
+	chunk->classname = "molotov_flame";
 	VectorCopy (origin, chunk->s.origin);
 	gi.setmodel (chunk, modelname);
 	v[0] = crandom();

@@ -302,6 +302,9 @@ void JB_CombatUpdateTarget(edict_t *bot_ent, jb_bot_t *b, float dt)
         if (!jb_can_see(bot_ent, cand))
             continue;
 
+        if (JB_MOD_IS_CRASH())
+            JB_CrashNoteVipSeen(bot_ent, cand);
+
         if (cand == b->enemy)
             saw_current = true;
 
@@ -851,6 +854,59 @@ void JB_SmoothAngles(jb_bot_t *b, float dt, float max_turn_deg_per_sec)
 /* =========================================================================
  * Aiming, Per-Weapon Mastery, Strafe-Lag Physics, Corner Banking & Firing
  * ========================================================================= */
+qboolean JB_ThrowArcClear(edict_t *bot_ent, const vec3_t aim_angles, float target_dist)
+{
+    vec3_t eye, fwd, right, up, start, mid, end;
+    vec3_t hand_mins = { -6.0f, -6.0f, -6.0f };
+    vec3_t hand_maxs = {  6.0f,  6.0f,  6.0f };
+    vec3_t arc_mins  = { -10.0f, -10.0f, -10.0f };
+    vec3_t arc_maxs  = {  10.0f,  10.0f,  10.0f };
+    trace_t tr;
+    float check_d;
+
+    if (!bot_ent || !aim_angles)
+        return false;
+
+    VectorCopy(bot_ent->s.origin, eye);
+    eye[2] += (bot_ent->viewheight > 4) ? (float)bot_ent->viewheight : 22.0f;
+
+    AngleVectors((vec_t *)aim_angles, fwd, right, up);
+
+    /* Match Weapon_molotov_Fire / Weapon_grenade_Fire right-hand throw origin (+24 fwd, +8 right) */
+    VectorMA(eye, 24.0f, fwd, start);
+    VectorMA(start, 8.0f, right, start);
+
+    tr = gi.trace(eye, hand_mins, hand_maxs, start, bot_ent, MASK_SOLID);
+    if (tr.startsolid || tr.fraction < 1.0f)
+        return false;
+
+    /* 2-segment forward + slightly-upward ±10u hull arc check (115u clearance against walls, crates, doorframes & low ceilings) */
+    check_d = (target_dist > 48.0f && target_dist - 24.0f < 115.0f) ? (target_dist - 24.0f) : 115.0f;
+    if (check_d < 56.0f)
+        check_d = 56.0f;
+
+    VectorMA(start, check_d * 0.52f, fwd, mid);
+    mid[2] += 8.0f;
+    tr = gi.trace(start, arc_mins, arc_maxs, mid, bot_ent, MASK_SOLID);
+    if (tr.startsolid || tr.fraction < 1.0f)
+        return false;
+
+    VectorMA(start, check_d, fwd, end);
+    end[2] += 14.0f;
+    tr = gi.trace(mid, arc_mins, arc_maxs, end, bot_ent, MASK_SOLID);
+    if (tr.startsolid || tr.fraction < 1.0f)
+        return false;
+
+    /* Reject throwing directly into a close teammate standing in front of us */
+    tr = gi.trace(start, hand_mins, hand_maxs, end, bot_ent, MASK_SHOT);
+    if (tr.fraction < 1.0f && tr.ent && tr.ent->client && tr.ent != bot_ent &&
+        teamplay && teamplay->value && bot_ent->client &&
+        tr.ent->client->pers.team == bot_ent->client->pers.team)
+        return false;
+
+    return true;
+}
+
 void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
 {
     vec3_t eye, aim_pos, dir, target_ang, track_vel;
@@ -1092,21 +1148,37 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
 
     if (is_bazooka || is_grenade)
     {
-        vec3_t fwd, check;
-        trace_t tr;
-        if (dist < 165.0f)
+        float min_safe_d = is_cr_throw ? 235.0f : 165.0f;
+        qboolean blocked = false;
+        if (dist < min_safe_d)
         {
-            if (is_cr_throw && bot_ent->client->weaponstate == WEAPON_READY)
-                b->next_weap_switch = 0.0f;
-            return;
+            blocked = true;
         }
-        AngleVectors(b->cur_angles, fwd, NULL, NULL);
-        VectorMA(eye, 144.0f, fwd, check);
-        tr = gi.trace(eye, vec3_origin, vec3_origin, check, bot_ent, MASK_SOLID);
-        if (tr.fraction < 1.0f)
+        else if (is_cr_throw)
+        {
+            if (!JB_ThrowArcClear(bot_ent, b->cur_angles, dist))
+                blocked = true;
+        }
+        else
+        {
+            vec3_t fwd, check;
+            trace_t tr;
+            AngleVectors(b->cur_angles, fwd, NULL, NULL);
+            VectorMA(eye, 144.0f, fwd, check);
+            tr = gi.trace(eye, vec3_origin, vec3_origin, check, bot_ent, MASK_SOLID);
+            if (tr.fraction < 1.0f)
+                blocked = true;
+        }
+
+        if (blocked)
         {
             if (is_cr_throw && bot_ent->client->weaponstate == WEAPON_READY)
+            {
+                /* Abort throw cleanly & immediately return to primary gun instead of eating a wall bounce! */
                 b->next_weap_switch = 0.0f;
+                b->cr_grenade_cooldown = level.time + 5.0f;
+                JB_CombatSelectWeapon(bot_ent, b, dist);
+            }
             return;
         }
     }
@@ -1214,7 +1286,11 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
                 ucmd->upmove = -400; /* Duck behind waist-high cover during burst pause! */
 
             if (!burst_pause)
+            {
                 ucmd->buttons |= BUTTON_ATTACK;
+                if (is_cr_throw)
+                    b->last_throw_time = level.time;
+            }
         }
     }
     (void)is_shotgun;
@@ -1261,6 +1337,7 @@ static qboolean jb_evade_enemy_grenade(edict_t *bot_ent, jb_bot_t *b, usercmd_t 
     {
         edict_t *e = &g_edicts[i];
         float d;
+        qboolean is_own = false;
         if (!e->inuse || !e->classname)
             continue;
         if (strcmp(e->classname, "grenade") != 0 &&
@@ -1269,11 +1346,20 @@ static qboolean jb_evade_enemy_grenade(edict_t *bot_ent, jb_bot_t *b, usercmd_t 
             strcmp(e->classname, "concussion") != 0)
             continue;
         if (e->owner == bot_ent)
+        {
+            is_own = true;
+            /* Evade our own freshly thrown / short-bounced grenade or molotov! */
+            if ((level.time - b->last_throw_time) > 2.2f && VectorLength(e->velocity) > 380.0f)
+                continue;
+        }
+        else if (teamplay && teamplay->value && e->owner && e->owner->client &&
+                 e->owner->client->pers.team == bot_ent->client->pers.team)
+        {
             continue;
-        if (teamplay && teamplay->value && e->owner && e->owner->client &&
-            e->owner->client->pers.team == bot_ent->client->pers.team)
-            continue;
+        }
         d = VectorDistance(bot_ent->s.origin, e->s.origin);
+        if (is_own && d > 220.0f)
+            continue;
         if (d < best_d && gi.inPVS(bot_ent->s.origin, e->s.origin))
         {
             best_d = d;
@@ -1283,13 +1369,34 @@ static qboolean jb_evade_enemy_grenade(edict_t *bot_ent, jb_bot_t *b, usercmd_t 
 
     if (threat)
     {
-        vec3_t away, fwd, right;
+        vec3_t away, fwd, right, test_end;
         VectorSubtract(bot_ent->s.origin, threat->s.origin, away);
         away[2] = 0.0f;
         if (VectorLength(away) < 4.0f)
             VectorSet(away, 1.0f, 0.0f, 0.0f);
         else
             VectorNormalize(away);
+        /* Don't evade straight off a lethal drop or into a trigger_hurt pit! */
+        VectorMA(bot_ent->s.origin, 52.0f, away, test_end);
+        if (JB_NavPointDropHazardous(bot_ent, test_end))
+        {
+            vec3_t lat;
+            VectorSet(lat, -away[1], away[0], 0.0f);
+            VectorMA(bot_ent->s.origin, 52.0f, lat, test_end);
+            if (!JB_NavPointDropHazardous(bot_ent, test_end))
+            {
+                VectorCopy(lat, away);
+            }
+            else
+            {
+                VectorNegate(lat, lat);
+                VectorMA(bot_ent->s.origin, 52.0f, lat, test_end);
+                if (!JB_NavPointDropHazardous(bot_ent, test_end))
+                    VectorCopy(lat, away);
+                else
+                    return false;
+            }
+        }
         AngleVectors(b->cur_angles, fwd, right, NULL);
         fwd[2] = 0.0f; VectorNormalize(fwd);
         right[2] = 0.0f; VectorNormalize(right);
@@ -1300,11 +1407,17 @@ static qboolean jb_evade_enemy_grenade(edict_t *bot_ent, jb_bot_t *b, usercmd_t 
     return false;
 }
 
-static qboolean jb_combat_dir_hits_water(edict_t *bot_ent, const vec3_t end_pos)
+static qboolean jb_combat_pos_unsafe(edict_t *bot_ent, jb_bot_t *b, const vec3_t end_pos)
 {
     vec3_t down;
     trace_t dtr;
-    if (!bot_ent || bot_ent->waterlevel > 0)
+    if (!bot_ent)
+        return false;
+    if (JB_NavPointDropHazardous(bot_ent, end_pos))
+        return true;
+    if (!JB_ShouldBraveFire(bot_ent, b) && JB_NavPointNearFire(end_pos, 72.0f, NULL, NULL))
+        return true;
+    if (bot_ent->waterlevel > 0)
         return false;
     if (gi.pointcontents((vec_t *)end_pos) & MASK_WATER)
         return true;
@@ -1497,7 +1610,7 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
 
         VectorMA(bot_ent->s.origin, b->strafe_dir * 52.0f, right, check_end);
         str = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, check_end, bot_ent, MASK_PLAYERSOLID);
-        if (jb_combat_dir_hits_water(bot_ent, str.endpos))
+        if (jb_combat_pos_unsafe(bot_ent, b, str.endpos))
             str.fraction = 0.0f;
 
         if (grabbing_weapon)
@@ -1518,7 +1631,7 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
                 trace_t btr;
                 VectorMA(bot_ent->s.origin, -56.0f, fwd, back_end);
                 btr = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, back_end, bot_ent, MASK_PLAYERSOLID);
-                if (jb_combat_dir_hits_water(bot_ent, btr.endpos))
+                if (jb_combat_pos_unsafe(bot_ent, b, btr.endpos))
                     btr.fraction = 0.0f;
                 ucmd->forwardmove = (btr.fraction > 0.65f) ? (short)(-240.0f * b->profile.move_pace) : 0;
                 if (str.fraction > 0.65f)
@@ -1567,11 +1680,11 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
 
         VectorMA(bot_ent->s.origin, b->strafe_dir * 64.0f, right, check_end);
         tr = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, check_end, bot_ent, MASK_PLAYERSOLID);
-        cur_f = jb_combat_dir_hits_water(bot_ent, tr.endpos) ? 0.0f : tr.fraction;
+        cur_f = jb_combat_pos_unsafe(bot_ent, b, tr.endpos) ? 0.0f : tr.fraction;
 
         VectorMA(bot_ent->s.origin, -b->strafe_dir * 64.0f, right, opp_end);
         tr_opp = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, opp_end, bot_ent, MASK_PLAYERSOLID);
-        opp_f = jb_combat_dir_hits_water(bot_ent, tr_opp.endpos) ? 0.0f : tr_opp.fraction;
+        opp_f = jb_combat_pos_unsafe(bot_ent, b, tr_opp.endpos) ? 0.0f : tr_opp.fraction;
 
         strafe_amp = 185.0f + b->profile.strafe_freq * 80.0f;
         if (strafe_amp > 320.0f) strafe_amp = 320.0f;
@@ -1598,11 +1711,12 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
             ucmd->sidemove = (short)(b->strafe_dir * strafe_amp * b->profile.move_pace);
         }
 
-        if (dist < pref_dist * 0.62f && pref_dist > 140.0f)
+        if ((dist < pref_dist * 0.62f && pref_dist > 140.0f) ||
+            (b->last_throw_time > 0.0f && (level.time - b->last_throw_time) < 1.5f && dist < 440.0f))
         {
             VectorMA(bot_ent->s.origin, -56.0f, fwd, check_end);
             tr = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, check_end, bot_ent, MASK_PLAYERSOLID);
-            ucmd->forwardmove = (tr.fraction > 0.65f && !jb_combat_dir_hits_water(bot_ent, tr.endpos))
+            ucmd->forwardmove = (tr.fraction > 0.65f && !jb_combat_pos_unsafe(bot_ent, b, tr.endpos))
                 ? (short)(-220.0f * b->profile.move_pace) : 0;
         }
         else if (dist > pref_dist * 1.22f)
@@ -1623,7 +1737,7 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
             {
                 VectorMA(bot_ent->s.origin, 56.0f, fwd, check_end);
                 tr = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, check_end, bot_ent, MASK_PLAYERSOLID);
-                ucmd->forwardmove = (tr.fraction > 0.65f && !jb_combat_dir_hits_water(bot_ent, tr.endpos))
+                ucmd->forwardmove = (tr.fraction > 0.65f && !jb_combat_pos_unsafe(bot_ent, b, tr.endpos))
                     ? (short)((230.0f + agg * 90.0f) * b->profile.move_pace) : 0;
             }
         }

@@ -2692,6 +2692,9 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         b->gaze_hold_until = 0.0f;
         b->escape_until = 0.0f;
         b->activate_target = NULL;
+        b->opening_door_target = NULL;
+        b->opening_door_until = 0.0f;
+        b->last_throw_time = 0.0f;
         b->denial_target = NULL;
         JB_ClearFlankState(b);
         b->switch_safe_idx = -1;
@@ -5004,6 +5007,33 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         }
     }
 
+    /* Detect a slow sliding/swinging func_door already opening right ahead (e.g. bom_ge_bunker_b3 jail cells)
+     * so bots wait calmly aligned with the doorway gap instead of sliding into adjacent bars or re-toggling it! */
+    if (JB_BehavEnabled(JB_BEHAV_DOORS) && !holding_for_crusher && !b->activate_target &&
+        (!b->opening_door_target || !b->opening_door_target->inuse || level.time >= b->opening_door_until))
+    {
+        edict_t *odoor = NULL;
+        vec3_t ocenter, steer_dir;
+        VectorClear(steer_dir);
+        if (has_steer_target)
+        {
+            VectorSubtract(steer_target, bot_ent->s.origin, steer_dir);
+            steer_dir[2] = 0.0f;
+            if (VectorLength(steer_dir) > 4.0f)
+                VectorNormalize(steer_dir);
+        }
+        else if (VectorLength(b->explore_dir) > 0.1f)
+        {
+            VectorCopy(b->explore_dir, steer_dir);
+        }
+        if (JB_NavFindOpeningDoorAhead(bot_ent, b, steer_dir, wish_move, &odoor, ocenter) && odoor)
+        {
+            b->opening_door_target = odoor;
+            VectorCopy(ocenter, b->opening_door_pos);
+            b->opening_door_until = level.time + 2.6f;
+        }
+    }
+
     /* Even while next_activate_time is cooling down (or when stuck against a barricade/grate like vip_felicity!),
      * still detect blocking func_explosive entities immediately! */
     if (JB_BehavEnabled(JB_BEHAV_DOORS) && !holding_for_crusher && !b->enemy && !b->breakable_target &&
@@ -5034,6 +5064,7 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
     /* Waiting to line up, activate, shoot a blocking func_explosive, or step through a just-opened door is NOT wall-stuck!
      * Note: Crash 0.6d Round 2+ respawned func_explosive entities keep negative overkill health while SOLID_BSP + DAMAGE_YES. */
     if ((b->activate_target && b->activate_target->inuse && level.time < b->activate_until) ||
+        (b->opening_door_target && b->opening_door_target->inuse && level.time < b->opening_door_until) ||
         (b->breakable_target && b->breakable_target->inuse &&
          b->breakable_target->solid != SOLID_NOT && !(b->breakable_target->svflags & SVF_NOCLIENT) &&
          b->breakable_target->takedamage != DAMAGE_NO &&
@@ -5054,6 +5085,115 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
     {
         ucmd->forwardmove = (short)(ucmd->forwardmove * 0.35f);
         ucmd->sidemove = (short)(ucmd->sidemove * 0.35f);
+    }
+    else if (b->activate_target && b->activate_target->inuse && b->activate_target->classname &&
+             (strcmp(b->activate_target->classname, "func_door") == 0 ||
+              strcmp(b->activate_target->classname, "func_door_rotating") == 0) &&
+             bot_ent->groundentity && !b->enemy && JB_BehavEnabled(JB_BEHAV_MOVE))
+    {
+        /* Center cleanly on closed func_door (e.g. jail cell door beside transparent b_bars) instead of sliding into bars */
+        vec3_t to_d, vang, fwd_d, right_d;
+        float dd2d;
+        VectorSubtract(b->activate_pos, bot_ent->s.origin, to_d);
+        to_d[2] = 0.0f;
+        dd2d = VectorLength(to_d);
+        if (dd2d > 4.0f && dd2d < 130.0f)
+        {
+            float spd = (dd2d > 68.0f) ? 200.0f : ((dd2d < 34.0f) ? -120.0f : 0.0f);
+            VectorScale(to_d, 1.0f / dd2d, to_d);
+            VectorSet(vang, 0.0f, b->cur_angles[YAW], 0.0f);
+            AngleVectors(vang, fwd_d, right_d, NULL);
+            fwd_d[2] = 0.0f; VectorNormalize(fwd_d);
+            right_d[2] = 0.0f; VectorNormalize(right_d);
+            ucmd->forwardmove = (short)(DotProduct(to_d, fwd_d) * spd);
+            ucmd->sidemove = (short)(DotProduct(to_d, right_d) * spd);
+            if (ucmd->upmove > 0) ucmd->upmove = 0;
+        }
+    }
+
+    /* Calmly wait aligned with a slow opening func_door, then walk straight through the cleared doorway gap! */
+    if (b->opening_door_target)
+    {
+        edict_t *od = b->opening_door_target;
+        edict_t *dm = (od->inuse && od->teammaster && od->teammaster->inuse) ? od->teammaster : od;
+        vec3_t to_gap;
+        float d_gap;
+        qboolean start_open, is_opening, is_open;
+        int st;
+
+        if (!od->inuse || level.time >= b->opening_door_until || b->activate_target)
+        {
+            b->opening_door_target = NULL;
+        }
+        else
+        {
+            start_open = (dm->spawnflags & DOOR_START_OPEN) ? true : false;
+            st = dm->moveinfo.state;
+            is_opening = ((!start_open && st == STATE_UP) || (start_open && st == STATE_DOWN)) ? true : false;
+            is_open = ((!start_open && st == STATE_TOP) || (start_open && st == STATE_BOTTOM)) ? true : false;
+            VectorSubtract(b->opening_door_pos, bot_ent->s.origin, to_gap);
+            to_gap[2] = 0.0f;
+            d_gap = VectorLength(to_gap);
+
+            /* Release once closed, too far, or once our goal is behind the doorway (we crossed through or changed mind!) */
+            if ((!is_opening && !is_open) || d_gap > 155.0f || fabsf(b->opening_door_pos[2] - (bot_ent->s.origin[2] + 18.0f)) > 96.0f)
+            {
+                b->opening_door_target = NULL;
+            }
+            else if (has_steer_target)
+            {
+                vec3_t to_st;
+                VectorSubtract(steer_target, bot_ent->s.origin, to_st);
+                to_st[2] = 0.0f;
+                if (VectorLength(to_st) > 16.0f && d_gap > 16.0f &&
+                    (to_st[0] * to_gap[0] + to_st[1] * to_gap[1]) < 0.0f)
+                {
+                    b->opening_door_target = NULL;
+                }
+            }
+
+            if (b->opening_door_target && bot_ent->groundentity && !b->enemy && JB_BehavEnabled(JB_BEHAV_MOVE))
+            {
+                vec3_t dir_g, vang, fwd_g, right_g;
+                VectorSet(vang, 0.0f, b->cur_angles[YAW], 0.0f);
+                AngleVectors(vang, fwd_g, right_g, NULL);
+                fwd_g[2] = 0.0f; VectorNormalize(fwd_g);
+                right_g[2] = 0.0f; VectorNormalize(right_g);
+
+                if (d_gap > 4.0f)
+                {
+                    VectorScale(to_gap, 1.0f / d_gap, dir_g);
+                    if (is_opening)
+                    {
+                        /* Wait politely ~42..56u in front of the opening gap instead of wall-sliding into jail bars! */
+                        float spd = (d_gap > 58.0f) ? 160.0f : ((d_gap < 30.0f) ? -140.0f : 0.0f);
+                        ucmd->forwardmove = (short)(DotProduct(dir_g, fwd_g) * spd);
+                        ucmd->sidemove = (short)(DotProduct(dir_g, right_g) * spd);
+                        if (ucmd->upmove > 0) ucmd->upmove = 0;
+                        VectorCopy(dir_g, wish_move);
+                    }
+                    else if (is_open)
+                    {
+                        /* Doorway is open -> walk decisively straight through the gap center! */
+                        if (d_gap < 22.0f)
+                        {
+                            b->opening_door_target = NULL;
+                        }
+                        else
+                        {
+                            ucmd->forwardmove = (short)(DotProduct(dir_g, fwd_g) * 340.0f);
+                            ucmd->sidemove = (short)(DotProduct(dir_g, right_g) * 340.0f);
+                            if (ucmd->upmove > 0) ucmd->upmove = 0;
+                            VectorCopy(dir_g, wish_move);
+                        }
+                    }
+                }
+                else if (is_open)
+                {
+                    b->opening_door_target = NULL;
+                }
+            }
+        }
     }
 
     /* Opportunistic defensive shoot-to-close crusher/door denial (e.g. team_embm_b10) */
@@ -5225,7 +5365,7 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
             else if (JB_BehavEnabled(JB_BEHAV_DOORS))
             {
                 vec3_t eye, dir_b, ang_b, fwd_aim, aim_end;
-                float dist_b, dist2d_b;
+                float dist_b, dist2d_b, safe_blast_d, max_brk_d;
                 qboolean floor_underfoot, hold_for_blast;
                 trace_t tr_aim;
                 VectorCopy(bot_ent->s.origin, eye);
@@ -5234,21 +5374,24 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
                 dist_b = VectorLength(dir_b);
                 dist2d_b = sqrtf(dir_b[0] * dir_b[0] + dir_b[1] * dir_b[1]);
                 floor_underfoot = (b->breakable_pos[2] < bot_ent->s.origin[2] - 8.0f && dist2d_b < 56.0f) ? true : false;
-                hold_for_blast = (b->breakable_target->dmg >= 80 && dist_b < 96.0f &&
-                                  (b->breakable_until - level.time) > 2.6f) ? true : false;
+                safe_blast_d = (b->breakable_target->dmg > 0) ? ((float)b->breakable_target->dmg + 72.0f) : 0.0f;
+                if (safe_blast_d > 0.0f && safe_blast_d < 135.0f) safe_blast_d = 135.0f;
+                if (safe_blast_d > 340.0f) safe_blast_d = 340.0f;
+                max_brk_d = (safe_blast_d > 200.0f) ? (safe_blast_d + 100.0f) : 280.0f;
+                hold_for_blast = (b->breakable_target->dmg >= 60 && dist_b < safe_blast_d) ? true : false;
 
-                if (dist_b > 280.0f)
+                if (dist_b > max_brk_d)
                 {
                     b->breakable_target = NULL;
                 }
                 else
                 {
-                    /* Stand back cleanly from explosive barricades (dmg > 0) or hold steady over a floor grate! */
+                    /* Stand well back from explosive barricades/crates (dmg > 0) or hold steady over a floor grate! */
                     if (bot_ent->groundentity)
                     {
-                        if (b->breakable_target->dmg > 0 && dist_b < 120.0f)
+                        if (safe_blast_d > 0.0f && dist_b < safe_blast_d)
                         {
-                            ucmd->forwardmove = -220;
+                            ucmd->forwardmove = -300;
                             ucmd->sidemove = 0;
                         }
                         else if (floor_underfoot)
@@ -5380,7 +5523,28 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
             trace_t tr_dir, tr_los;
             edict_t *at = b->activate_target;
             qboolean is_btn = (at->classname && strcmp(at->classname, "func_button") == 0) ? true : false;
+            qboolean is_door = (at->classname &&
+                                (strcmp(at->classname, "func_door") == 0 ||
+                                 strcmp(at->classname, "func_door_rotating") == 0)) ? true : false;
             qboolean strict_los = (is_btn && at->target && Q_stricmp(at->target, "safe2") == 0) ? true : false;
+
+            /* Never re-activate a door that is already opening or open (prevents toggle-closing in Crash/KPX!) */
+            if (is_door)
+            {
+                edict_t *dm = (at->teammaster && at->teammaster->inuse) ? at->teammaster : at;
+                qboolean start_open = (dm->spawnflags & DOOR_START_OPEN) ? true : false;
+                int dst = dm->moveinfo.state;
+                qboolean already_opening_or_open = ((!start_open && (dst == STATE_UP || dst == STATE_TOP)) ||
+                                                    (start_open && (dst == STATE_DOWN || dst == STATE_BOTTOM))) ? true : false;
+                if (already_opening_or_open)
+                {
+                    b->opening_door_target = at;
+                    VectorCopy(b->activate_pos, b->opening_door_pos);
+                    b->opening_door_until = level.time + 2.6f;
+                    b->activate_target = NULL;
+                    goto skip_activate_exec;
+                }
+            }
 
             VectorCopy(bot_ent->s.origin, eye);
             eye[2] += (bot_ent->viewheight > 4) ? (float)bot_ent->viewheight : 22.0f;
@@ -5421,11 +5585,18 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
                     else
                     {
                         b->doors_activated++;
+                        if (is_door)
+                        {
+                            b->opening_door_target = at;
+                            VectorCopy(b->activate_pos, b->opening_door_pos);
+                            b->opening_door_until = level.time + 2.6f;
+                        }
                     }
                     b->activate_target = NULL;
                 }
                 b->next_activate_time = level.time + 0.45f;
             }
+            skip_activate_exec:;
         }
     }
 

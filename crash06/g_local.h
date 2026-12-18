@@ -1815,6 +1815,9 @@ struct gclient_s
 	float		kpx_kick_sprint_frac;
 	int			kpx_kick_hit_count;
 	edict_t		*kpx_kick_hits[8];
+	qboolean	kpx_kick_airlock;
+	qboolean	kpx_kick_airlock_left_ground;
+	float		kpx_kick_airlock_time;
 	int			kpx_burst_shot;
 	int			kpx_shot_seq;
 	int			kpx_last_shot_frame;
@@ -2239,6 +2242,8 @@ void KPX_DoorClearOpener (edict_t *ent);
 qboolean KPX_DoorKickOpen (edict_t *door, edict_t *kicker, const vec3_t hit_pos, const vec3_t kick_dir, float speed_mult);
 void KPX_CrashKickThink (edict_t *ent);
 void KPX_CrashKickClear (edict_t *ent);
+qboolean KPX_FindAdjacentLadder (edict_t *targ, vec3_t ladder_normal_out);
+void KPX_CrashKickAirlockClear (edict_t *ent);
 
 
 #define WEAPON_MOD_ROF		1

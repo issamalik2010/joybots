@@ -59,6 +59,7 @@ static qboolean jb_kpx_synced[MAX_CLIENTS];
 static int jb_generic_seed = 1;
 static qboolean jb_inited = false;
 static qboolean jb_gg_sent_this_map = false;
+static float jb_global_greet_cooldown_until = 0.0f;
 static qboolean jb_spawning_bot = false;
 
 extern void PutClientInServer(edict_t *ent);
@@ -481,6 +482,7 @@ void JB_LevelInit(const char *mapname)
     memset(jb_kpx_synced, 0, sizeof(jb_kpx_synced));
     memset(jb_debug_hud_next, 0, sizeof(jb_debug_hud_next));
     jb_gg_sent_this_map = false;
+    jb_global_greet_cooldown_until = 0.0f;
     JB_ResetChatTimers();
     JB_VoteClear();
 
@@ -523,11 +525,11 @@ static int jb_find_free_slot(void)
     return -1;
 }
 
-static void jb_dedupe_name(char *formatted, size_t cap)
+static void jb_dedupe_name(char *formatted, size_t cap, qboolean pinned)
 {
     int mc = jb_max_clients_clamped();
     int attempt, i;
-    qboolean allow_dop = (jb_allow_doppelganger && jb_allow_doppelganger->value > 0);
+    qboolean allow_dop = (pinned || (jb_allow_doppelganger && jb_allow_doppelganger->value > 0)) ? true : false;
     char orig[24];
     strncpy(orig, formatted, sizeof(orig) - 1);
     orig[sizeof(orig) - 1] = '\0';
@@ -623,7 +625,7 @@ edict_t *JB_SpawnBot(const char *name_or_generic, int team, float skill_mult, qb
     }
 
     JB_FormatBotName(base_name, formatted, sizeof(formatted));
-    jb_dedupe_name(formatted, sizeof(formatted));
+    jb_dedupe_name(formatted, sizeof(formatted), pinned);
 
     skin = JB_GetPersonaSkin(&b->profile, team);
 
@@ -1067,6 +1069,113 @@ void JB_OnHumanDisconnect(edict_t *ent)
 /* =========================================================================
  * Human Greeting Detection -> Natural Delayed Bot Replies
  * ========================================================================= */
+static qboolean jb_norm_token_matches_player_or_persona(const char *tok)
+{
+    int i, mc;
+    char tclean[32];
+    size_t tn = 0;
+
+    if (!tok || !tok[0])
+        return false;
+    while (*tok && tn + 1 < sizeof(tclean))
+    {
+        unsigned char c = (unsigned char)*tok++;
+        if (isalnum(c))
+            tclean[tn++] = (char)tolower(c);
+    }
+    tclean[tn] = '\0';
+    if (tn < 2)
+        return false;
+
+    /* Check connected humans and active bots */
+    mc = jb_max_clients_clamped();
+    for (i = 0; i < mc; i++)
+    {
+        edict_t *e = g_edicts + 1 + i;
+        char nclean[32];
+        size_t nn = 0;
+        const char *p;
+        if (!e->inuse || !e->client || !e->client->pers.netname[0])
+            continue;
+        for (p = e->client->pers.netname; *p && nn + 1 < sizeof(nclean); p++)
+        {
+            unsigned char c = (unsigned char)*p & 0x7f;
+            if (isalnum(c))
+                nclean[nn++] = (char)tolower(c);
+        }
+        nclean[nn] = '\0';
+        if (nn >= 2 && (!strcmp(nclean, tclean) || (tn >= 3 && strstr(nclean, tclean) != NULL)))
+            return true;
+    }
+
+    /* Check loaded persona names, nicknames and slugs */
+    for (i = 0; i < jb_num_personas; i++)
+    {
+        const char *fields[3];
+        int f;
+        if (!jb_personas[i].loaded)
+            continue;
+        fields[0] = jb_personas[i].name;
+        fields[1] = jb_personas[i].nickname;
+        fields[2] = jb_personas[i].slug;
+        for (f = 0; f < 3; f++)
+        {
+            char pclean[32];
+            size_t pn = 0;
+            const char *p = fields[f];
+            if (!p || !p[0])
+                continue;
+            for (; *p && pn + 1 < sizeof(pclean); p++)
+            {
+                unsigned char c = (unsigned char)*p;
+                if (isalnum(c))
+                    pclean[pn++] = (char)tolower(c);
+            }
+            pclean[pn] = '\0';
+            if (pn >= 2 && !strcmp(pclean, tclean))
+                return true;
+        }
+    }
+    return false;
+}
+
+static qboolean jb_is_generic_greet_tail(const char *tail)
+{
+    static const char *generic_tails[] = {
+        "all", "everyone", "everybody", "guys", "folks", "yall", "y'all",
+        "team", "crew", "there", "gang", "peeps", "people", "boys", "fellas",
+        "friends", "whats up", "what's up", "how goes it", "hows it going",
+        "how's it going", "all whats up", "all what's up", "guys whats up",
+        "guys what's up", NULL
+    };
+    int k;
+    const char *p;
+
+    if (!tail || !tail[0])
+        return true;
+
+    /* Reject immediately if any word in the tail addresses a specific player/persona! */
+    p = tail;
+    while (*p)
+    {
+        char word[32];
+        size_t wn = 0;
+        while (*p == ' ') p++;
+        while (*p && *p != ' ' && wn + 1 < sizeof(word))
+            word[wn++] = *p++;
+        word[wn] = '\0';
+        if (wn >= 2 && jb_norm_token_matches_player_or_persona(word))
+            return false;
+    }
+
+    for (k = 0; generic_tails[k]; k++)
+    {
+        if (!strcmp(tail, generic_tails[k]))
+            return true;
+    }
+    return false;
+}
+
 static qboolean jb_is_greeting_text(const char *msg)
 {
     char buf[128];
@@ -1090,25 +1199,38 @@ static qboolean jb_is_greeting_text(const char *msg)
     if (!strcmp(buf, "hi") || !strcmp(buf, "hey") || !strcmp(buf, "yo") ||
         !strcmp(buf, "sup") || !strcmp(buf, "hello") || !strcmp(buf, "hiya") ||
         !strcmp(buf, "heya") || !strcmp(buf, "whats up") || !strcmp(buf, "what's up") ||
-        !strcmp(buf, "howdy") || !strcmp(buf, "evening") || !strcmp(buf, "morning") ||
-        !strncmp(buf, "hi ", 3) || !strncmp(buf, "hey ", 4) || !strncmp(buf, "yo ", 3) ||
-        !strncmp(buf, "sup ", 4) || !strncmp(buf, "hello ", 6))
+        !strcmp(buf, "howdy") || !strcmp(buf, "evening") || !strcmp(buf, "morning"))
         return true;
+
+    /* Greetings with trailing words: only treat generic server-wide greetings ("hi all", "hey everyone",
+     * "yo guys") as server-wide; ignore targeted greetings ("hello real trickle", "hey hud", "hi <name>")! */
+    if (!strncmp(buf, "hi ", 3))    return jb_is_generic_greet_tail(buf + 3);
+    if (!strncmp(buf, "hey ", 4))   return jb_is_generic_greet_tail(buf + 4);
+    if (!strncmp(buf, "yo ", 3))    return jb_is_generic_greet_tail(buf + 3);
+    if (!strncmp(buf, "sup ", 4))   return jb_is_generic_greet_tail(buf + 4);
+    if (!strncmp(buf, "hello ", 6)) return jb_is_generic_greet_tail(buf + 6);
+    if (!strncmp(buf, "hiya ", 5))  return jb_is_generic_greet_tail(buf + 5);
+    if (!strncmp(buf, "heya ", 5))  return jb_is_generic_greet_tail(buf + 5);
+    if (!strncmp(buf, "howdy ", 6)) return jb_is_generic_greet_tail(buf + 6);
     return false;
 }
 
 void JB_OnHumanChat(edict_t *speaker, const char *msg)
 {
-    int i, mc, replied = 0;
+    int i, mc, replied = 0, max_replies;
     if (!speaker || JB_IsBot(speaker) || !msg || !msg[0])
         return;
     if (!JB_BehavEnabled(JB_BEHAV_CHAT) || !jb_chat || jb_chat->value <= 0)
         return;
+    if (level.time < jb_global_greet_cooldown_until)
+        return;
     if (!jb_is_greeting_text(msg))
         return;
 
+    /* Cap burst replies to 1-2 bots max and start a server-wide 50s greeting cooldown */
+    max_replies = (random() < 0.55f) ? 1 : 2;
     mc = jb_max_clients_clamped();
-    for (i = 0; i < mc && replied < 2; i++)
+    for (i = 0; i < mc && replied < max_replies; i++)
     {
         edict_t *e = g_edicts + 1 + i;
         if (!jb_bots[i].active || !e->inuse || !e->client)
@@ -1124,6 +1246,8 @@ void JB_OnHumanChat(edict_t *speaker, const char *msg)
             replied++;
         }
     }
+    if (replied > 0)
+        jb_global_greet_cooldown_until = level.time + 50.0f;
 }
 
 /* =========================================================================

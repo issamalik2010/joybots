@@ -3425,7 +3425,7 @@ static void FormatPlayerVersion (const edict_t *player_ent, char *out, size_t ou
 		}
 	}
 
-	if (kpx_pos != NULL || c->pers.kpx_client || c->pers.version >= 122)
+	if (kpx_pos != NULL || c->pers.kpx_client)
 	{
 		if (kpx_pos && kpx_pos[0])
 		{

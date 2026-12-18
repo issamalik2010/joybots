@@ -40,6 +40,8 @@ static jb_cr_radio_entry_t jb_cr_radio_ring[JB_CR_RADIO_RING];
 static int                 jb_cr_radio_ring_head = 0;
 static float               jb_cr_vip_hurt_time = 0.0f;
 static edict_t             *jb_cr_vip_attacker = NULL;
+static vec3_t              jb_cr_vip_last_pos;
+static float               jb_cr_vip_last_seen_time = 0.0f;
 static float               jb_cr_round_start_time = 0.0f;
 static float               jb_cr_move_start_time = 0.0f;
 static int                 jb_cr_team_bomb_site = -1;
@@ -480,6 +482,8 @@ void JB_CrashLevelInit(void)
     jb_cr_radio_ring_head = 0;
     jb_cr_vip_hurt_time = 0.0f;
     jb_cr_vip_attacker = NULL;
+    VectorClear(jb_cr_vip_last_pos);
+    jb_cr_vip_last_seen_time = 0.0f;
     jb_cr_round_start_time = level.time;
     jb_cr_move_start_time = level.time;
     jb_cr_team_bomb_site = -1;
@@ -636,6 +640,8 @@ void JB_CrashOnRoundStart(void)
     jb_cr_radio_ring_head = 0;
     jb_cr_vip_hurt_time = 0.0f;
     jb_cr_vip_attacker = NULL;
+    VectorClear(jb_cr_vip_last_pos);
+    jb_cr_vip_last_seen_time = 0.0f;
     jb_cr_round_start_time = level.time;
     jb_cr_move_start_time = level.time;
     jb_cr_team_bomb_site = (jb_nav.num_cr_bomb_sites > 0) ? (rand() % jb_nav.num_cr_bomb_sites) : -1;
@@ -678,6 +684,9 @@ void JB_CrashOnRoundStart(void)
         b->ff_blocked_time = 0.0f;
         b->activate_target = NULL;
         b->activate_until = 0.0f;
+        b->opening_door_target = NULL;
+        b->opening_door_until = 0.0f;
+        b->last_throw_time = 0.0f;
         b->breakable_target = NULL;
         b->breakable_until = 0.0f;
         b->denial_target = NULL;
@@ -807,14 +816,15 @@ static int jb_cr_channel_to_cat(const char *channel, qboolean *is_global_out,
     else if (!Q_stricmp(channel, "hold"))
     {
         cat = JB_CR_RADIO_HOLD;
-        radius = 900.0f;
-        cooldown = 12.0f;
+        is_global = true;
+        radius = 1800.0f;
+        cooldown = 24.0f;
     }
     else if (!Q_stricmp(channel, "icenemy") || !Q_stricmp(channel, "kill"))
     {
         cat = JB_CR_RADIO_ICENEMY;
-        radius = 900.0f;
-        cooldown = 10.0f;
+        radius = 1100.0f;
+        cooldown = 12.0f;
     }
     else if (!Q_stricmp(channel, "letsgo"))
     {
@@ -1723,6 +1733,8 @@ static void jb_cr_update_team_wanderer(int team, const jb_crash_sitrep_t *sr)
             min_team = 1;
         else if (sr && sr->gametype == VIP_MAP && team == 1 && sr->vip_ent)
             min_team = 3;
+        else if (sr && sr->gametype == VIP_MAP && team == 2)
+            min_team = 4; /* Keep Mafia focused on defending VIP exits & intercepting VIP! */
         if (alive_team < min_team)
         {
             for (i = 0; i < mc; i++)
@@ -2582,39 +2594,129 @@ qboolean JB_CrashSelectGoal(edict_t *bot_ent, jb_bot_t *b, const jb_crash_sitrep
         }
         else if (my_team == 2) /* Crenshaw Mafia Assassins */
         {
-            vec3_t ambush_pt;
+            vec3_t ambush_pt, vip_intel_pos;
+            float vip_intel_age = 999.0f;
+            qboolean have_vip_intel = JB_CrashGetVipIntel(vip_intel_pos, &vip_intel_age);
+            int my_slot = (int)(bot_ent - g_edicts - 1);
+            int my_rank = 0, alive_mafia = 0, mi;
+            int mc = (maxclients && maxclients->value > 0) ? (int)maxclients->value : 0;
+            int assigned_v = best_v;
+            if (mc > MAX_CLIENTS) mc = MAX_CLIENTS;
+
+            /* Rank alive Mafia players deterministically so bots split cleanly across VIP exits & intercept lanes */
+            for (mi = 0; mi < mc; mi++)
+            {
+                edict_t *me = g_edicts + 1 + mi;
+                if (!JB_ModIsPlayerAlive(me) || me->client->pers.team != 2)
+                    continue;
+                if (mi < my_slot)
+                    my_rank++;
+                alive_mafia++;
+            }
+            if (jb_nav.num_cr_vip_zones > 1)
+                assigned_v = my_rank % jb_nav.num_cr_vip_zones;
+
+            /* Live VIP sighting/damage intel (<10s) OR VIP pushing close to escape:
+             * break flank/roam immediately and converge to intercept & assassinate the VIP! */
+            if (sr->vip_ent && (have_vip_intel || sr->vip_dist_to_escape < 720.0f ||
+                jb_cr_dist3d(bot_ent->s.origin, sr->vip_pos) < 620.0f))
+            {
+                vec3_t vpos, esc_c, intercept_pt;
+                int esc_v = 0;
+                float best_ed = 1e9f;
+                float d_me_vip;
+
+                if (have_vip_intel)
+                    VectorCopy(vip_intel_pos, vpos);
+                else
+                    VectorCopy(sr->vip_pos, vpos);
+
+                for (s = 0; s < jb_nav.num_cr_vip_zones; s++)
+                {
+                    float d = jb_cr_dist3d(vpos, jb_nav.cr_vip_zones[s].center);
+                    if (d < best_ed) { best_ed = d; esc_v = s; }
+                }
+                JB_CrashResolveSiteTarget(bot_ent, &jb_nav.cr_vip_zones[esc_v], esc_c, NULL, NULL);
+                d_me_vip = jb_cr_dist3d(bot_ent->s.origin, vpos);
+
+                /* Break any stale flank away from VIP when VIP location is known */
+                if (b->goal_type == JB_GOAL_FLANK)
+                    JB_ClearFlankState(b);
+
+                /* Split Mafia response: nearby/even-ranked assassins rush & flank VIP directly,
+                 * while cutoff assassins block the vector between VIP and the nearest trigger_vip exit! */
+                if (d_me_vip < 850.0f || (my_rank % 2) == 0 || alive_mafia <= 2)
+                {
+                    VectorCopy(vpos, ambush_pt);
+                }
+                else if (best_ed < 760.0f)
+                {
+                    /* VIP nearing extraction -> tight ambush right on the escape zone approach! */
+                    jb_cr_pick_overwatch_point(esc_c, 96.0f, 320.0f, b, ambush_pt);
+                }
+                else
+                {
+                    /* Intercept vector between VIP and nearest trigger_vip */
+                    intercept_pt[0] = vpos[0] * 0.55f + esc_c[0] * 0.45f;
+                    intercept_pt[1] = vpos[1] * 0.55f + esc_c[1] * 0.45f;
+                    intercept_pt[2] = vpos[2] * 0.55f + esc_c[2] * 0.45f;
+                    jb_cr_pick_overwatch_point(intercept_pt, 60.0f, 340.0f, b, ambush_pt);
+                }
+
+                b->goal_type = JB_GOAL_CR_ASSASSINATE_VIP;
+                b->goal_ent = sr->vip_ent;
+                b->goal_item_idx = -1;
+                VectorCopy(ambush_pt, b->goal_pos);
+                b->goal_lock_until = level.time + 1.4f;
+                return true;
+            }
+
             if (b->goal_type == JB_GOAL_FLANK && JB_StepFlankGoal(bot_ent, b))
                 return true;
 
-            /* If we or teammate recently saw VIP or VIP is close to escape, converge aggressively! */
-            if (sr->vip_ent && (sr->vip_dist_to_escape < 520.0f ||
-                jb_cr_dist3d(bot_ent->s.origin, sr->vip_pos) < 520.0f))
+            /* Pre-contact VIP defense:
+             * - Guarantee tight exit coverage on EVERY trigger_vip zone (ranks < num_vip_zones or even ranks)
+             * - Push forward choke approaches between Crash Squad spawn & trigger_vip with remaining assassins! */
             {
-                VectorCopy(sr->vip_pos, ambush_pt);
-            }
-            else if (sr->alive_my >= 3 && (p->cr_aggression >= 0.50f || p->dm_roam_bias >= 0.52f))
-            {
-                /* Partnered flank duo pinches the VIP/escort corridor from an alternate route! */
-                const vec3_t *pinch = sr->vip_ent ? &sr->vip_pos : &jb_nav.cr_vip_zones[best_v].center;
-                if (JB_TryAssignFlankDuo(bot_ent, b, *pinch, 15.0f))
-                    return true;
-                jb_cr_pick_overwatch_point(jb_nav.cr_vip_zones[best_v].center, 160.0f, 460.0f, b, ambush_pt);
-            }
-            else if (p->cr_aggression >= 0.58f && jb_cr_pick_persona_zone(b, ambush_pt))
-            {
-                /* Favorite aggressive Crash ambush zone */
-            }
-            else
-            {
-                /* Hold extraction choke overlooking trigger_vip */
-                jb_cr_pick_overwatch_point(jb_nav.cr_vip_zones[best_v].center, 160.0f, 460.0f, b, ambush_pt);
+                vec3_t esc_c;
+                JB_CrashResolveSiteTarget(bot_ent, &jb_nav.cr_vip_zones[assigned_v], esc_c, NULL, NULL);
+
+                if (my_rank < jb_nav.num_cr_vip_zones || (my_rank % 2) == 0 || alive_mafia <= 2)
+                {
+                    /* Tight overwatch covering this trigger_vip escape zone so VIP cannot walk in uncontested */
+                    jb_cr_pick_overwatch_point(esc_c, 110.0f, 360.0f, b, ambush_pt);
+                }
+                else if (jb_cr_num_team_spawns[1] > 0)
+                {
+                    /* Forward choke intercept between Crash Squad spawn and assigned VIP exit */
+                    vec3_t cs_avg, choke_pt;
+                    int si;
+                    VectorClear(cs_avg);
+                    for (si = 0; si < jb_cr_num_team_spawns[1]; si++)
+                        VectorAdd(cs_avg, jb_cr_team_spawns[1][si], cs_avg);
+                    VectorScale(cs_avg, 1.0f / (float)jb_cr_num_team_spawns[1], cs_avg);
+                    choke_pt[0] = esc_c[0] * 0.62f + cs_avg[0] * 0.38f;
+                    choke_pt[1] = esc_c[1] * 0.62f + cs_avg[1] * 0.38f;
+                    choke_pt[2] = esc_c[2] * 0.62f + cs_avg[2] * 0.38f;
+                    jb_cr_pick_overwatch_point(choke_pt, 100.0f, 420.0f, b, ambush_pt);
+                }
+                else if (sr->alive_my >= 4 && (p->cr_aggression >= 0.55f || p->dm_roam_bias >= 0.55f))
+                {
+                    if (JB_TryAssignFlankDuo(bot_ent, b, esc_c, 14.0f))
+                        return true;
+                    jb_cr_pick_overwatch_point(esc_c, 140.0f, 420.0f, b, ambush_pt);
+                }
+                else
+                {
+                    jb_cr_pick_overwatch_point(esc_c, 140.0f, 420.0f, b, ambush_pt);
+                }
             }
 
             b->goal_type = JB_GOAL_CR_ASSASSINATE_VIP;
             b->goal_ent = sr->vip_ent;
             b->goal_item_idx = -1;
             VectorCopy(ambush_pt, b->goal_pos);
-            b->goal_lock_until = level.time + 2.2f;
+            b->goal_lock_until = level.time + 2.0f;
             return true;
         }
     }
@@ -3059,23 +3161,25 @@ qboolean JB_CrashSelectWeapon(edict_t *bot_ent, jb_bot_t *b, float enemy_dist)
 
         /* Safe opportunistic Grenade (Team 1) / Molotov (Team 2) throw check (disabled in pacifist mode!) */
         if (!JB_IsExplorePacifist() && in_combat && !cur_is_reloading && level.time > b->cr_grenade_cooldown &&
-            enemy_dist >= 270.0f && enemy_dist <= 680.0f)
+            enemy_dist >= 300.0f && enemy_dist <= 680.0f)
         {
             const char *proj = (bot_ent->client->pers.team == 1) ? "grenade" : "molotov";
             int pslot = (bot_ent->client->pers.team == 1) ? JB_CR_W_GRENADE : JB_CR_W_MOLOTOV;
-            float safe_r = (bot_ent->client->pers.team == 1) ? 340.0f : 230.0f;
-            if (jb_cr_has_weapon_ammo(bot_ent, proj, NULL) && random() < (0.04f + p->cr_w[pslot] * 0.40f))
+            float safe_r = (bot_ent->client->pers.team == 1) ? 350.0f : 260.0f;
+            if (jb_cr_has_weapon_ammo(bot_ent, proj, NULL) && random() < (0.04f + p->cr_w[pslot] * 0.35f))
             {
-                /* Verify clear throw arc (no close wall/door bounce) & no teammate near blast/fire! */
-                vec3_t eye, targ;
+                /* Verify clear forward+arc hull clearance (no wall/crate/doorframe/ceiling bounce) & no teammate near blast/fire! */
+                vec3_t eye, targ, dir_t, throw_ang;
                 trace_t tr;
                 qboolean friendly_near = false;
                 int i, mc = (maxclients && maxclients->value > 0) ? (int)maxclients->value : 0;
                 if (mc > MAX_CLIENTS) mc = MAX_CLIENTS;
 
                 VectorCopy(bot_ent->s.origin, eye); eye[2] += (float)bot_ent->viewheight;
-                VectorCopy(b->enemy->s.origin, targ); targ[2] += 16.0f;
-                tr = gi.trace(eye, vec3_origin, vec3_origin, targ, bot_ent, MASK_SOLID);
+                VectorCopy(b->enemy->s.origin, targ); targ[2] += 16.0f + enemy_dist * 0.14f;
+                VectorSubtract(targ, eye, dir_t);
+                vectoangles(dir_t, throw_ang);
+                tr = gi.trace(eye, vec3_origin, vec3_origin, b->enemy->s.origin, bot_ent, MASK_SOLID);
 
                 for (i = 0; i < mc; i++)
                 {
@@ -3089,11 +3193,11 @@ qboolean JB_CrashSelectWeapon(edict_t *bot_ent, jb_bot_t *b, float enemy_dist)
                     }
                 }
 
-                if (!friendly_near && tr.fraction >= 0.85f)
+                if (!friendly_near && tr.fraction >= 0.85f && JB_ThrowArcClear(bot_ent, throw_ang, enemy_dist))
                 {
                     best_name = proj;
                     best_clip = 1;
-                    b->cr_grenade_cooldown = level.time + 12.0f;
+                    b->cr_grenade_cooldown = level.time + 14.0f;
                 }
             }
         }
@@ -3134,9 +3238,9 @@ float JB_CrashGetTargetBonus(const edict_t *bot_ent, const jb_bot_t *b, const ed
         return 0.0f;
     (void)b;
 
-    /* Mafia assassins heavily prioritize the VIP! */
+    /* Mafia assassins heavily prioritize the VIP over escorts whenever visible & hittable! */
     if (cand->crashType == CRASH_VIP && bot_ent->client->pers.team == 2)
-        bonus += 320.0f;
+        bonus += 1500.0f;
 
     /* Crash Squad heavily prioritizes the bomb carrier & active planters! */
     if (cand->crashType == CRASH_BOMBHOLDER && bot_ent->client->pers.team == 1)
@@ -3184,11 +3288,29 @@ qboolean JB_CrashCanCallHold(const edict_t *bot_ent, const jb_bot_t *b, const jb
 
 static qboolean jb_cr_try_emit_radio(edict_t *bot_ent, jb_bot_t *b, const char *chan, float next_cd)
 {
+    int team = (bot_ent && bot_ent->client) ? bot_ent->client->pers.team : 0;
+    qboolean urgent_vip = (bot_ent && bot_ent->crashType == CRASH_VIP && chan && !Q_stricmp(chan, "cover")) ? true : false;
+    int ri;
+
     if (JB_CrashRadioShouldSuppress(bot_ent, chan))
     {
         /* Teammate within radius already reported this -> absorb silently & delay next radio check */
-        b->cr_next_radio_time = level.time + 5.0f;
+        b->cr_next_radio_time = level.time + 7.5f;
         return false;
+    }
+    if (!urgent_vip && (team == 1 || team == 2))
+    {
+        for (ri = 0; ri < JB_CR_RADIO_RING; ri++)
+        {
+            const jb_cr_radio_entry_t *e = &jb_cr_radio_ring[ri];
+            if (e->team == team && !e->from_human && e->time > 0.0f &&
+                (level.time - e->time) >= 0.0f && (level.time - e->time) < 6.5f)
+            {
+                /* Calm team-wide bot radio pacing so multiple teammates don't talk over each other */
+                b->cr_next_radio_time = level.time + 5.0f;
+                return false;
+            }
+        }
     }
     JB_CrashRadio(bot_ent, chan);
     b->cr_radio_sent++;
@@ -3228,18 +3350,18 @@ void JB_CrashUpdateRadioEmit(edict_t *bot_ent, jb_bot_t *b, const jb_crash_sitre
     }
 
     /* Fresh enemy contact callout (deduplicated across nearby teammates!) */
-    if (b->enemy && b->enemy_lost_time <= 0.0f && sr->alive_my > 1 && random() < 0.08f)
+    if (b->enemy && b->enemy_lost_time <= 0.0f && sr->alive_my > 1 && random() < 0.035f)
     {
-        jb_cr_try_emit_radio(bot_ent, b, "icenemy", 16.0f + random() * 8.0f);
+        jb_cr_try_emit_radio(bot_ent, b, "icenemy", 26.0f + random() * 14.0f);
         return;
     }
 
     /* Sustained defensive hold callout ("Hold this ground"):
      * ONLY emitted when genuinely on-site in a holding posture, and immediately locks a real hold timer! */
     if (sr->alive_my > 1 && level.time >= b->cr_hold_callout_until &&
-        JB_CrashCanCallHold(bot_ent, b, sr) && random() < 0.04f)
+        JB_CrashCanCallHold(bot_ent, b, sr) && random() < 0.02f)
     {
-        if (jb_cr_try_emit_radio(bot_ent, b, "hold", 22.0f + random() * 10.0f))
+        if (jb_cr_try_emit_radio(bot_ent, b, "hold", 34.0f + random() * 16.0f))
         {
             float hold_dur = 7.5f + b->profile.cr_patience * 3.5f;
             b->cr_hold_callout_until = level.time + hold_dur;
@@ -3253,11 +3375,54 @@ void JB_CrashUpdateRadioEmit(edict_t *bot_ent, jb_bot_t *b, const jb_crash_sitre
     /* Round-start pushout callout: moving/escorting/flanking bots call "letsgo", NEVER "hold"! */
     if (sr->alive_my > 1 && (level.time - jb_cr_round_start_time) > 2.5f &&
         (level.time - jb_cr_round_start_time) < 9.0f && !JB_CrashCanCallHold(bot_ent, b, sr) &&
-        random() < 0.04f)
+        random() < 0.025f)
     {
-        jb_cr_try_emit_radio(bot_ent, b, "letsgo", 22.0f + random() * 10.0f);
+        jb_cr_try_emit_radio(bot_ent, b, "letsgo", 30.0f + random() * 12.0f);
         return;
     }
+}
+
+void JB_CrashNoteVipSeen(const edict_t *spotter, const edict_t *vip)
+{
+    qboolean fresh;
+    if (!spotter || !spotter->client || !vip || vip->crashType != CRASH_VIP)
+        return;
+    if (spotter->client->pers.team != 2 || !JB_ModIsPlayerAlive(vip))
+        return;
+
+    fresh = (jb_cr_vip_last_seen_time <= 0.0f || (level.time - jb_cr_vip_last_seen_time) > 3.0f) ? true : false;
+    VectorCopy(vip->s.origin, jb_cr_vip_last_pos);
+    jb_cr_vip_last_seen_time = level.time;
+
+    /* On fresh VIP sighting, wake nearby/mid-map Mafia assassins to immediately intercept! */
+    if (fresh && g_edicts)
+    {
+        int i, mc = (maxclients && maxclients->value > 0) ? (int)maxclients->value : 0;
+        if (mc > MAX_CLIENTS) mc = MAX_CLIENTS;
+        for (i = 0; i < mc; i++)
+        {
+            edict_t *e = g_edicts + 1 + i;
+            jb_bot_t *ob = &jb_bots[i];
+            if (!ob->active || !JB_ModIsPlayerAlive(e) || e->client->pers.team != 2)
+                continue;
+            ob->goal_lock_until = 0.0f;
+            ob->next_goal_time = 0.0f;
+            ob->anchor_hold_until = 0.0f;
+        }
+    }
+}
+
+qboolean JB_CrashGetVipIntel(vec3_t out_pos, float *age_out)
+{
+    float age;
+    if (jb_cr_vip_last_seen_time <= 0.0f)
+        return false;
+    age = level.time - jb_cr_vip_last_seen_time;
+    if (age < 0.0f || age > 10.0f)
+        return false;
+    if (out_pos) VectorCopy(jb_cr_vip_last_pos, out_pos);
+    if (age_out) *age_out = age;
+    return true;
 }
 
 void JB_CrashNoteVipHurt(edict_t *vip, edict_t *attacker)
@@ -3268,6 +3433,7 @@ void JB_CrashNoteVipHurt(edict_t *vip, edict_t *attacker)
         return;
     jb_cr_vip_hurt_time = level.time;
     jb_cr_vip_attacker = attacker;
+    JB_CrashNoteVipSeen(attacker, vip);
 }
 
 void JB_CrashGetStats(int *plants, int *defuses, int *vip_escapes, int *radio_sent, int *radio_obeyed)
@@ -3392,6 +3558,13 @@ void JB_CrashUpdateRadioEmit(edict_t *bot_ent, jb_bot_t *b, const jb_crash_sitre
     (void)bot_ent; (void)b; (void)sr;
 }
 void JB_CrashNoteVipHurt(edict_t *vip, edict_t *attacker) { (void)vip; (void)attacker; }
+void JB_CrashNoteVipSeen(const edict_t *spotter, const edict_t *vip) { (void)spotter; (void)vip; }
+qboolean JB_CrashGetVipIntel(vec3_t out_pos, float *age_out)
+{
+    (void)out_pos;
+    if (age_out) *age_out = 999.0f;
+    return false;
+}
 void JB_CrashGetStats(int *plants, int *defuses, int *vip_escapes, int *radio_sent, int *radio_obeyed)
 {
     if (plants) *plants = 0;

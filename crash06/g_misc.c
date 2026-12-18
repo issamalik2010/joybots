@@ -2535,10 +2535,51 @@ void SP_func_clock (edict_t *self)
 
 //=================================================================================
 
+static qboolean TeleporterHasTeammateOverlap (const edict_t *other, const vec3_t pos)
+{
+	int		i;
+	vec3_t	omin, omax;
+
+	if (!other || !other->client || !other->client->pers.team)
+		return false;
+
+	omin[0] = pos[0] + other->mins[0] - 2.0f;
+	omin[1] = pos[1] + other->mins[1] - 2.0f;
+	omin[2] = pos[2] + other->mins[2] - 2.0f;
+	omax[0] = pos[0] + other->maxs[0] + 2.0f;
+	omax[1] = pos[1] + other->maxs[1] + 2.0f;
+	omax[2] = pos[2] + other->maxs[2] + 2.0f;
+
+	for (i = 1; i <= (int)maxclients->value; i++)
+	{
+		edict_t	*e = &g_edicts[i];
+		vec3_t	emin, emax;
+
+		if (!e->inuse || !e->client || e == other)
+			continue;
+		if (e->health <= 0 || e->deadflag || e->solid == SOLID_NOT)
+			continue;
+		if (e->client->pers.team != other->client->pers.team)
+			continue;
+
+		VectorAdd (e->s.origin, e->mins, emin);
+		VectorAdd (e->s.origin, e->maxs, emax);
+		if (omax[0] < emin[0] || omin[0] > emax[0]
+			|| omax[1] < emin[1] || omin[1] > emax[1]
+			|| omax[2] < emin[2] || omin[2] > emax[2])
+			continue;
+		return true;
+	}
+	return false;
+}
+
 void teleporter_touch (edict_t *self, edict_t *other, cplane_t *plane, csurface_t *surf)
 {
 	edict_t		*dest;
+	vec3_t		dest_up, land_pos;
 	int			i;
+	edict_t		*saved_mates[256];
+	int			saved_mate_count = 0;
 
 	if (!(other->client))
 		return;
@@ -2549,12 +2590,68 @@ void teleporter_touch (edict_t *self, edict_t *other, cplane_t *plane, csurface_
 		return;
 	}
 
+	VectorCopy (dest->s.origin, dest_up);
+	dest_up[2] += 10.0f;
+	VectorCopy (dest_up, land_pos);
+
+	/* In teamplay, never telefrag a live teammate occupying the destination pad:
+	 * probe 2 concentric 8-point rings (38u, 56u) for a clear nearby spot, or defer! */
+	if (teamplay->value && other->client->pers.team && TeleporterHasTeammateOverlap (other, dest_up))
+	{
+		static const float ring_radii[2] = { 38.0f, 56.0f };
+		float base_rad = dest->s.angles[YAW] * (float)(M_PI / 180.0);
+		qboolean found_spot = false;
+		int r, k;
+
+		for (r = 0; r < 2 && !found_spot; r++)
+		{
+			for (k = 0; k < 8; k++)
+			{
+				float ang = base_rad + (float)k * (float)(M_PI * 0.25);
+				vec3_t cand, floor_end;
+				trace_t tr_wall, tr_player, tr_floor;
+
+				cand[0] = dest_up[0] + (float)cos (ang) * ring_radii[r];
+				cand[1] = dest_up[1] + (float)sin (ang) * ring_radii[r];
+				cand[2] = dest_up[2];
+
+				if (TeleporterHasTeammateOverlap (other, cand))
+					continue;
+				if (gi.pointcontents (cand) & (CONTENTS_LAVA | CONTENTS_SLIME))
+					continue;
+
+				/* Ensure unobstructed room connection from dest_up to cand (never cross walls) */
+				tr_wall = gi.trace (dest_up, other->mins, other->maxs, cand, other, MASK_SOLID);
+				if (tr_wall.startsolid || tr_wall.allsolid || tr_wall.fraction < 1.0f)
+					continue;
+
+				/* Verify cand itself is clear of world/solid players (allow enemy telefrag only on dest_up) */
+				tr_player = gi.trace (cand, other->mins, other->maxs, cand, other, MASK_PLAYERSOLID);
+				if (tr_player.startsolid || tr_player.allsolid)
+					continue;
+
+				/* Require solid walkable floor within 48u below cand */
+				VectorCopy (cand, floor_end);
+				floor_end[2] -= 48.0f;
+				tr_floor = gi.trace (cand, other->mins, other->maxs, floor_end, other, MASK_PLAYERSOLID);
+				if (tr_floor.startsolid || tr_floor.fraction >= 1.0f || tr_floor.plane.normal[2] < 0.7f)
+					continue;
+
+				VectorCopy (cand, land_pos);
+				found_spot = true;
+				break;
+			}
+		}
+
+		if (!found_spot)
+			return;
+	}
+
 	// unlink to make sure it can't possibly interfere with KillBox
 	gi.unlinkentity (other);
 
-	VectorCopy (dest->s.origin, other->s.origin);
-	VectorCopy (dest->s.origin, other->s.old_origin);
-	other->s.origin[2] += 10;
+	VectorCopy (land_pos, other->s.origin);
+	VectorCopy (land_pos, other->s.old_origin);
 
 	// clear the velocity and hold them in place briefly
 	VectorClear (other->velocity);
@@ -2577,8 +2674,30 @@ void teleporter_touch (edict_t *self, edict_t *other, cplane_t *plane, csurface_
 	if (antilag->value)
 		G_ResetHistory(other);
 
-	// kill anything at the destination
+	// kill enemies camping the destination, while guaranteeing teammates can never be telefragged
+	if (teamplay->value && other->client->pers.team)
+	{
+		int max_cl = (int)maxclients->value;
+		if (max_cl > 256)
+			max_cl = 256;
+		for (i = 1; i <= max_cl; i++)
+		{
+			edict_t *mate = &g_edicts[i];
+			if (mate == other || !mate->inuse || !mate->client)
+				continue;
+			if (mate->solid != SOLID_BBOX || mate->deadflag || mate->health <= 0)
+				continue;
+			if (mate->client->pers.team != other->client->pers.team)
+				continue;
+			mate->solid = SOLID_NOT;
+			saved_mates[saved_mate_count++] = mate;
+		}
+	}
+
 	KillBox (other);
+
+	for (i = 0; i < saved_mate_count; i++)
+		saved_mates[i]->solid = SOLID_BBOX;
 
 	gi.linkentity (other);
 }

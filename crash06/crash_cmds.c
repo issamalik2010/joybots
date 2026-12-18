@@ -337,7 +337,7 @@ static const char *KPX_KickSurfaceImpactSound (int surf_flags, const edict_t *hi
 /* Probe whether a player is currently touching or adjacent to a CONTENTS_LADDER brush.
  * When found, writes the horizontal outward surface normal (pointing away from the ladder face)
  * into ladder_normal_out if determinable. */
-static qboolean KPX_FindAdjacentLadder (edict_t *targ, vec3_t ladder_normal_out)
+qboolean KPX_FindAdjacentLadder (edict_t *targ, vec3_t ladder_normal_out)
 {
 	static const float dirs[8][2] = {
 		{  1.0f,  0.0f }, { -1.0f,  0.0f }, {  0.0f,  1.0f }, {  0.0f, -1.0f },
@@ -510,10 +510,30 @@ static void KPX_CrashKickEnd (edict_t *ent, qboolean send_retract, int retract_m
 	}
 }
 
+void KPX_CrashKickAirlockClear (edict_t *ent)
+{
+	if (!ent || !ent->client)
+		return;
+	if (!ent->client->kpx_kick_airlock)
+		return;
+	ent->client->kpx_kick_airlock = false;
+	ent->client->kpx_kick_airlock_left_ground = false;
+	ent->client->kpx_kick_airlock_time = 0.0f;
+	if (!ent->client->chase_target && !(ent->playing_ingame && Crash_IsRoundHoldActive ()))
+		ent->client->ps.pmove.pm_flags &= ~PMF_NO_PREDICTION;
+	if (ent->inuse && !JB_IsBot(ent) && ent->client->pers.kpx_client)
+	{
+		gi.WriteByte (svc_stufftext);
+		gi.WriteString ("\x7fp ckicklock 0\n");
+		gi.unicast (ent, true);
+	}
+}
+
 void KPX_CrashKickClear (edict_t *ent)
 {
 	if (!ent || !ent->client)
 		return;
+	KPX_CrashKickAirlockClear (ent);
 	if (ent->client->kpx_kick_active)
 		KPX_CrashKickEnd (ent, ent->client->kpx_kick_airborne, 80);
 }
@@ -664,6 +684,17 @@ static int KPX_CrashKickSweep (edict_t *ent, qboolean first_tick)
 				if (targ->velocity[2] < push_up)
 					targ->velocity[2] = push_up;
 				targ->groundentity = NULL;
+
+				/* Lock victim's air control until touchdown (notifies KPX client to match prediction) */
+				targ->client->kpx_kick_airlock = true;
+				targ->client->kpx_kick_airlock_left_ground = false;
+				targ->client->kpx_kick_airlock_time = level.time;
+				if (!JB_IsBot(targ) && targ->client->pers.kpx_client)
+				{
+					gi.WriteByte (svc_stufftext);
+					gi.WriteString ("\x7fp ckicklock 1\n");
+					gi.unicast (targ, true);
+				}
 
 				if (on_ladder)
 				{

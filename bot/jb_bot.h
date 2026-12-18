@@ -921,6 +921,9 @@ typedef struct {
     vec3_t          activate_pos;
     float           activate_until;
     float           next_activate_time;
+    edict_t         *opening_door_target;
+    vec3_t          opening_door_pos;
+    float           opening_door_until;
     int             switch_safe_idx;
     int             switch_opener_idx;
     float           switch_hold_until;
@@ -966,6 +969,7 @@ typedef struct {
     float           aim_err_pitch;
     float           next_aim_err_time;
     float           next_weap_switch;
+    float           last_throw_time;    /* timestamp of own last grenade/molotov throw for self-evasion */
     float           ff_blocked_time;    /* recent friendly-fire hold so movement sidesteps clear */
     int             recent_kills;
     float           last_kill_time;
@@ -1160,6 +1164,8 @@ qboolean    JB_CrashCanCallHold(const edict_t *bot_ent, const jb_bot_t *b, const
 qboolean    JB_CrashResolveSiteTarget(const edict_t *bot_ent, const jb_cr_site_t *site, vec3_t out_pos, int *out_node, qboolean *out_needs_jump);
 void        JB_CrashUpdateRadioEmit(edict_t *bot_ent, jb_bot_t *b, const jb_crash_sitrep_t *sr);
 void        JB_CrashNoteVipHurt(edict_t *vip, edict_t *attacker);
+void        JB_CrashNoteVipSeen(const edict_t *spotter, const edict_t *vip);
+qboolean    JB_CrashGetVipIntel(vec3_t out_pos, float *age_out);
 void        JB_CrashGetStats(int *plants, int *defuses, int *vip_escapes, int *radio_sent, int *radio_obeyed);
 void        JB_ClearFlankState(jb_bot_t *b);
 qboolean    JB_TryAssignFlankDuo(edict_t *bot_ent, jb_bot_t *b, const vec3_t primary_target, float duration);
@@ -1269,11 +1275,15 @@ qboolean    JB_NavIsSafeBlocked(int safe_idx, qboolean *needs_switch_out);
 qboolean    JB_NavIsInsideSafeVault(const vec3_t pos, int safe_idx);
 int         JB_NavFindSafeOpener(const vec3_t pos, int safe_idx, qboolean inside_only, qboolean allow_shootable);
 qboolean    JB_NavFindBlockingDoor(edict_t *bot_ent, const jb_bot_t *b, const vec3_t steer_dir, const vec3_t wish_dir, edict_t **out_door, vec3_t out_center, int *out_safe_idx);
+qboolean    JB_NavFindOpeningDoorAhead(edict_t *bot_ent, const jb_bot_t *b, const vec3_t steer_dir, const vec3_t wish_dir, edict_t **out_door, vec3_t out_center);
 int         JB_NavFindBlockingSwitchGate(edict_t *bot_ent, const vec3_t steer_dir, const vec3_t wish_dir);
 qboolean    JB_NavFindBlockingBreakable(edict_t *bot_ent, const vec3_t steer_dir, edict_t **out_ent, vec3_t out_center);
 qboolean    JB_NavFindBlockingBreakableEx(edict_t *bot_ent, const jb_bot_t *b, const vec3_t steer_dir, const vec3_t wish_dir, edict_t **out_ent, vec3_t out_center);
 float       JB_NavSampleAmbientNoise(const vec3_t pos);
 qboolean    JB_NavPointInHazardPush(const vec3_t pos);
+qboolean    JB_NavPointDropHazardous(edict_t *ent, const vec3_t pos);
+qboolean    JB_ShouldBraveFire(edict_t *bot_ent, jb_bot_t *b);
+qboolean    JB_NavPointNearFire(const vec3_t pos, float radius, vec3_t nearest_fire_out, float *dist_out);
 int         JB_NavFindJumpPadForGoal(const vec3_t origin, const vec3_t goal_pos, float max_dist);
 int         JB_NavPickFrontierToward(const edict_t *bot_ent, const jb_bot_t *b, const vec3_t goal_pos);
 int         JB_NavFindElevatorForEdge(int from_node, int to_node);
@@ -1305,6 +1315,7 @@ void        JB_CombatUpdateTarget(edict_t *bot_ent, jb_bot_t *b, float dt);
 void        JB_CombatSelectWeapon(edict_t *bot_ent, jb_bot_t *b, float enemy_dist);
 void        JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd);
 void        JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd);
+qboolean    JB_ThrowArcClear(edict_t *bot_ent, const vec3_t aim_angles, float target_dist);
 qboolean    JB_BotShouldRequestReload(const edict_t *bot_ent, qboolean in_combat);
 void        JB_SmoothAngles(jb_bot_t *b, float dt, float max_turn_deg_per_sec);
 void        JB_SmoothAnglesEx(jb_bot_t *b, float dt, int gaze_mode, float max_turn_deg_per_sec);

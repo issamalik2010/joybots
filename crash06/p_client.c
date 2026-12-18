@@ -1744,6 +1744,7 @@ void PutClientInServer (edict_t *ent)
 	ent->name_index = -1;
 
 	// clear everything but the persistant data
+	KPX_CrashKickAirlockClear (ent);
 	saved = client->pers;
 	memset (client, 0, sizeof(*client));
 	client->pers = saved;
@@ -3766,6 +3767,24 @@ void ClientThink (edict_t *ent, usercmd_t *ucmd)
 
 chasing:
 
+	if (client->kpx_kick_airlock)
+	{
+		vec3_t lnorm;
+		if (!ent->groundentity)
+			client->kpx_kick_airlock_left_ground = true;
+		if ((ent->groundentity != NULL && (client->kpx_kick_airlock_left_ground || (level.time - client->kpx_kick_airlock_time) > 0.25f))
+			|| ent->deadflag || ent->health <= 0 || ent->waterlevel >= 2
+			|| client->ps.pmove.pm_type != PM_NORMAL
+			|| KPX_FindAdjacentLadder (ent, lnorm))
+		{
+			KPX_CrashKickAirlockClear (ent);
+		}
+		else if (!ent->groundentity && !client->pers.kpx_client)
+		{
+			client->ps.pmove.pm_flags |= PMF_NO_PREDICTION;
+		}
+	}
+
 	client->ps.pmove.gravity = sv_gravity->value;
 	pm.s = client->ps.pmove;
 
@@ -3810,6 +3829,12 @@ chasing:
 		}
 
 		pm.cmd = *ucmd;
+		if (client->kpx_kick_airlock && !ent->groundentity)
+		{
+			pm.cmd.forwardmove = 0;
+			pm.cmd.sidemove = 0;
+			pm.cmd.upmove = 0;
+		}
 		pm.trace = PM_trace;	// adds default parms
 		pm.pointcontents = gi.pointcontents;
 
@@ -4194,6 +4219,15 @@ chasing:
 	ent->waterlevel = pm.waterlevel;
 	ent->watertype = pm.watertype;
 	ent->groundentity = pm.groundentity;
+	if (client->kpx_kick_airlock)
+	{
+		vec3_t lnorm;
+		if (!ent->groundentity)
+			client->kpx_kick_airlock_left_ground = true;
+		if ((ent->groundentity != NULL && (client->kpx_kick_airlock_left_ground || (level.time - client->kpx_kick_airlock_time) > 0.25f))
+			|| ent->waterlevel >= 2 || KPX_FindAdjacentLadder (ent, lnorm))
+			KPX_CrashKickAirlockClear (ent);
+	}
 	if (pm.groundentity)
 	{
 		ent->groundentity_linkcount = pm.groundentity->linkcount;
