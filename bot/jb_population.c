@@ -789,6 +789,7 @@ static void jb_apply_bot_vote_now(int vtype, float fval, int ival, const char *d
             if (jb_bot_mode != JB_MODE_AUTOFILL)
             {
                 jb_bot_mode = JB_MODE_AUTOFILL;
+                gi.cvar_set("jb_bot_mode", "autofill");
                 gi.cvar_set("jb_enable", "1");
                 gi.cvar_set("jb_autofill", "1");
             }
@@ -816,6 +817,7 @@ static void jb_apply_bot_vote_now(int vtype, float fval, int ival, const char *d
             if (jb_bot_mode != JB_MODE_AUTOFILL)
             {
                 jb_bot_mode = JB_MODE_AUTOFILL;
+                gi.cvar_set("jb_bot_mode", "autofill");
                 gi.cvar_set("jb_enable", "1");
                 gi.cvar_set("jb_autofill", "1");
             }
@@ -842,6 +844,7 @@ static void jb_apply_bot_vote_now(int vtype, float fval, int ival, const char *d
             if (jb_bot_mode == JB_MODE_OFF)
             {
                 jb_bot_mode = JB_MODE_AUTOFILL;
+                gi.cvar_set("jb_bot_mode", "autofill");
                 gi.cvar_set("jb_enable", "1");
                 gi.cvar_set("jb_autofill", "1");
             }
@@ -894,6 +897,7 @@ static void jb_apply_bot_vote_now(int vtype, float fval, int ival, const char *d
                     if (nv < 2) nv = 2;
                     if (nv > max_cap) nv = max_cap;
                     jb_bot_mode = JB_MODE_AUTOFILL;
+                    gi.cvar_set("jb_bot_mode", "autofill");
                     Com_sprintf(buf, sizeof(buf), "%d", nv);
                     gi.cvar_set("jb_min_players", buf);
                     gi.cvar_set("jb_max_players", buf);
@@ -910,7 +914,10 @@ static void jb_apply_bot_vote_now(int vtype, float fval, int ival, const char *d
             {
                 int cur_tot = JB_CountActiveHumans(0) + JB_CountBots(0);
                 if (jb_bot_mode == JB_MODE_LEVEL)
+                {
                     jb_bot_mode = JB_MODE_AUTOFILL;
+                    gi.cvar_set("jb_bot_mode", "autofill");
+                }
                 if (jb_pop_count_free_slots() <= 0)
                 {
                     edict_t *ev = jb_pick_bot_to_evict(0);
@@ -998,18 +1005,18 @@ qboolean JB_VoteStart(edict_t *ent, const char *subcmd, const char *arg)
     {
         if (!arg || !arg[0])
         {
-            cprintf(ent, PRINT_HIGH, "Usage: vote botskill <easy|casual|normal|hard|brutal|0.50..2.00>\n");
+            cprintf(ent, PRINT_HIGH, "Usage: vote botskill <soft|easy|medium|hard|real|0.50..2.00>\n");
             return true;
         }
-        if (!Q_stricmp(arg, "easy")) fval = 0.65f;
-        else if (!Q_stricmp(arg, "casual")) fval = 0.85f;
-        else if (!Q_stricmp(arg, "normal")) fval = 1.00f;
+        if (!Q_stricmp(arg, "soft")) fval = 0.65f;
+        else if (!Q_stricmp(arg, "easy") || !Q_stricmp(arg, "casual")) fval = 0.85f;
+        else if (!Q_stricmp(arg, "medium") || !Q_stricmp(arg, "normal")) fval = 1.00f;
         else if (!Q_stricmp(arg, "hard")) fval = 1.25f;
-        else if (!Q_stricmp(arg, "brutal") || !Q_stricmp(arg, "nightmare")) fval = 1.50f;
+        else if (!Q_stricmp(arg, "real") || !Q_stricmp(arg, "brutal") || !Q_stricmp(arg, "nightmare")) fval = 1.50f;
         else fval = (float)atof(arg);
         if (fval < 0.50f || fval > 2.00f)
         {
-            cprintf(ent, PRINT_HIGH, "Bot skill must be between 0.50 and 2.00 (or easy/casual/normal/hard/brutal)\n");
+            cprintf(ent, PRINT_HIGH, "Bot skill must be between 0.50 and 2.00 (or soft/easy/medium/hard/real)\n");
             return true;
         }
         vtype = JB_VT_SKILL;
