@@ -97,6 +97,59 @@ static qboolean jb_can_see(edict_t *self, edict_t *other)
     return jb_find_visible_target_z(self, other, NULL);
 }
 
+/* Return true iff EVERY MASK_SHOT sightline from self eye to enemy is blocked by unbreakable
+ * worldspawn/static CONTENTS_WINDOW glass (takedamage == DAMAGE_NO), while breakable func_explosive
+ * windows (takedamage != DAMAGE_NO) and peeking body parts still return false! */
+qboolean JB_CombatShotBlockedByWorldGlass(const edict_t *self, const edict_t *enemy)
+{
+    vec3_t start, end;
+    float probes[3];
+    int i, num_probes = 0;
+    qboolean ducked, hit_unbreakable_glass = false;
+
+    if (!self || !enemy || !gi.trace)
+        return false;
+
+    VectorCopy(self->s.origin, start);
+    start[2] += (self->viewheight > 4) ? (float)self->viewheight : 18.0f;
+
+    ducked = (enemy->client && (enemy->client->ps.pmove.pm_flags & PMF_DUCKED)) ? true : false;
+    if (enemy->waterlevel >= 3)
+    {
+        probes[num_probes++] = (enemy->viewheight > 4) ? (float)enemy->viewheight : 18.0f;
+        probes[num_probes++] = 8.0f;
+    }
+    else if (ducked)
+    {
+        probes[num_probes++] = 8.0f;
+        probes[num_probes++] = 15.0f;
+        probes[num_probes++] = 0.0f;
+    }
+    else
+    {
+        float head_z = (enemy->viewheight > 4) ? (float)enemy->viewheight : 22.0f;
+        probes[num_probes++] = 18.0f;
+        if (head_z > 19.0f)
+            probes[num_probes++] = head_z;
+        probes[num_probes++] = 6.0f;
+    }
+
+    for (i = 0; i < num_probes; i++)
+    {
+        trace_t tr;
+        VectorCopy(enemy->s.origin, end);
+        end[2] += probes[i];
+        tr = gi.trace(start, vec3_origin, vec3_origin, end, (edict_t *)self, MASK_SHOT);
+        if (tr.ent == enemy || tr.fraction >= 0.98f)
+            return false;
+        if (tr.fraction < 0.98f && (tr.contents & CONTENTS_WINDOW) &&
+            (!tr.ent || tr.ent->takedamage == DAMAGE_NO))
+            hit_unbreakable_glass = true;
+    }
+
+    return hit_unbreakable_glass;
+}
+
 static qboolean jb_in_fov(edict_t *self, jb_bot_t *b, vec3_t target_pos, float half_hfov_deg, float half_vfov_deg)
 {
     vec3_t eye, targ, dir;
@@ -308,9 +361,19 @@ void JB_CombatUpdateTarget(edict_t *bot_ent, jb_bot_t *b, float dt)
         if (cand == b->enemy)
             saw_current = true;
 
-        sc = 1200.0f - dist;
-        if (cand == b->enemy && b->enemy_lost_time <= 0.0f)
-            sc += 275.0f; /* Strong target stickiness prevents 2v2 defuser/attacker oscillation! */
+        {
+            qboolean glass_blocked = JB_CombatShotBlockedByWorldGlass(bot_ent, cand);
+            sc = 1200.0f - dist;
+            if (glass_blocked)
+            {
+                /* Enemy seen only through unbreakable glass: keep awareness, but ALWAYS prefer any shootable enemy! */
+                sc -= 750.0f;
+            }
+            else if (cand == b->enemy && b->enemy_lost_time <= 0.0f)
+            {
+                sc += 275.0f; /* Strong target stickiness prevents 2v2 defuser/attacker oscillation! */
+            }
+        }
         if (cand == b->last_attacker && (level.time - b->last_hurt_time) < 2.0f)
             sc += 260.0f;
 
@@ -1015,6 +1078,10 @@ void JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucm
 
     dist = VectorDistance(eye, aim_pos);
 
+    /* Never waste ammo shooting at or staring into unbreakable worldspawn glass! */
+    if (visible_now && JB_CombatShotBlockedByWorldGlass(bot_ent, b->enemy))
+        return;
+
     /* Stealth-raid fire hold (SaintRat/MrDamage/Centurion112 quiet infiltration!) */
     if (JB_BotShouldStealthHoldFire(bot_ent, b, b->enemy, dist))
         return;
@@ -1417,15 +1484,23 @@ static qboolean jb_combat_pos_unsafe(edict_t *bot_ent, jb_bot_t *b, const vec3_t
         return true;
     if (!JB_ShouldBraveFire(bot_ent, b) && JB_NavPointNearFire(end_pos, 72.0f, NULL, NULL))
         return true;
-    if (bot_ent->waterlevel > 0)
+    if (bot_ent->waterlevel >= 2 ||
+        (bot_ent->waterlevel == 1 && !JB_NavPointWaterIsShallow(bot_ent->s.origin, NULL, NULL)))
         return false;
     if (gi.pointcontents((vec_t *)end_pos) & MASK_WATER)
-        return true;
+    {
+        if (!JB_NavPointWaterIsShallow(end_pos, NULL, NULL))
+            return true;
+        return false;
+    }
     VectorSet(down, end_pos[0], end_pos[1], end_pos[2] - 140.0f);
     dtr = gi.trace((vec_t *)end_pos, tv(-10.0f, -10.0f, -2.0f), tv(10.0f, 10.0f, 2.0f),
                    down, bot_ent, MASK_SOLID | MASK_WATER);
     if ((dtr.contents & MASK_WATER) || (gi.pointcontents(dtr.endpos) & MASK_WATER))
-        return true;
+    {
+        if (!JB_NavPointWaterIsShallow(dtr.endpos, NULL, NULL))
+            return true;
+    }
     return false;
 }
 
@@ -1455,6 +1530,10 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
     if (!b->enemy || b->enemy_lost_time > 0.0f)
         return;
 
+    /* Enemy only visible through unbreakable worldspawn glass -> keep full A* nav movement around glass! */
+    if (JB_CombatShotBlockedByWorldGlass(bot_ent, b->enemy))
+        return;
+
 #ifdef JB_MOD_CRASH
     /* Keep sniper settled & crouched while lining up a mid/long shot */
     if (bot_ent->client->pers.weapon && bot_ent->client->pers.weapon->pickup_name &&
@@ -1472,7 +1551,8 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
     if (b->escape_until > level.time || b->stuck_accum > 0.30f || b->air_jumping ||
         b->trick_phase != JB_TPHASE_NONE ||
         b->water_escape_active ||
-        bot_ent->waterlevel >= 1 ||
+        bot_ent->waterlevel >= 2 ||
+        (bot_ent->waterlevel == 1 && !JB_NavPointWaterIsShallow(bot_ent->s.origin, NULL, NULL)) ||
         (b->ladder_time > 0.0f && (level.time - b->ladder_time) <= 0.15f) ||
         (b->waterjump_time > 0.0f && (level.time - b->waterjump_time) <= 0.15f))
         return;

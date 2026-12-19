@@ -146,11 +146,15 @@ static qboolean seg_intersects_aabb(const vec3_t a, const vec3_t b, const vec3_t
 }
 
 static qboolean mock_ladder_enabled = false;
+static trace_t (*mock_trace_override)(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *passent, int contentmask) = NULL;
+static int (*mock_pc_override)(vec3_t p) = NULL;
 void Cmd_Activate_f(edict_t *ent) { (void)ent; }
 
 static trace_t mock_trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *passent, int contentmask)
 {
     trace_t tr;
+    if (mock_trace_override)
+        return mock_trace_override(start, mins, maxs, end, passent, contentmask);
     (void)passent;
     memset(&tr, 0, sizeof(tr));
     tr.fraction = 1.0f;
@@ -247,6 +251,8 @@ static float mock_water_z = -50.0f;
 
 static int mock_pointcontents(vec3_t p)
 {
+    if (mock_pc_override)
+        return mock_pc_override(p);
     if (mock_water_enabled && p[2] <= mock_water_z)
         return CONTENTS_WATER;
     return 0;
@@ -387,6 +393,125 @@ int JB_BotTotalCash(const edict_t *ent)
 #include "../bot/jb_persona.c"
 #include "../bot/jb_nav.c"
 #include "../bot/jb_combat.c"
+
+static int g_t39_mode = 0;
+static csurface_t g_t39_surf_trans = { "water_clear", SURF_TRANS33, 0 };
+static csurface_t g_t39_surf_nodraw = { "common/nodraw", SURF_NODRAW, 0 };
+static csurface_t g_t39_surf_opaque = { "liquids/sewer", 0, 0 };
+static csurface_t g_t39_surf_glass = { "pvglass/pv_g6", SURF_TRANS66, 0 };
+static edict_t g_t40_world_ent;
+static edict_t g_t40_break_ent;
+
+static int t39_pointcontents(vec3_t p)
+{
+    if (g_t39_mode == 1)
+    {
+        /* X < 0: 12u shallow courtyard water (floor z=128, surface z=140);
+         * X >= 0: 140u deep pool (floor z=0, surface z=140) */
+        if (p[2] <= 140.0f && p[2] > (p[0] < 0.0f ? 128.0f : 0.0f))
+            return CONTENTS_WATER;
+        if (p[2] <= (p[0] < 0.0f ? 128.0f : 0.0f))
+            return CONTENTS_SOLID;
+        return 0;
+    }
+    return 0;
+}
+
+static trace_t t39_trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *passent, int contentmask)
+{
+    trace_t tr;
+    (void)mins; (void)maxs; (void)passent;
+    memset(&tr, 0, sizeof(tr));
+    tr.fraction = 1.0f;
+    VectorCopy(end, tr.endpos);
+
+    if (g_t39_mode == 1)
+    {
+        /* Mode 1: Shallow water (x<0, floor=128, wz=140) vs Deep pool (x>=0, floor=0, wz=140)
+         * + solid glass wall at y=244 blocking negative-Y swim lane! */
+        float fl = (start[0] < 0.0f) ? 128.0f : 0.0f;
+        if ((contentmask & MASK_WATER) && start[2] > 140.0f && end[2] <= 140.0f)
+        {
+            float t = (start[2] - 140.0f) / (start[2] - end[2]);
+            tr.fraction = t;
+            tr.endpos[0] = start[0] + t * (end[0] - start[0]);
+            tr.endpos[1] = start[1] + t * (end[1] - start[1]);
+            tr.endpos[2] = 140.0f;
+            tr.contents = CONTENTS_WATER;
+            tr.surface = (start[0] < -200.0f) ? &g_t39_surf_opaque :
+                         (start[0] < -100.0f) ? &g_t39_surf_nodraw : &g_t39_surf_trans;
+            return tr;
+        }
+        if ((contentmask & MASK_SOLID) && start[2] > fl && end[2] <= fl)
+        {
+            float t = (start[2] - fl) / (start[2] - end[2]);
+            tr.fraction = t;
+            tr.endpos[0] = start[0] + t * (end[0] - start[0]);
+            tr.endpos[1] = start[1] + t * (end[1] - start[1]);
+            tr.endpos[2] = fl;
+            tr.plane.normal[2] = 1.0f;
+            tr.contents = CONTENTS_SOLID;
+            return tr;
+        }
+        if ((contentmask & MASK_SOLID) &&
+            ((start[1] > 244.0f && end[1] < 244.0f) || (start[1] < 244.0f && end[1] > 244.0f)))
+        {
+            float t = (244.0f - start[1]) / (end[1] - start[1]);
+            tr.fraction = t;
+            tr.endpos[0] = start[0] + t * (end[0] - start[0]);
+            tr.endpos[1] = 244.0f;
+            tr.endpos[2] = start[2] + t * (end[2] - start[2]);
+            tr.contents = CONTENTS_WINDOW;
+            tr.surface = &g_t39_surf_glass;
+            tr.ent = &g_t40_world_ent;
+            return tr;
+        }
+        return tr;
+    }
+    if (g_t39_mode == 2)
+    {
+        /* Mode 2: Steep 14/16 staircase along +X from x=0..160 (10 steps: +14u every 16u -> z=0..140) */
+        int step_idx = (int)(end[0] / 16.0f);
+        float fl;
+        if (step_idx < 0) step_idx = 0;
+        if (step_idx > 10) step_idx = 10;
+        fl = (float)step_idx * 14.0f;
+        if (start[2] >= fl && end[2] < fl)
+        {
+            float t = (start[2] - fl) / (start[2] - end[2]);
+            tr.fraction = t;
+            tr.endpos[0] = start[0] + t * (end[0] - start[0]);
+            tr.endpos[1] = start[1] + t * (end[1] - start[1]);
+            tr.endpos[2] = fl;
+            tr.plane.normal[2] = 1.0f;
+            tr.contents = CONTENTS_SOLID;
+        }
+        return tr;
+    }
+    if (g_t39_mode == 3 || g_t39_mode == 4 || g_t39_mode == 5)
+    {
+        /* Mode 3: Unbreakable world glass pane at X=100; Mode 4: Breakable func_explosive glass at X=100;
+         * Mode 5: Unbreakable glass pane only up to Z=38 (head at Z=46 peeks cleanly over!) */
+        if ((contentmask & MASK_SHOT) &&
+            ((start[0] < 100.0f && end[0] > 100.0f) || (start[0] > 100.0f && end[0] < 100.0f)))
+        {
+            float t = (100.0f - start[0]) / (end[0] - start[0]);
+            float hz = start[2] + t * (end[2] - start[2]);
+            if (g_t39_mode != 5 || hz <= 38.0f)
+            {
+                tr.fraction = t;
+                tr.endpos[0] = 100.0f;
+                tr.endpos[1] = start[1] + t * (end[1] - start[1]);
+                tr.endpos[2] = hz;
+                tr.contents = CONTENTS_WINDOW;
+                tr.surface = &g_t39_surf_glass;
+                tr.ent = (g_t39_mode == 4) ? &g_t40_break_ent : &g_t40_world_ent;
+            }
+        }
+        return tr;
+    }
+    return tr;
+}
 
 int main(void)
 {
@@ -2698,8 +2823,185 @@ int main(void)
         }
     }
 
+    /* =====================================================================
+     * TEST 39: Shallow Water, Non-Opaque Seams, Unobstructed Water-Exit & 14/16 Stairs
+     * ===================================================================== */
+    printf("\n=== UNIT TEST 39: Shallow Water, Opaque Seams, Water-Exit Wall Filter & 14/16 Stairs ===\n");
+    {
+        vec3_t shallow_p = { -64.0f, 300.0f, 152.0f };
+        vec3_t deep_p    = {  64.0f, 300.0f, 128.0f };
+        vec3_t nodraw_p  = { -150.0f, 300.0f, 134.0f };
+        vec3_t opaque_p  = { -250.0f, 300.0f, 134.0f };
+        float wz = 0.0f, flz = 0.0f;
+        edict_t sw_ent;
+        jb_bot_t sw_bot;
+        vec3_t st_a = { 0.0f, 0.0f, 24.0f }, st_b = { 160.0f, 0.0f, 164.0f };
+
+        g_t39_mode = 1;
+        mock_trace_override = t39_trace;
+        mock_pc_override = t39_pointcontents;
+
+        /* 39A: 12u ankle-deep floor is shallow walkable (both at +24u origin AND +0.03u trace surface hit!); 140u pool is deep water */
+        assert(JB_NavPointWaterIsShallow(shallow_p, &wz, &flz) == true);
+        assert(fabsf(wz - 140.0f) < 1.0f && fabsf(flz - 128.0f) < 1.0f);
+        {
+            vec3_t surf_hit = { -64.0f, 300.0f, 140.03125f };
+            float swz = 0.0f, sfl = 0.0f;
+            assert(JB_NavPointWaterIsShallow(surf_hit, &swz, &sfl) == true);
+            assert(fabsf(swz - 140.0f) < 1.0f && fabsf(sfl - 128.0f) < 1.0f);
+        }
+        assert(JB_NavPointWaterIsShallow(deep_p, NULL, NULL) == false);
+
+        memset(&sw_ent, 0, sizeof(sw_ent));
+        VectorCopy(shallow_p, sw_ent.s.origin);
+        sw_ent.waterlevel = 1;
+        assert(JB_NavEntInDeepWater(&sw_ent) == false);
+        VectorCopy(deep_p, sw_ent.s.origin);
+        sw_ent.waterlevel = 2;
+        assert(JB_NavEntInDeepWater(&sw_ent) == true);
+
+        /* 39B: Translucent & SURF_NODRAW water seams are NOT opaque; solid opaque water IS opaque */
+        assert(JB_NavPointWaterOpaque(shallow_p, NULL) == false);
+        assert(JB_NavPointWaterOpaque(nodraw_p, NULL) == false);
+        assert(JB_NavPointWaterOpaque(opaque_p, NULL) == true);
+
+        /* 39C: JB_NavPickBestWaterExit prefers unobstructed rim (200u) over closer behind-glass geyser (160u)! */
+        memset(&sw_bot, 0, sizeof(sw_bot));
+        jb_nav.num_water_exits = 2;
+        memset(jb_nav.water_exits, 0, sizeof(jb_nav.water_exits[0]) * 2);
+        /* Exit 0: Behind glass wall (y=244) at (64, 140, 128) -> only 160u away in 2D, but wall-blocked! */
+        jb_nav.water_exits[0].is_push_pad = true;
+        jb_nav.water_exits[0].water_z = 140.0f;
+        VectorSet(jb_nav.water_exits[0].approach_pos, 64.0f, 140.0f, 128.0f);
+        VectorSet(jb_nav.water_exits[0].entry_pos,    64.0f, 140.0f, 128.0f);
+        VectorSet(jb_nav.water_exits[0].dry_pos,      64.0f, 100.0f, 264.0f);
+        /* Exit 1: Unobstructed shallow rim at (-136, 300, 152) -> 200u away, clear open swim! */
+        jb_nav.water_exits[1].is_push_pad = false;
+        jb_nav.water_exits[1].water_z = 140.0f;
+        VectorSet(jb_nav.water_exits[1].approach_pos, -100.0f, 300.0f, 132.0f);
+        VectorSet(jb_nav.water_exits[1].entry_pos,    -120.0f, 300.0f, 132.0f);
+        VectorSet(jb_nav.water_exits[1].dry_pos,      -136.0f, 300.0f, 152.0f);
+        assert(JB_NavPickBestWaterExit(&sw_ent, &sw_bot, NULL, false) == 1);
+        jb_nav.num_water_exits = 0;
+
+        /* 39D: Steep 14/16 staircase (14u rise per 16u tread) validates cleanly */
+        g_t39_mode = 2;
+        {
+            vec3_t fwd_x = { 1.0f, 0.0f, 0.0f };
+            assert(jb_can_walk_stairs_between(st_a, st_b, NULL) == true);
+            assert(jb_stair_climb_fraction(NULL, st_a, fwd_x, 96.0f, 0.1f) >= 0.90f);
+        }
+
+        mock_trace_override = NULL;
+        mock_pc_override = NULL;
+        g_t39_mode = 0;
+        printf("  39 Shallow water (12u vs 140u), opaque seams, wall-blocked water-exit filter & 14/16 stairs: OK!\n");
+    }
+
+    /* =====================================================================
+     * TEST 40: Unbreakable Worldspawn Glass Combat Non-Deadlock & Underwater Pad Non-Hijack
+     * ===================================================================== */
+    printf("\n=== UNIT TEST 40: Unbreakable Glass Combat Non-Deadlock & Underwater Geyser Non-Hijack ===\n");
+    {
+        edict_t bot_e, en_e;
+        gclient_t bot_cl, en_cl;
+        jb_bot_t bot;
+        usercmd_t ucmd;
+        gitem_t tommy_w;
+
+        memset(&g_t40_world_ent, 0, sizeof(g_t40_world_ent));
+        g_t40_world_ent.takedamage = DAMAGE_NO;
+        memset(&g_t40_break_ent, 0, sizeof(g_t40_break_ent));
+        g_t40_break_ent.classname = "func_explosive";
+        g_t40_break_ent.takedamage = DAMAGE_YES;
+
+        memset(&bot_e, 0, sizeof(bot_e));
+        memset(&en_e, 0, sizeof(en_e));
+        memset(&bot_cl, 0, sizeof(bot_cl));
+        memset(&en_cl, 0, sizeof(en_cl));
+        memset(&bot, 0, sizeof(bot));
+        memset(&tommy_w, 0, sizeof(tommy_w));
+        tommy_w.pickup_name = "Tommygun";
+        bot_e.inuse = true; bot_e.health = 100; bot_e.client = &bot_cl; bot_e.viewheight = 22;
+        bot_e.groundentity = &g_t40_world_ent;
+        bot_cl.pers.team = 1; bot_cl.pers.weapon = &tommy_w; bot_cl.weaponstate = WEAPON_READY;
+        VectorSet(bot_e.s.origin, 0.0f, 0.0f, 24.0f);
+        en_e.inuse = true; en_e.health = 100; en_e.client = &en_cl; en_e.viewheight = 22;
+        en_cl.pers.team = 2;
+        VectorSet(en_e.s.origin, 200.0f, 0.0f, 24.0f);
+        bot.active = true; bot.enemy = &en_e; bot.enemy_first_seen = 1.0f; bot.enemy_lost_time = 0.0f;
+        bot.profile.skill = 1.2f; bot.profile.move_pace = 1.0f; bot.skill_mult = 1.0f;
+        level.time = 5.0f;
+
+        mock_trace_override = t39_trace;
+        /* 40A: Unbreakable world glass blocks shot; breakable func_explosive & peeking head do NOT */
+        g_t39_mode = 3;
+        assert(JB_CombatShotBlockedByWorldGlass(&bot_e, &en_e) == true);
+        g_t39_mode = 4;
+        assert(JB_CombatShotBlockedByWorldGlass(&bot_e, &en_e) == false);
+        g_t39_mode = 5;
+        assert(JB_CombatShotBlockedByWorldGlass(&bot_e, &en_e) == false);
+
+        /* 40B: Behind unbreakable glass -> NO firing, NO movement override, stuck detector NOT frozen! */
+        g_t39_mode = 3;
+        memset(&ucmd, 0, sizeof(ucmd));
+        ucmd.forwardmove = 320;
+        ucmd.sidemove = 0;
+        JB_CombatAimAndFire(&bot_e, &bot, 0.1f, &ucmd);
+        assert((ucmd.buttons & BUTTON_ATTACK) == 0);
+        JB_CombatMoveModifier(&bot_e, &bot, 0.1f, &ucmd);
+        assert(ucmd.forwardmove == 320 && ucmd.sidemove == 0);
+
+        VectorCopy(bot_e.s.origin, bot.stuck_ref_pos);
+        bot.stuck_ref_time = level.time;
+        bot.stuck_accum = 0.0f;
+        bot.stuck_seconds = 0.0f;
+        {
+            int st;
+            for (st = 0; st < 10; st++)
+            {
+                level.time += 0.1f;
+                jb_update_stuck(&bot_e, &bot, 0.1f, true, false, 0.0f);
+            }
+        }
+        assert(bot.total_stuck_recoveries >= 1 || bot.stuck_accum > 0.25f || bot.stuck_stage > 0);
+
+        /* 40C: Underwater push-pad NEVER hijacks dry/shallow ground carriers in JB_NavFindJumpPadForGoal */
+        g_t39_mode = 1;
+        mock_pc_override = t39_pointcontents;
+        JB_NavLevelInit("unit_geyser_filter");
+        {
+            int n_pad = jb_nav_add_node(tv(64.0f, 300.0f, 128.0f), JB_NODE_WATER, JB_NF_VERIFIED);
+            int n_lnd = jb_nav_add_node(tv(64.0f, 300.0f, 264.0f), JB_NODE_WALK, JB_NF_VERIFIED);
+            vec3_t dry_orig = { -64.0f, 300.0f, 152.0f };
+            vec3_t wet_orig = {  64.0f, 300.0f, 128.0f };
+            vec3_t hi_goal  = {  64.0f, 300.0f, 280.0f };
+            jb_nav.node_in_water[n_pad] = 1;
+            jb_nav.num_push_pads = 1;
+            memset(&jb_nav.push_pads[0], 0, sizeof(jb_nav.push_pads[0]));
+            jb_nav.push_pads[0].has_landing = true;
+            jb_nav.push_pads[0].pad_node = n_pad;
+            jb_nav.push_pads[0].land_node = n_lnd;
+            VectorSet(jb_nav.push_pads[0].movedir, 0.0f, 0.0f, 1.0f);
+            jb_nav.push_pads[0].speed = 90.0f;
+            VectorSet(jb_nav.push_pads[0].mins, 40.0f, 276.0f, 0.0f);
+            VectorSet(jb_nav.push_pads[0].maxs, 88.0f, 324.0f, 140.0f);
+            VectorCopy(jb_nav.nodes[n_pad].origin, jb_nav.push_pads[0].center);
+            VectorCopy(jb_nav.nodes[n_lnd].origin, jb_nav.push_pads[0].landing_pos);
+
+            assert(JB_NavFindJumpPadForGoal(dry_orig, hi_goal, 400.0f) == -1);
+            assert(JB_NavFindJumpPadForGoal(wet_orig, hi_goal, 400.0f) == 0);
+            jb_nav.num_push_pads = 0;
+        }
+
+        mock_trace_override = NULL;
+        mock_pc_override = NULL;
+        g_t39_mode = 0;
+        printf("  40 Unbreakable glass (no fire/no strafe override/no stuck freeze) & underwater geyser dry non-hijack: OK!\n");
+    }
+
     JB_NavLevelShutdown();
     assert(jb_nav.nodes == NULL && jb_nav.grid_next == NULL);
-    printf("\nALL 38 NAV, GAZE, PERSONA, CHAT, STEALTH, ANTI-STUCK, TRICK, BM-IMPACT & CRASH-JBP UNIT TESTS PASSED!\n");
+    printf("\nALL 40 NAV, GAZE, PERSONA, CHAT, STEALTH, ANTI-STUCK, TRICK, BM-IMPACT, WATER & GLASS UNIT TESTS PASSED!\n");
     return 0;
 }

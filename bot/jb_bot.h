@@ -543,7 +543,8 @@ typedef struct {
 } jb_switch_gate_t;
 
 typedef struct {
-    qboolean    is_ladder;      /* true = vertical canal ladder; false = low water-jump bank/crate */
+    qboolean    is_ladder;      /* true = vertical canal ladder; false = low water-jump bank/crate or push pad */
+    qboolean    is_push_pad;    /* true = underwater trigger_push geyser launching cleanly onto dry land */
     qboolean    is_opaque;      /* true = water at entry has opaque surface (!(SURF_TRANS33|SURF_TRANS66)) */
     vec3_t      approach_pos;   /* open-water centerline alignment spot 36u out from ladder/lip */
     vec3_t      entry_pos;      /* exact centered rung contact or bank lip water-jump origin */
@@ -1246,6 +1247,8 @@ qboolean    JB_NavCanWaterJumpBetween(const vec3_t a, const vec3_t b, float max_
 qboolean    JB_NavLineBlockedByOpaqueWater(const vec3_t start, const vec3_t end, edict_t *passent);
 qboolean    JB_NavHasVisionLOS(const vec3_t start, const vec3_t end, edict_t *passent, const edict_t *target_ent);
 qboolean    JB_NavPointWaterOpaque(const vec3_t pos, float *water_z_out);
+qboolean    JB_NavPointWaterIsShallow(const vec3_t pos, float *water_z_out, float *floor_z_out);
+qboolean    JB_NavEntInDeepWater(const edict_t *ent);
 qboolean    JB_NavNodeIsWater(int node_idx);
 int         JB_NavPickBestWaterExit(const edict_t *bot_ent, const jb_bot_t *b, const vec3_t goal_pos, qboolean require_opaque);
 qboolean    JB_NavTryPlanOpaqueWaterEscape(edict_t *bot_ent, jb_bot_t *b, const vec3_t threat_pos, const vec3_t dest_hint);
@@ -1312,6 +1315,7 @@ qboolean    JB_BotShouldCarrierDisengage(const edict_t *bot_ent, const jb_bot_t 
 qboolean    JB_BotShouldStealthHoldFire(const edict_t *bot_ent, const jb_bot_t *b,
                                         const edict_t *enemy, float enemy_dist);
 void        JB_CombatUpdateTarget(edict_t *bot_ent, jb_bot_t *b, float dt);
+qboolean    JB_CombatShotBlockedByWorldGlass(const edict_t *self, const edict_t *enemy);
 void        JB_CombatSelectWeapon(edict_t *bot_ent, jb_bot_t *b, float enemy_dist);
 void        JB_CombatAimAndFire(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd);
 void        JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd);

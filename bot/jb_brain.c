@@ -745,7 +745,7 @@ static float jb_goal_reachability_mult(edict_t *bot_ent, const jb_bot_t *b, cons
         trace_t tr;
         VectorCopy(bot_ent->s.origin, eye); eye[2] += bot_ent->viewheight;
         VectorCopy(target_pos, dst); dst[2] += 14.0f;
-        tr = gi.trace(eye, vec3_origin, vec3_origin, dst, bot_ent, MASK_OPAQUE);
+        tr = gi.trace(eye, vec3_origin, vec3_origin, dst, bot_ent, MASK_SOLID);
         if ((tr.fraction < 0.94f && tr.ent != target_ent) ||
             JB_NavLineBlockedByOpaqueWater(eye, dst, bot_ent))
             return 0.0f;
@@ -1284,10 +1284,13 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
         {
             qboolean goes_to_bag = (e->currentcash < 0);
             if (!allow_bm) continue;
-            /* Live floor auto-calibration: if a resting floor cash roll sits directly below an
-             * elevated/rafter-trapped dm_cashspawn (>48u higher within 280u XY), snap the cash drop
-             * fixture down to the exact street floor where Kingpin drops bills & relink nearest_node! */
-            if (e->currentcash > 0 && e->groundentity != NULL)
+            /* Live floor auto-calibration: if a resting chute-dropped cash roll (NOT a dead player's
+             * dropped bill!) sits directly below an un-projected/elevated dm_cashspawn (>48u higher
+             * within 120u XY, on dry/shallow ground), snap the cash drop down to the real floor! */
+            if (e->currentcash > 0 && e->groundentity != NULL &&
+                !(e->spawnflags & DROPPED_PLAYER_ITEM) &&
+                (!(gi.pointcontents(e->s.origin) & MASK_WATER) ||
+                 JB_NavPointWaterIsShallow(e->s.origin, NULL, NULL)))
             {
                 int ci;
                 for (ci = 0; ci < jb_nav.num_items; ci++)
@@ -1295,7 +1298,9 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
                     jb_known_item_t *cit = &jb_nav.items[ci];
                     if (cit->kind != JB_ITEM_CASH_SPAWN)
                         continue;
-                    if (jb_dist2d_brain(cit->origin, e->s.origin) < 280.0f &&
+                    if (cit->ent && cit->origin[2] < cit->ent->s.origin[2] - 24.0f)
+                        continue; /* Already projected down onto floor below chute */
+                    if (jb_dist2d_brain(cit->origin, e->s.origin) < 120.0f &&
                         (cit->origin[2] - e->s.origin[2]) > 48.0f)
                     {
                         int new_nn;
@@ -1312,17 +1317,22 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
             }
             if (goes_to_bag && bag_cash >= MAX_BAGCASH_PLAYER) continue;
             if (!goes_to_bag && cur_cash >= MAX_CASH_PLAYER) continue;
+            /* Dry/shallow-ground bots should not stall staring at submerged loose bills in deep water! */
+            if (!goes_to_bag && !JB_NavEntInDeepWater(bot_ent) &&
+                (gi.pointcontents(e->s.origin) & MASK_WATER) &&
+                !JB_NavPointWaterIsShallow(e->s.origin, NULL, NULL))
+                continue;
             d = VectorDistance(bot_ent->s.origin, e->s.origin);
             if (d > 980.0f) continue;
             if (!gi.inPVS(bot_ent->s.origin, e->s.origin)) continue;
-            /* Verify same-floor LOS or connected nearby nav node so bots never chase cash behind closed walls! */
+            /* Verify same-floor solid/glass-blocked LOS or connected nearby nav node! */
             {
                 vec3_t eye, dst;
                 trace_t ltr;
                 int nn = -1;
                 VectorCopy(bot_ent->s.origin, eye); eye[2] += bot_ent->viewheight;
                 VectorCopy(e->s.origin, dst); dst[2] += 12.0f;
-                ltr = gi.trace(eye, vec3_origin, vec3_origin, dst, bot_ent, MASK_OPAQUE);
+                ltr = gi.trace(eye, vec3_origin, vec3_origin, dst, bot_ent, MASK_SOLID);
                 if (JB_NavLineBlockedByOpaqueWater(eye, dst, bot_ent))
                     continue;
                 if (ltr.fraction < 0.94f && ltr.ent != e)
@@ -1331,10 +1341,11 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
                     if (nn < 0 || JB_NavIsTaboo(b, nn) || (jb_nav.num_nodes >= 25 && jb_nav.nodes[nn].num_edges <= 0))
                         continue;
                 }
-                else if (fabsf(e->s.origin[2] - bot_ent->s.origin[2]) > 72.0f)
+                else if (fabsf(e->s.origin[2] - bot_ent->s.origin[2]) > 72.0f ||
+                         (!JB_NavEntInDeepWater(bot_ent) && !JB_NavCanWalkDirect(bot_ent, bot_ent->s.origin, e->s.origin)))
                 {
                     nn = JB_NavFindNearestNode(e->s.origin, 160.0f, true, e);
-                    if (nn < 0 || JB_NavIsTaboo(b, nn))
+                    if (nn < 0 || JB_NavIsTaboo(b, nn) || (jb_nav.num_nodes >= 25 && jb_nav.nodes[nn].num_edges <= 0))
                         continue;
                 }
             }
@@ -1379,13 +1390,17 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
             {
                 vec3_t eye, dst;
                 trace_t ltr;
+                if (!JB_NavEntInDeepWater(bot_ent) &&
+                    (gi.pointcontents(e->s.origin) & MASK_WATER) &&
+                    !JB_NavPointWaterIsShallow(e->s.origin, NULL, NULL))
+                    continue;
                 d = VectorDistance(bot_ent->s.origin, e->s.origin);
                 if (d > 820.0f) continue;
                 if (fabsf(e->s.origin[2] - bot_ent->s.origin[2]) > 72.0f) continue;
                 if (!gi.inPVS(bot_ent->s.origin, e->s.origin)) continue;
                 VectorCopy(bot_ent->s.origin, eye); eye[2] += bot_ent->viewheight;
                 VectorCopy(e->s.origin, dst); dst[2] += 12.0f;
-                ltr = gi.trace(eye, vec3_origin, vec3_origin, dst, bot_ent, MASK_OPAQUE);
+                ltr = gi.trace(eye, vec3_origin, vec3_origin, dst, bot_ent, MASK_SOLID);
                 if ((ltr.fraction < 0.94f && ltr.ent != e) ||
                     JB_NavLineBlockedByOpaqueWater(eye, dst, bot_ent))
                     continue;
@@ -1745,6 +1760,7 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
 
         if ((!bagman || (b->profile.chase_bias >= 0.72f && bag_cash == 0 && (float)cur_cash < dep_thr &&
                          !sitrep.desperate_raid_surge && b->enemy &&
+                         !JB_CombatShotBlockedByWorldGlass(bot_ent, b->enemy) &&
                          VectorDistance(bot_ent->s.origin, b->enemy_last_pos) < 680.0f &&
                          fabsf(b->enemy_last_pos[2] - bot_ent->s.origin[2]) < 112.0f &&
                          (level.time - b->enemy_seen_time) < 2.6f)) &&
@@ -2077,8 +2093,8 @@ static void jb_update_gaze(edict_t *bot_ent, jb_bot_t *b, const vec3_t steer_tar
         }
     }
 
-    /* 1. Live visible enemy -> combat tracking ONLY when actually engaging */
-    if (b->enemy && b->enemy_lost_time <= 0.0f)
+    /* 1. Live visible enemy -> combat tracking ONLY when actually engaging (not staring through unbreakable glass!) */
+    if (b->enemy && b->enemy_lost_time <= 0.0f && !JB_CombatShotBlockedByWorldGlass(bot_ent, b->enemy))
     {
         float edist = VectorDistance(bot_ent->s.origin, b->enemy->s.origin);
         qboolean rushing_weap = (!JB_BotHasRealWeapon(bot_ent) && JB_BotGoalIsRealWeapon(b) &&
@@ -3129,7 +3145,7 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
                         trace_t ltr;
                         VectorCopy(bot_ent->s.origin, eye); eye[2] += bot_ent->viewheight;
                         VectorCopy(it->origin, dst); dst[2] += 12.0f;
-                        ltr = gi.trace(eye, vec3_origin, vec3_origin, dst, bot_ent, MASK_OPAQUE);
+                        ltr = gi.trace(eye, vec3_origin, vec3_origin, dst, bot_ent, MASK_SOLID);
                         if ((ltr.fraction >= 0.94f || ltr.ent == it->ent) &&
                             !JB_NavLineBlockedByOpaqueWater(eye, dst, bot_ent))
                         {
@@ -3165,7 +3181,7 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
                         trace_t ltr;
                         VectorCopy(bot_ent->s.origin, eye); eye[2] += bot_ent->viewheight;
                         VectorCopy(we->s.origin, dst); dst[2] += 12.0f;
-                        ltr = gi.trace(eye, vec3_origin, vec3_origin, dst, bot_ent, MASK_OPAQUE);
+                        ltr = gi.trace(eye, vec3_origin, vec3_origin, dst, bot_ent, MASK_SOLID);
                         if ((ltr.fraction >= 0.94f || ltr.ent == we) &&
                             !JB_NavLineBlockedByOpaqueWater(eye, dst, bot_ent))
                         {
@@ -3702,7 +3718,7 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
          * Eliminates mid-stride A* lane-flipping / 180-deg backtracks on parallel lanes & stair landings
          * (fixes team_jf Loop A z=216 bounce & Loop B z=24 East/West lane zigzag)! */
         if (b->path_len > 0 && b->path_idx < b->path_len &&
-            bot_ent->waterlevel == 0 &&
+            !JB_NavEntInDeepWater(bot_ent) &&
             b->goal_type != JB_GOAL_BM_INTERCEPT && b->goal_type != JB_GOAL_HUNT &&
             goal_node >= 0 && b->path[b->path_len - 1] == goal_node &&
             b->path[b->path_idx] >= 0 && b->path[b->path_idx] < jb_nav.num_nodes &&
@@ -3870,38 +3886,81 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         }
     }
 
-    /* Water-canal rescue (e.g. team_green_river recessed ladders OR team_combat low banks/crates):
-     *   - Clear exit lock once firmly back on dry ground.
-     *   - When wet (and not in an active opaque-water stealth dive), allow grabbing an item/cash sitting
-     *     in the same water pool within 420u (if air is safe); otherwise commit to the best verified
-     *     jb_nav.water_exits[] ladder or water-jump bank exit and climb cleanly onto dry land! */
-    if (bot_ent->waterlevel == 0 && bot_ent->groundentity && !b->water_escape_active)
+    /* Water-canal rescue (e.g. team_green_river recessed ladders, team_combat low banks, or underwater geysers):
+     *   - Clear exit lock once firmly back on dry ground OR standing in shallow walkable water (<=22u ankle-deep).
+     *   - Only trigger rescue in deep/swimming water (waterlevel >= 2, or waterlevel == 1 on a deep-canal ledge),
+     *     NEVER in ankle-deep shootable water like flooded courtyards or shallow overhead aqueducts!
+     *   - When already following a valid A* path that exits deep water within 6 hops (vertical water column,
+     *     undercroft stairs, or geyser) with safe air, let A* finish its planned route cleanly! */
     {
-        b->water_exit_idx = -1;
-        b->water_exit_lock_until = 0.0f;
-        b->water_exit_start_time = 0.0f;
-    }
-    if (bot_ent->waterlevel >= 1 && !b->water_escape_active && jb_nav.nodes)
-    {
-        qboolean fetching_water_goal = false;
-        if ((b->goal_type == JB_GOAL_ITEM || b->goal_type == JB_GOAL_BM_CASH_DROP) &&
-            !(bot_ent->air_finished > 0.0f && bot_ent->air_finished < level.time + 5.0f) &&
-            jb_dist2d_brain(bot_ent->s.origin, b->goal_pos) < 420.0f &&
-            ((gi.pointcontents(b->goal_pos) & MASK_WATER) ||
-             (b->goal_item_idx >= 0 && b->goal_item_idx < jb_nav.num_items &&
-              jb_nav.items[b->goal_item_idx].nearest_node >= 0 &&
-              JB_NavNodeIsWater(jb_nav.items[b->goal_item_idx].nearest_node))))
-        {
-            fetching_water_goal = true;
-        }
+        qboolean shallow_standing = (bot_ent->waterlevel == 1 && bot_ent->groundentity &&
+                                     JB_NavPointWaterIsShallow(bot_ent->s.origin, NULL, NULL)) ? true : false;
+        qboolean in_deep_water = (bot_ent->waterlevel >= 2 ||
+                                  (bot_ent->waterlevel == 1 && !shallow_standing)) ? true : false;
 
-        if (fetching_water_goal)
+        if ((bot_ent->waterlevel == 0 || shallow_standing) && bot_ent->groundentity && !b->water_escape_active)
         {
             b->water_exit_idx = -1;
             b->water_exit_lock_until = 0.0f;
             b->water_exit_start_time = 0.0f;
         }
-        else if (jb_nav.num_water_exits > 0)
+        if (in_deep_water && !b->water_escape_active && jb_nav.nodes)
+        {
+            qboolean fetching_water_goal = false;
+            qboolean path_already_exits = false;
+            qboolean low_air = (bot_ent->air_finished > 0.0f && bot_ent->air_finished < level.time + 5.0f) ? true : false;
+
+            if ((b->goal_type == JB_GOAL_ITEM || b->goal_type == JB_GOAL_BM_CASH_DROP) &&
+                !low_air &&
+                jb_dist2d_brain(bot_ent->s.origin, b->goal_pos) < 420.0f &&
+                ((gi.pointcontents(b->goal_pos) & MASK_WATER) ||
+                 (b->goal_item_idx >= 0 && b->goal_item_idx < jb_nav.num_items &&
+                  jb_nav.items[b->goal_item_idx].nearest_node >= 0 &&
+                  JB_NavNodeIsWater(jb_nav.items[b->goal_item_idx].nearest_node))))
+            {
+                fetching_water_goal = true;
+            }
+
+            if (!fetching_water_goal && !low_air && b->path_len > 0 && b->path_idx < b->path_len)
+            {
+                int pk, max_pk = b->path_idx + 6;
+                if (max_pk > b->path_len) max_pk = b->path_len;
+                for (pk = b->path_idx; pk < max_pk; pk++)
+                {
+                    int pn = b->path[pk];
+                    if (pn < 0 || pn >= jb_nav.num_nodes)
+                        break;
+                    if (!JB_NavNodeIsWater(pn) && jb_nav.nodes[pn].type != JB_NODE_AIR)
+                    {
+                        /* Ensure the step transitioning out of water is a legitimate verified edge */
+                        if (pk == b->path_idx)
+                        {
+                            if (jb_nav.nodes[pn].type == JB_NODE_LADDER ||
+                                JB_NavCanWaterJumpBetween(bot_ent->s.origin, jb_nav.nodes[pn].origin, 230.0f) ||
+                                jb_nav.nodes[pn].origin[2] <= bot_ent->s.origin[2] + 24.0f)
+                                path_already_exits = true;
+                        }
+                        else
+                        {
+                            byte et = JB_EDGE_WALK;
+                            int prev_pn = b->path[pk - 1];
+                            if (JB_NavGetEdgeInfo(prev_pn, pn, &et, NULL, NULL) &&
+                                (et == JB_EDGE_TELEPORT || et == JB_EDGE_LADDER || et == JB_EDGE_JUMP ||
+                                 jb_nav.nodes[pn].origin[2] <= jb_nav.nodes[prev_pn].origin[2] + 24.0f))
+                                path_already_exits = true;
+                        }
+                        break;
+                    }
+                }
+            }
+
+            if (fetching_water_goal || path_already_exits)
+            {
+                b->water_exit_idx = -1;
+                b->water_exit_lock_until = 0.0f;
+                b->water_exit_start_time = 0.0f;
+            }
+            else if (jb_nav.num_water_exits > 0)
         {
             qboolean need_pick = (b->water_exit_idx < 0 || b->water_exit_idx >= jb_nav.num_water_exits ||
                                   level.time < b->water_exit_taboo_until[b->water_exit_idx] ||
@@ -3940,17 +3999,39 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
                 {
                     int dst_n = (ex->entry_node >= 0) ? ex->entry_node : ex->dry_node;
                     int planned = 0;
+                    qboolean direct_swim_blocked = false;
                     if (b->cur_node >= 0 && dst_n >= 0 && b->cur_node != dst_n)
                         planned = JB_NavFindPath(b, b->cur_node, dst_n, b->path, JB_MAX_PATH - 3);
-                    b->path_len = (planned > 0) ? planned : 0;
-                    if (b->path_len == 0 && ex->entry_node >= 0)
-                        b->path[b->path_len++] = ex->entry_node;
-                    if (ex->dry_node >= 0 && b->path_len < JB_MAX_PATH &&
-                        (b->path_len == 0 || b->path[b->path_len - 1] != ex->dry_node))
-                        b->path[b->path_len++] = ex->dry_node;
-                    b->path_idx = 0;
-                    b->last_path_idx = 0;
-                    b->path_progress_time = level.time;
+                    if (planned == 0 && gi.trace)
+                    {
+                        vec3_t sa, sb;
+                        trace_t btr;
+                        VectorSet(sa, bot_ent->s.origin[0], bot_ent->s.origin[1], ex->water_z - 12.0f);
+                        VectorSet(sb, ex->approach_pos[0], ex->approach_pos[1], ex->water_z - 12.0f);
+                        btr = gi.trace(sa, tv(-10.0f, -10.0f, -8.0f), tv(10.0f, 10.0f, 8.0f), sb, bot_ent, MASK_SOLID);
+                        if (btr.fraction < 0.85f)
+                            direct_swim_blocked = true;
+                    }
+                    if (planned == 0 && direct_swim_blocked)
+                    {
+                        /* Never overwrite a valid path with a wall/glass-penetrating water_exit fallback! */
+                        b->water_exit_taboo_until[b->water_exit_idx] = level.time + 8.0f;
+                        b->water_exit_idx = -1;
+                        b->water_exit_lock_until = 0.0f;
+                        b->water_exit_start_time = 0.0f;
+                    }
+                    else
+                    {
+                        b->path_len = (planned > 0) ? planned : 0;
+                        if (b->path_len == 0 && ex->entry_node >= 0)
+                            b->path[b->path_len++] = ex->entry_node;
+                        if (ex->dry_node >= 0 && b->path_len < JB_MAX_PATH &&
+                            (b->path_len == 0 || b->path[b->path_len - 1] != ex->dry_node))
+                            b->path[b->path_len++] = ex->dry_node;
+                        b->path_idx = 0;
+                        b->last_path_idx = 0;
+                        b->path_progress_time = level.time;
+                    }
                 }
             }
         }
@@ -4152,6 +4233,7 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         }
         }
     }
+    }
 
     /* Bagman crouch-to-scoop & cash-drop empty-floor exit (fixes mid cash-drop 433u/s sawtooth!) */
     if (jb_is_bagman() && bot_ent->client->pers.currentcash < MAX_CASH_PLAYER)
@@ -4290,7 +4372,7 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         else if (jb_nav.nodes[wn].type == JB_NODE_LADDER)
         {
             /* Never skip a canal/pit ladder base from mid-water — drive dead-center onto the rungs! */
-            if (bot_ent->waterlevel >= 1)
+            if (JB_NavEntInDeepWater(bot_ent))
             {
                 if ((d2d < 16.0f && dz < 28.0f) ||
                     (bot_ent->s.origin[2] > jb_nav.nodes[wn].origin[2] + 12.0f && d2d < 44.0f))
@@ -4389,7 +4471,7 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
             }
         }
         else if (d2d < 54.0f && dz < 60.0f &&
-                 !(bot_ent->waterlevel >= 1 && jb_nav.nodes[wn].type != JB_NODE_WATER &&
+                 !(JB_NavEntInDeepWater(bot_ent) && jb_nav.nodes[wn].type != JB_NODE_WATER &&
                    jb_nav.nodes[wn].origin[2] > bot_ent->s.origin[2] + 14.0f))
         {
             reached = true;
@@ -4442,21 +4524,22 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         }
     }
 
-    if (b->enemy)
+    if (b->enemy && b->enemy_lost_time <= 0.0f && !JB_CombatShotBlockedByWorldGlass(bot_ent, b->enemy))
     {
-        /* Combat strafing pauses path progress — never timeout/taboo waypoints or unlock goal mid-duel! */
+        /* Active shootable combat dueling pauses path progress — never timeout/taboo waypoints mid-duel,
+         * while enemies behind unbreakable glass NEVER freeze navigation progress! */
         b->path_progress_time = level.time;
     }
     else if (b->path_len > 0 && b->path_idx < b->path_len &&
         b->path_progress_time > 0.0f &&
         (level.time - b->path_progress_time) >
-            ((bot_ent->waterlevel >= 1 || (b->ladder_time > 0.0f && (level.time - b->ladder_time) < 0.35f)) ? 5.5f : 3.5f))
+            ((JB_NavEntInDeepWater(bot_ent) || (b->ladder_time > 0.0f && (level.time - b->ladder_time) < 0.35f)) ? 5.5f : 3.5f))
     {
         int wn = b->path[b->path_idx];
         if (b->cur_node >= 0 && wn >= 0 && wn < jb_nav.num_nodes)
             JB_NavRecordEdgeResult(b->cur_node, wn, false);
         if (wn >= 0 && wn < jb_nav.num_nodes &&
-            !(bot_ent->waterlevel >= 1 && jb_nav.nodes[wn].type == JB_NODE_LADDER))
+            !(JB_NavEntInDeepWater(bot_ent) && jb_nav.nodes[wn].type == JB_NODE_LADDER))
             JB_NavAddTaboo(b, wn, 18.0f);
         b->path_len = 0;
         b->path_idx = 0;
@@ -5230,7 +5313,7 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
          * keep cmd->angles facing rungs/lip/swim lane! */
         if (!((b->water_escape_active && b->water_escape_phase >= JB_WESC_SUBMERGED) ||
               (b->ladder_time > 0.0f && (level.time - b->ladder_time) <= 0.05f &&
-               (bot_ent->waterlevel >= 1 || b->water_exit_idx >= 0 || b->enemy_lost_time > 0.0f)) ||
+               (JB_NavEntInDeepWater(bot_ent) || b->water_exit_idx >= 0 || b->enemy_lost_time > 0.0f)) ||
               (b->waterjump_time > 0.0f && (level.time - b->waterjump_time) <= 0.05f)))
         {
             JB_CombatAimAndFire(bot_ent, b, dt, ucmd);

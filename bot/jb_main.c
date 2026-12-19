@@ -2678,6 +2678,37 @@ qboolean JB_ServerCommand(void)
         return true;
     }
 
+    if (!Q_stricmp(cmd, "jb_trace"))
+    {
+        int i, mc = jb_max_clients_clamped();
+        for (i = 0; i < mc; i++)
+        {
+            edict_t *e = g_edicts + 1 + i;
+            jb_bot_t *b = &jb_bots[i];
+            int wn = (b->path_len > 0 && b->path_idx < b->path_len) ? b->path[b->path_idx] : -1;
+            int wlast = (b->path_len > 0) ? b->path[b->path_len - 1] : -1;
+            if (!b->active || !e->inuse || !e->client)
+                continue;
+            gi.dprintf("JBTRACE %-12s T%d hp=%3d $%d+%d dep=$%d wl=%d gnd=%d pos=(%.0f,%.0f,%.0f) g=%d(%s) gp=(%.0f,%.0f,%.0f) cur=N%d wp=%d/%d:N%d(%.0f,%.0f,%.0f)->N%d en=%s(%.1f) esc=%.1f stk=%.2f/%d\n",
+                       e->client->pers.netname, e->client->pers.team, e->health,
+                       e->client->pers.currentcash, e->client->pers.bagcash, e->client->resp.deposited,
+                       e->waterlevel, e->groundentity ? 1 : 0,
+                       e->s.origin[0], e->s.origin[1], e->s.origin[2],
+                       (int)b->goal_type, JB_GoalTypeName(b->goal_type),
+                       b->goal_pos[0], b->goal_pos[1], b->goal_pos[2],
+                       b->cur_node, b->path_idx, b->path_len, wn,
+                       (wn >= 0 && jb_nav.nodes && wn < jb_nav.num_nodes) ? jb_nav.nodes[wn].origin[0] : 0.0f,
+                       (wn >= 0 && jb_nav.nodes && wn < jb_nav.num_nodes) ? jb_nav.nodes[wn].origin[1] : 0.0f,
+                       (wn >= 0 && jb_nav.nodes && wn < jb_nav.num_nodes) ? jb_nav.nodes[wn].origin[2] : 0.0f,
+                       wlast,
+                       (b->enemy && b->enemy->client) ? b->enemy->client->pers.netname : "-",
+                       b->enemy ? b->enemy_lost_time : 0.0f,
+                       (b->escape_until > level.time) ? (b->escape_until - level.time) : 0.0f,
+                       b->stuck_accum, b->stuck_stage);
+        }
+        return true;
+    }
+
     if (!Q_stricmp(cmd, "jb_personas"))
     {
         int i;
