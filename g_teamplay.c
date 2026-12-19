@@ -558,7 +558,7 @@ void SP_dm_props_banner (edict_t *self)
 
 //		VectorMA( bestend, 40 * self->cast_info.scale, bestnorm, self->s.origin );
 
-		self->cast_info.scale *= 0.3;
+		/* KPX: removed dead `self->cast_info.scale *= 0.3;` from old triangle banner */
 
 		gi.linkentity (self);
 
