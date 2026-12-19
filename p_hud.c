@@ -8,6 +8,391 @@ static const char *gameheader[] =
 	NULL
 };
 
+const char *KPX_GetServerVersion (void)
+{
+	cvar_t *kv = gi.cvar ("kpx_version", "", 0);
+	if (kv && kv->string && kv->string[0])
+		return kv->string;
+	if (kpx_active)
+		return KPX_FALLBACK_VERSION;
+	return NULL;
+}
+
+static qboolean KPX_IsClientKPX (edict_t *ent)
+{
+	if (!ent || !ent->client)
+		return false;
+	if (ent->client->pers.version >= 122)
+		return true;
+	{
+		const char *ver = Info_ValueForKey (ent->client->pers.userinfo, "ver");
+		if (ver[0] && (strstr (ver, "kpx") || strstr (ver, "KPX")))
+			return true;
+	}
+	return false;
+}
+
+static int KPX_MaxLayout (edict_t *ent, int vanilla_limit)
+{
+	if (KPX_IsClientKPX (ent))
+	{
+		if (kpx_active)
+			return KPX_MAX_LAYOUT - 256;
+		return (vanilla_limit < 1350) ? 1350 : vanilla_limit;
+	}
+	return vanilla_limit;
+}
+
+static void KPX_AppendMotdBrandHeader (edict_t *ent, char *string, int *stringlength, int *yofs)
+{
+	char		entry[512];
+	const char	*kpx_ver = KPX_GetServerVersion ();
+	qboolean	is_kpx_cl = KPX_IsClientKPX (ent);
+	int			i, j;
+
+	if (kpx_ver)
+	{
+		char kpx_line[96];
+		const char *src_line = "Built on Community Source (Steve Carratt, SilentDuck),";
+		const char *mm_line = "kpded2 (Monkey Harris) & Monkey Mod (MH, Tical, Snap)";
+		if (*yofs < 58)
+			*yofs = 58;
+		if (is_kpx_cl)
+			Com_sprintf (entry, sizeof(entry),
+				"alpha 1.0 xm -48 yv %i picn /pics/mmod/kpx_logo.tga alpha 0.75 ",
+				*yofs - 64 + -60-49);
+		else
+			Com_sprintf (entry, sizeof(entry),
+				"xm -48 yv %i picn /pics/mmod/kpx_logo.tga ",
+				*yofs - 64 + -60-49);
+		j = (int)strlen (entry);
+		strcpy (string + *stringlength, entry);
+		*stringlength += j;
+
+		Com_sprintf (kpx_line, sizeof(kpx_line), "KPX v%s by Joyeuse - theboilerroom.party/kpx", kpx_ver);
+		Com_sprintf (entry, sizeof(entry),
+			"xm %i yv %i dmstr 973 \"%s\" ",
+			-5 * (int)strlen (kpx_line), *yofs + -60-49, kpx_line);
+		j = (int)strlen (entry);
+		strcpy (string + *stringlength, entry);
+		*stringlength += j;
+		*yofs += 20;
+
+		Com_sprintf (entry, sizeof(entry),
+			"xm %i yv %i dmstr 863 \"%s\" ",
+			-5 * (int)strlen (src_line), *yofs + -60-49, src_line);
+		j = (int)strlen (entry);
+		strcpy (string + *stringlength, entry);
+		*stringlength += j;
+		*yofs += 20;
+
+		Com_sprintf (entry, sizeof(entry),
+			"xm %i yv %i dmstr 863 \"%s\" ",
+			-5 * (int)strlen (mm_line), *yofs + -60-49, mm_line);
+		j = (int)strlen (entry);
+		strcpy (string + *stringlength, entry);
+		*stringlength += j;
+		*yofs += 20;
+	}
+	else
+	{
+		Com_sprintf (entry, sizeof(entry), "xm 65 yv %i picn /pics/mmod/mascot.tga ", *yofs - 75 + -60-49);
+		j = (int)strlen (entry);
+		strcpy (string + *stringlength, entry);
+		*stringlength += j;
+
+		for (i = 0; gameheader[i]; i++)
+		{
+			Com_sprintf (entry, sizeof(entry),
+				"xm %i yv %i dmstr 863 \"%s\" ",
+				-5 * (int)strlen (gameheader[i]), *yofs + -60-49, gameheader[i]);
+			j = (int)strlen (entry);
+			strcpy (string + *stringlength, entry);
+			*stringlength += j;
+			*yofs += 20;
+		}
+	}
+}
+
+static void KPX_AppendMotdBody (char *string, int *stringlength, int max_layout,
+	int *yofs, int footer_reserve, const char *seperator)
+{
+	char	full_buf[2048];
+	int		full_len = 0;
+	int		full_yofs = *yofs;
+	char	entry[512];
+	int		i, j;
+
+	full_buf[0] = 0;
+	full_yofs += 10;
+	Com_sprintf (entry, sizeof(entry),
+		"xm %i yv %i dmstr 772 \"%s\" ",
+		-5 * (int)strlen (seperator), full_yofs + -60-49, seperator);
+	j = (int)strlen (entry);
+	if (full_len + j < (int)sizeof(full_buf))
+	{
+		strcpy (full_buf + full_len, entry);
+		full_len += j;
+	}
+	full_yofs += 30;
+
+	if (num_MOTD_lines)
+	{
+		int last_xm = -5 * (int)strlen (seperator);
+		int line_step = (num_MOTD_lines >= 5) ? 17 : 20;
+		for (i = 0; i < num_MOTD_lines; i++)
+		{
+			char trimmed[80];
+			int orig_len, tlen, lead = 0, xm;
+			const char *p;
+
+			strncpy (trimmed, MOTD[i].textline, sizeof(trimmed) - 1);
+			trimmed[sizeof(trimmed) - 1] = 0;
+			orig_len = (int)strlen (trimmed);
+			while (orig_len > 0 && (trimmed[orig_len - 1] == '\r' || trimmed[orig_len - 1] == '\n'))
+				trimmed[--orig_len] = 0;
+			tlen = orig_len;
+			while (tlen > 0 && (trimmed[tlen - 1] == ' ' || trimmed[tlen - 1] == '\t'))
+				trimmed[--tlen] = 0;
+			if (tlen == 0)
+			{
+				full_yofs += line_step;
+				continue;
+			}
+			p = trimmed;
+			while (*p == ' ')
+			{
+				lead++;
+				p++;
+			}
+			xm = -5 * orig_len + lead * 10;
+			if (xm != last_xm)
+			{
+				Com_sprintf (entry, sizeof(entry),
+					"xm %i yv %i dmstr 953 \"%s\" ",
+					xm, full_yofs + -60-49, p);
+				last_xm = xm;
+			}
+			else
+			{
+				Com_sprintf (entry, sizeof(entry),
+					"yv %i dmstr 953 \"%s\" ",
+					full_yofs + -60-49, p);
+			}
+			j = (int)strlen (entry);
+			if (full_len + j < (int)sizeof(full_buf))
+			{
+				strcpy (full_buf + full_len, entry);
+				full_len += j;
+			}
+			full_yofs += line_step;
+		}
+		full_yofs += 10;
+		Com_sprintf (entry, sizeof(entry),
+			"xm %i yv %i dmstr 772 \"%s\" ",
+			-5 * (int)strlen (seperator), full_yofs + -60-49, seperator);
+		j = (int)strlen (entry);
+		if (full_len + j < (int)sizeof(full_buf))
+		{
+			strcpy (full_buf + full_len, entry);
+			full_len += j;
+		}
+		full_yofs += 30;
+	}
+
+	if (*stringlength + full_len + footer_reserve < max_layout)
+	{
+		strcpy (string + *stringlength, full_buf);
+		*stringlength += full_len;
+		*yofs = full_yofs;
+		return;
+	}
+
+	/* Compact vanilla-safe mode (fits full ASCII art + footer inside 1024-byte vanilla cap) */
+	*yofs += 16;
+	if (num_MOTD_lines)
+	{
+		int start_art = 0;
+		int emitted_xm = 0;
+
+		if (num_MOTD_lines >= 4 && MOTD[0].textline[0] != ' ' && MOTD[0].textline[0] != '|' && MOTD[0].textline[0] != '\\' && MOTD[0].textline[0] != '_')
+		{
+			char tag[80];
+			int tlen;
+			strncpy (tag, MOTD[0].textline, sizeof(tag) - 1);
+			tag[sizeof(tag) - 1] = 0;
+			tlen = (int)strlen (tag);
+			while (tlen > 0 && (tag[tlen - 1] == '\r' || tag[tlen - 1] == '\n' || tag[tlen - 1] == ' ' || tag[tlen - 1] == '\t'))
+				tag[--tlen] = 0;
+			if (tlen > 0)
+			{
+				Com_sprintf (entry, sizeof(entry),
+					"xm %i yv %i dmstr 953 \"%s\" ",
+					-5 * tlen, *yofs + -60-49, tag);
+				j = (int)strlen (entry);
+				if (*stringlength + j < max_layout)
+				{
+					strcpy (string + *stringlength, entry);
+					*stringlength += j;
+				}
+				*yofs += 22;
+				start_art = 1;
+			}
+		}
+
+		i = start_art;
+		while (i < num_MOTD_lines)
+		{
+			char chunk[128];
+			int clen = 0;
+			int lines_in_chunk = 0;
+			int chunk_y = *yofs;
+
+			chunk[0] = 0;
+			while (i < num_MOTD_lines)
+			{
+				char raw[80];
+				int rlen, lead = 0, trail = 0, sym, slen, k;
+				const char *src;
+
+				strncpy (raw, MOTD[i].textline, sizeof(raw) - 1);
+				raw[sizeof(raw) - 1] = 0;
+				rlen = (int)strlen (raw);
+				while (rlen > 0 && (raw[rlen - 1] == '\r' || raw[rlen - 1] == '\n'))
+					raw[--rlen] = 0;
+				while (lead < rlen && raw[lead] == ' ')
+					lead++;
+				if (lead == rlen)
+				{
+					if (lines_in_chunk > 0)
+						break;
+					*yofs += 8;
+					chunk_y = *yofs;
+					i++;
+					continue;
+				}
+				while (trail < rlen && raw[rlen - 1 - trail] == ' ')
+					trail++;
+				sym = (lead < trail) ? lead : trail;
+				src = raw + sym;
+				slen = rlen - 2 * sym;
+
+				if (lines_in_chunk > 0 && clen + 1 + slen > 126)
+					break;
+				if (lines_in_chunk == 0 && slen > 126)
+					slen = 126;
+
+				if (lines_in_chunk > 0)
+					chunk[clen++] = '\n';
+				for (k = 0; k < slen; k++)
+					chunk[clen++] = (src[k] == '"') ? '\'' : src[k];
+				chunk[clen] = 0;
+				lines_in_chunk++;
+				i++;
+			}
+
+			if (lines_in_chunk > 0)
+			{
+				if (!emitted_xm)
+				{
+					Com_sprintf (entry, sizeof(entry),
+						"xm -160 yv %i cstring \"%s\" ",
+						chunk_y + -60-49, chunk);
+					emitted_xm = 1;
+				}
+				else
+				{
+					Com_sprintf (entry, sizeof(entry),
+						"yv %i cstring \"%s\" ",
+						chunk_y + -60-49, chunk);
+				}
+				j = (int)strlen (entry);
+				if (*stringlength + j < max_layout)
+				{
+					strcpy (string + *stringlength, entry);
+					*stringlength += j;
+				}
+				*yofs = chunk_y + lines_in_chunk * 8;
+			}
+		}
+		*yofs += 16;
+	}
+}
+
+static int GetGameModeMessageCompact (char *entry, int yofs)
+{
+	const char *p1, *p2;
+	char chunk[128];
+	edict_t *admin;
+
+	if ((int)teamplay->value == 1)
+	{
+		if (dm_realmode->value == 2)
+			p1 = "This server is running Rocket Bagman";
+		else if (dm_realmode->value)
+			p1 = "This server is running Realmode Bagman";
+		else
+			p1 = "This server is running Bagman";
+	}
+	else if ((int)teamplay->value == 4)
+	{
+		if (dm_realmode->value == 2)
+			p1 = "This server is running Rocket Team Deathmatch";
+		else if (dm_realmode->value)
+			p1 = "This server is running Realmode Team Deathmatch";
+		else
+			p1 = "This server is running Team Deathmatch";
+	}
+	else
+	{
+		if (dm_realmode->value == 2)
+			p1 = "This server is running Rocket Deathmatch";
+		else if (dm_realmode->value)
+			p1 = "This server is running Realmode Deathmatch";
+		else
+			p1 = "This server is running Standard Deathmatch";
+	}
+
+	if (level.modeset == MATCH)
+		p2 = "in match mode. Please don't join in.";
+	else if (level.modeset == MATCHSETUP)
+		p2 = "in match setup mode.";
+	else if (level.modeset == MATCHCOUNT)
+		p2 = "and a match is about to start.";
+	else
+		p2 = "in public mode, so please join in.";
+
+	Com_sprintf (chunk, sizeof(chunk), "%s\n%s", p1, p2);
+	Com_sprintf (entry, 1024, "xm -160 yv %i cstring \"%s\" ", yofs + -60-49, chunk);
+	yofs += 18;
+
+	chunk[0] = 0;
+	if (level.modeset == PREGAME)
+		strcat (chunk, "The game will start shortly.");
+	admin = GetAdmin ();
+	if (admin || level.modeset == MATCHSETUP)
+	{
+		char temp[96];
+		if (admin)
+			Com_sprintf (temp, sizeof(temp), "Your admin is %s", admin->client->pers.netname);
+		else
+			strcpy (temp, "No one currently has admin");
+		if (chunk[0])
+			strcat (chunk, "\n");
+		if (strlen (chunk) + strlen (temp) < 126)
+			strcat (chunk, temp);
+	}
+	if (chunk[0])
+	{
+		char tail[192];
+		Com_sprintf (tail, sizeof(tail), "yv %i cstring \"%s\" ", yofs + -60-49, chunk);
+		strcat (entry, tail);
+		yofs += (strchr (chunk, '\n') ? 18 : 10);
+	}
+	yofs += 10;
+	return yofs;
+}
+
 int GetGameModeMessage(char *entry, int yofs)
 {
 	const char *p;
@@ -781,7 +1166,7 @@ void MOTDScoreboardMessage (edict_t *ent)
 {
 	char	entry[1024];
 	char	string[KPX_MAX_LAYOUT];
-	int		max_layout = kpx_active ? (KPX_MAX_LAYOUT - 256) : 1024;
+	int		max_layout = KPX_MaxLayout (ent, 1024);
 	int		stringlength;
 	int		i, j;
 	int		yofs;
@@ -794,66 +1179,29 @@ void MOTDScoreboardMessage (edict_t *ent)
 	if (yofs < 0 )
 		yofs = 0;
 
-	Com_sprintf (entry, sizeof(entry), "xm 65 yv %i picn /pics/mmod/mascot.tga ", yofs - 75 + -60-49);
-	j = strlen(entry);
-	strcpy (string + stringlength, entry);
-	stringlength += j;
+	KPX_AppendMotdBrandHeader (ent, string, &stringlength, &yofs);
 
-	for (i=0; gameheader[i]; i++)
-	{
-		Com_sprintf (entry, sizeof(entry),
-			"xm %i yv %i dmstr 863 \"%s\" ",
-			-5*strlen(gameheader[i]), yofs + -60-49, gameheader[i] );
-		j = strlen(entry);
-		strcpy (string + stringlength, entry);
-		stringlength += j;
-		yofs += 20;
-	}
-	yofs += 10;
+	GetGameModeMessage (entry, yofs + 200);
+	KPX_AppendMotdBody (string, &stringlength, max_layout, &yofs, (int)strlen (entry) + 8, seperator);
 
-	Com_sprintf (entry, sizeof(entry),
-		"xm %i yv %i dmstr 772 \"%s\" ",
-		-5*strlen(seperator), yofs + -60-49, seperator );
-	j = strlen(entry);
-	strcpy (string + stringlength, entry);
-	stringlength += j;
-	yofs += 30;
-
-	if (num_MOTD_lines)
-	{
-		for (i=0; i<num_MOTD_lines; i++)
-		{
-			Com_sprintf (entry, sizeof(entry),
-				"xm %i yv %i dmstr 953 \"%s\" ",
-				-5*strlen(MOTD[i].textline), yofs + -60-49, MOTD[i].textline );
-			j = strlen(entry);
-			if (stringlength + j < max_layout)
-			{
-				strcpy (string + stringlength, entry);
-				stringlength += j;
-			}
-			yofs += 20;
-		}
-		yofs += 10;
-		Com_sprintf (entry, sizeof(entry),
-			"xm %i yv %i dmstr 772 \"%s\" ",
-			-5*strlen(seperator), yofs + -60-49, seperator );
-		j = strlen(entry);
-		if (stringlength + j < max_layout)
-		{
-			strcpy (string + stringlength, entry);
-			stringlength += j;
-		}
-		yofs += 30;
-	}
-
-	i=GetGameModeMessage(entry, yofs);
+	i = GetGameModeMessage(entry, yofs);
 	j = strlen(entry);
 	if (stringlength + j < max_layout)
 	{
 		strcpy (string + stringlength, entry);
 		stringlength += j;
 		yofs = i;
+	}
+	else
+	{
+		i = GetGameModeMessageCompact (entry, yofs);
+		j = (int)strlen (entry);
+		if (stringlength + j < max_layout)
+		{
+			strcpy (string + stringlength, entry);
+			stringlength += j;
+			yofs = i;
+		}
 	}
 
 	if (ent->client->pers.version < 121)
@@ -899,7 +1247,7 @@ void RejoinScoreboardMessage (edict_t *ent)
 {
 	char	entry[1024];
 	char	string[KPX_MAX_LAYOUT];
-	int		max_layout = kpx_active ? (KPX_MAX_LAYOUT - 256) : 1024;
+	int		max_layout = KPX_MaxLayout (ent, 1024);
 	int		stringlength;
 	int		i, j;
 	int		yofs;
@@ -921,21 +1269,7 @@ void RejoinScoreboardMessage (edict_t *ent)
 	stringlength = 0;
 	yofs = 100;
 
-	Com_sprintf (entry, sizeof(entry), "xm 65 yv %i picn /pics/mmod/mascot.tga ", yofs - 75 + -60-49);
-	j = strlen(entry);
-	strcpy (string + stringlength, entry);
-	stringlength += j;
-
-	for (i=0; gameheader[i]; i++)
-	{
-		Com_sprintf (entry, sizeof(entry),
-			"xm %i yv %i dmstr 863 \"%s\" ",
-			-5*strlen(gameheader[i]), yofs + -60-49, gameheader[i] );
-		j = strlen(entry);
-		strcpy (string + stringlength, entry);
-		stringlength += j;
-		yofs += 20;
-	}
+	KPX_AppendMotdBrandHeader (ent, string, &stringlength, &yofs);
 	yofs += 10;
 
 	Com_sprintf (entry, sizeof(entry),

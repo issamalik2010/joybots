@@ -1061,8 +1061,8 @@ void SpawnEntities (char *mapname, char *entities, char *spawnpoint)
 
 	if (kpded2)
 	{
-		// make the Monkey Mod image downloadable (with kpded2)
-		dlindex("pics/mmod/mascot.tga");
+		// make the Monkey Mod / KPX header image downloadable (with kpded2)
+		dlindex(KPX_GetServerVersion() ? "pics/mmod/kpx_logo.tga" : "pics/mmod/mascot.tga");
 		if (teamplay->value)
 		{
 			// and the team indicators

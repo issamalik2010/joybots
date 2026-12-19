@@ -53,8 +53,8 @@ static void KPX_AppendMotdBrandHeader (edict_t *ent, char *string, int *stringle
 	if (kpx_ver)
 	{
 		char kpx_line[96];
-		const char *kpx_dl = "Download KPX at https://theboilerroom.party/kpx";
-		const char *mod_line = "Based on Monkey Mod v2.1 beta by Monkey Harris, Tical, Snap.";
+		const char *src_line = "Built on Community Source (Steve Carratt, SilentDuck),";
+		const char *mm_line = "kpded2 (Monkey Harris) & Monkey Mod (MH, Tical, Snap)";
 		if (*yofs < 58)
 			*yofs = 58;
 		if (is_kpx_cl)
@@ -69,7 +69,7 @@ static void KPX_AppendMotdBrandHeader (edict_t *ent, char *string, int *stringle
 		strcpy (string + *stringlength, entry);
 		*stringlength += j;
 
-		Com_sprintf (kpx_line, sizeof(kpx_line), "KPX v%s by Joyeuse", kpx_ver);
+		Com_sprintf (kpx_line, sizeof(kpx_line), "KPX v%s by Joyeuse - theboilerroom.party/kpx", kpx_ver);
 		Com_sprintf (entry, sizeof(entry),
 			"xm %i yv %i dmstr 973 \"%s\" ",
 			-5 * (int)strlen (kpx_line), *yofs + -60-49, kpx_line);
@@ -79,8 +79,8 @@ static void KPX_AppendMotdBrandHeader (edict_t *ent, char *string, int *stringle
 		*yofs += 20;
 
 		Com_sprintf (entry, sizeof(entry),
-			"xm %i yv %i dmstr 689 \"%s\" ",
-			-5 * (int)strlen (kpx_dl), *yofs + -60-49, kpx_dl);
+			"xm %i yv %i dmstr 863 \"%s\" ",
+			-5 * (int)strlen (src_line), *yofs + -60-49, src_line);
 		j = (int)strlen (entry);
 		strcpy (string + *stringlength, entry);
 		*stringlength += j;
@@ -88,7 +88,7 @@ static void KPX_AppendMotdBrandHeader (edict_t *ent, char *string, int *stringle
 
 		Com_sprintf (entry, sizeof(entry),
 			"xm %i yv %i dmstr 863 \"%s\" ",
-			-5 * (int)strlen (mod_line), *yofs + -60-49, mod_line);
+			-5 * (int)strlen (mm_line), *yofs + -60-49, mm_line);
 		j = (int)strlen (entry);
 		strcpy (string + *stringlength, entry);
 		*stringlength += j;
