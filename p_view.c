@@ -59,18 +59,28 @@ void P_DamageFeedback (edict_t *player)
 	static	vec3_t	acolor = {1.0, 1.0, 1.0};
 	static	vec3_t	bcolor = {1.0, 0.0, 0.0};
 	static	vec3_t	fcolor = {0.9, 0.6, 0.0};
+	static	vec3_t	ccolor = {0.0, 0.4, 0.5};
 
 	client = player->client;
 
 	// flash the backgrounds behind the status numbers
 	client->ps.stats[STAT_FLASHES] = 0;
-	if (client->damage_blood || client->damage_flame)
+	if (client->damage_blood || client->damage_flame || client->kpx_damage_freeze)
 		client->ps.stats[STAT_FLASHES] |= 1;
 	if (client->damage_armor && !(player->flags & FL_GODMODE) && (client->invincible_framenum <= level.framenum))
 		client->ps.stats[STAT_FLASHES] |= 2;
 
+	// environmental fire melts freeze
+	if (client->damage_flame)
+	{
+		client->kpx_damage_freeze = 0;
+		player->kpx_frozen = 0;
+		player->kpx_frozen_time = 0.0f;
+		player->kpx_frozen_drip = false;
+	}
+
 	// total points of damage shot at the player this frame
-	count = (client->damage_blood + client->damage_flame + client->damage_armor + client->damage_parmor);
+	count = (client->damage_blood + client->damage_flame + client->kpx_damage_freeze + client->damage_armor + client->damage_parmor);
 	if (count == 0)
 		return;		// didn't take any damage
 
@@ -112,6 +122,8 @@ void P_DamageFeedback (edict_t *player)
 		VectorMA (v, (float)client->damage_armor/realcount,  acolor, v);
 	if (client->damage_blood)
 		VectorMA (v, (float)client->damage_blood/realcount,  bcolor, v);
+	if (client->kpx_damage_freeze)
+		VectorMA (v, (float)client->kpx_damage_freeze/realcount, ccolor, v);
 	if (client->damage_flame)
 	{
 		VectorMA (v, (float)client->damage_flame/realcount,  fcolor, v);
@@ -150,6 +162,7 @@ void P_DamageFeedback (edict_t *player)
 	//
 	client->damage_blood = 0;
 	client->damage_flame = 0;
+	client->kpx_damage_freeze = 0;
 	client->damage_armor = 0;
 	client->damage_parmor = 0;
 	client->damage_knockback = 0;
@@ -482,6 +495,14 @@ void SV_CalcBlend (edict_t *ent)
 		ent->client->damage_alpha -= 0.6 / ent->client->framerate;
 		if (ent->client->damage_alpha < 0)
 			ent->client->damage_alpha = 0;
+	}
+
+	if (ent->kpx_frozen_time > 0.0f && ent->kpx_frozen_time + 0.5f > level.time)
+	{
+		float alpha = (ent->kpx_frozen_time >= level.time)
+			? 0.5f
+			: (ent->kpx_frozen_time + 0.5f - level.time);
+		SV_AddBlend (0.0f, 0.4f, 0.5f, alpha, ent->client->ps.blend);
 	}
 
 	if (ent->client->pers.polyblender)
@@ -1027,7 +1048,10 @@ void G_SetClientEffects (edict_t *ent)
 	if (level.intermissiontime)
 		return;
 
-	if (ent->onfiretime > 0)
+	if (ent->kpx_frozen)
+		ent->s.renderfx |= RF_TRANSLUCENT;
+
+	if (ent->onfiretime > 0 && !(sv_xmas && sv_xmas->value))
 	{
 		ent->s.effects |= EF_FLAMETHROWER;
 
@@ -1187,6 +1211,9 @@ void G_SetClientFrame (edict_t *ent)
 
 	// synchronise with weapon animation
 	if (!ent->deadflag && client->framehold)
+		return;
+
+	if (ent->kpx_frozen && !ent->deadflag)
 		return;
 
 	if (ent->deadflag && !(ent->svflags & SVF_NOCLIENT)
@@ -1922,6 +1949,26 @@ void ClientEndServerFrame (edict_t *ent)
 	// burn from lava, etc
 	P_WorldEffects ();
 
+	if (ent->kpx_frozen)
+	{
+		if (ent->deadflag || level.time >= ent->kpx_frozen_time)
+		{
+			if (!ent->deadflag)
+				gi.sound (ent, CHAN_VOICE, gi.soundindex ("*gasp2.wav"), 1, ATTN_NORM, 0);
+			ent->kpx_frozen = 0;
+			ent->kpx_frozen_drip = false;
+		}
+		else
+		{
+			if (!ent->kpx_frozen_drip && (ent->kpx_frozen_time - level.time) <= 0.5f)
+			{
+				gi.sound (ent, CHAN_ITEM, gi.soundindex ("world/drip_dual.wav"), 1, ATTN_NORM, 0);
+				ent->kpx_frozen_drip = true;
+			}
+			ent->client->ps.pmove.pm_type = PM_FREEZE;
+		}
+	}
+
 	//
 	// set model angles from view angles so other things in
 	// the world can tell which direction you are looking
@@ -1967,7 +2014,7 @@ void ClientEndServerFrame (edict_t *ent)
 	// calculate speed and cycle to be used for
 	// all cyclic walking effects
 	//
-	xyspeed = sqrt(ent->velocity[0]*ent->velocity[0] + ent->velocity[1]*ent->velocity[1]);
+	xyspeed = ent->kpx_frozen ? 0.0f : (float)sqrt(ent->velocity[0]*ent->velocity[0] + ent->velocity[1]*ent->velocity[1]);
 
 	if (xyspeed < 5)
 	{

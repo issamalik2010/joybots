@@ -991,14 +991,22 @@ static void Grenade_Touch (edict_t *ent, edict_t *other, cplane_t *plane, csurfa
 	if (other == ent->owner)
 		return;
 
-	if (other->takedamage)
-		return;
-
 	if (surf && (surf->flags & SURF_SKY))
 	{
 		G_FreeEdict (ent);
 		return;
 	}
+
+	if (sv_xmas && sv_xmas->value)
+	{
+		/* Classic Xmas snowball explodes immediately on any impact; leave ent->enemy NULL
+		   so Grenade_Explode -> T_RadiusDamage hits the struck target too. */
+		Grenade_Explode (ent);
+		return;
+	}
+
+	if (other->takedamage)
+		return;
 
 	if (surf && (surf->flags & SURF_ALPHA))
 	{
@@ -1240,7 +1248,7 @@ void rocket_touch (edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *su
 	if (other->takedamage)
 	{
 		hits = 0;
-		T_Damage(other, ent, ent->owner, ent->velocity, ent->s.origin, plane->normal, ent->dmg, ent->dmg, 0, MOD_ROCKET);
+		T_Damage(other, ent, ent->owner, ent->velocity, ent->s.origin, plane ? plane->normal : vec3_origin, ent->dmg, ent->dmg, 0, MOD_ROCKET);
 		if (hits && ent->owner->client && dm_realmode->value == 2)
 			ent->owner->client->resp.acchit++;
 	}
@@ -1284,11 +1292,23 @@ void rocket_touch (edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *su
 	}
 	gi.WritePosition (origin);
 	gi.WriteDir( vec );
-	gi.WriteByte( (int)(ent->dmg / 2) );
+	gi.WriteByte( (sv_xmas && sv_xmas->value) ? 0 : (int)(ent->dmg / 2) );
 	gi.multicast (ent->s.origin, MULTICAST_PHS);
 
 	if (sv_xmas && sv_xmas->value)
-		gi.positioned_sound (ent->s.origin, ent, CHAN_AUTO, gi.soundindex ("weapons/fairy_hit.wav"), 1, ATTN_NORM, 0);
+	{
+		gi.positioned_sound (origin, ent, CHAN_AUTO, gi.soundindex ("weapons/fairy_hit.wav"), 1, ATTN_NORM, 0);
+
+		gi.WriteByte (svc_temp_entity);
+		gi.WriteByte (TE_GIBS);
+		gi.WritePosition (origin);
+		gi.WriteDir (vec3_origin);
+		gi.WriteByte (1);
+		gi.WriteByte (0);
+		gi.WriteByte (0);
+		gi.WriteByte (10);
+		gi.multicast (ent->s.origin, MULTICAST_PVS);
+	}
 
 	G_FreeEdict (ent);
 }
@@ -1296,30 +1316,27 @@ void rocket_touch (edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *su
 static void fairy_think (edict_t *ent)
 {
 	edict_t		*best = NULL;
-	float		best_dist = 1024.0f;
-	vec3_t		cur_dir, to_targ, new_dir, targ_pos;
+	float		best_score = 999999.0f;
+	vec3_t		cur_ang, fwd, to_targ, dir;
 	float		spd;
 	int			i;
 
 	if (level.time >= ent->timestamp)
 	{
 		ent->movetype = MOVETYPE_TOSS;
-		ent->s.sound = 0;
 		ent->think = G_FreeEdict;
-		ent->nextthink = level.time + 3.0f;
+		ent->nextthink = level.time + 5.0f;
 		return;
 	}
 
-	VectorCopy (ent->velocity, cur_dir);
-	spd = VectorNormalize (cur_dir);
-	if (spd < 100.0f)
-		spd = (ent->speed > 0.0f) ? ent->speed : 900.0f;
+	VectorCopy (ent->s.angles, cur_ang);
+	cur_ang[PITCH] -= 45.0f;
+	AngleVectors (cur_ang, fwd, NULL, NULL);
 
 	for (i = 1; i <= (int)maxclients->value; i++)
 	{
 		edict_t *cand = &g_edicts[i];
-		float dist;
-		trace_t tr;
+		float dist, dot, min_dot, score;
 
 		if (!cand->inuse || !cand->client || cand == ent->owner)
 			continue;
@@ -1328,39 +1345,47 @@ static void fairy_think (edict_t *ent)
 		if (teamplay->value && ent->owner && OnSameTeam (ent->owner, cand))
 			continue;
 
-		VectorCopy (cand->s.origin, targ_pos);
-		targ_pos[2] += 16.0f;
-		VectorSubtract (targ_pos, ent->s.origin, to_targ);
+		VectorSubtract (cand->s.origin, ent->s.origin, to_targ);
 		dist = VectorNormalize (to_targ);
-		if (dist >= best_dist)
+		if (dist > 900.0f)
 			continue;
-		if (DotProduct (cur_dir, to_targ) < 0.25f)
-			continue;
-
-		tr = gi.trace (ent->s.origin, NULL, NULL, targ_pos, ent, MASK_OPAQUE);
-		if (tr.fraction < 1.0f && tr.ent != cand)
+		if (!visible (ent, cand))
 			continue;
 
-		best_dist = dist;
-		best = cand;
+		dot = DotProduct (fwd, to_targ);
+		min_dot = (cand == ent->enemy) ? 0.2f : 0.7f;
+		if (dot <= min_dot)
+			continue;
+
+		score = (1.0f - dot) * dist;
+		if (!best || score < best_score)
+		{
+			best_score = score;
+			best = cand;
+		}
 	}
 
 	if (best)
 	{
-		VectorCopy (best->s.origin, targ_pos);
-		targ_pos[2] += 16.0f;
-		VectorSubtract (targ_pos, ent->s.origin, to_targ);
-		VectorNormalize (to_targ);
+		spd = (ent->speed > 0.0f) ? ent->speed : 400.0f;
+		VectorSubtract (best->s.origin, ent->s.origin, dir);
+		dir[2] += 16.0f;
+		VectorNormalize (dir);
 
-		new_dir[0] = cur_dir[0] * 0.85f + to_targ[0] * 0.15f;
-		new_dir[1] = cur_dir[1] * 0.85f + to_targ[1] * 0.15f;
-		new_dir[2] = cur_dir[2] * 0.85f + to_targ[2] * 0.15f;
-		VectorNormalize (new_dir);
-		VectorCopy (new_dir, ent->movedir);
-		VectorScale (new_dir, spd, ent->velocity);
-		vectoangles (new_dir, ent->s.angles);
+		VectorAdd (ent->movedir, dir, dir);
+		VectorNormalize (dir);
+		VectorCopy (dir, ent->movedir);
+
+		vectoangles (dir, ent->s.angles);
+		ent->s.angles[PITCH] += 45.0f;
+		ent->enemy = best;
+
+		ent->velocity[0] = (dir[0] * spd + ent->velocity[0]) * 0.5f;
+		ent->velocity[1] = (dir[1] * spd + ent->velocity[1]) * 0.5f;
+		ent->velocity[2] = (dir[2] * spd + ent->velocity[2]) * 0.5f;
 	}
 
+	ent->s.frame = (ent->s.frame + 1) & 1;
 	ent->nextthink = level.time + 0.1f;
 }
 
@@ -1384,6 +1409,8 @@ void fire_rocket (edict_t *self, vec3_t start, vec3_t dir, int damage, int speed
 	VectorCopy (start, rocket->s.origin);
 	VectorCopy (dir, rocket->movedir);
 	vectoangles (dir, rocket->s.angles);
+	if (sv_xmas && sv_xmas->value)
+		rocket->s.angles[PITCH] += 45.0f;
 	VectorScale (dir, speed, rocket->velocity);
 	rocket->movetype = MOVETYPE_FLYMISSILE;
 	rocket->clipmask = MASK_SHOT;
@@ -1399,13 +1426,15 @@ void fire_rocket (edict_t *self, vec3_t start, vec3_t dir, int damage, int speed
 	rocket->s.renderfx2 |= RF2_NOSHADOW;	
 	// END JOSEPH
 	rocket->owner = self;
+	rocket->enemy = NULL;
+	rocket->s.frame = 0;
 	rocket->touch = rocket_touch;
 	rocket->speed = (float)speed;
 	if (sv_xmas && sv_xmas->value && fairytime && fairytime->value > 0.0f)
 	{
 		rocket->timestamp = level.time + fairytime->value;
 		rocket->think = fairy_think;
-		rocket->nextthink = level.time + 0.2f;
+		rocket->nextthink = level.time + 0.1f;
 	}
 	else
 	{
@@ -2348,8 +2377,18 @@ void FlameJunc_Think( edict_t *self )
 	{
 		vec3_t fdir;
 		VectorNormalize2 (self->velocity, fdir);
-		T_Damage (tr.ent, self, self->owner, fdir, tr.endpos, tr.plane.normal,
-			self->dmg * (deathmatch_value ? 3 : 1), 0, 0, MOD_FLAMETHROWER);
+		if (sv_xmas && sv_xmas->value && tr.ent->client)
+		{
+			KPX_FreezeClient (tr.ent, self->owner);
+			if (!tr.ent->client->kpx_damage_freeze)
+				T_Damage (tr.ent, self, self->owner, fdir, tr.endpos, tr.plane.normal,
+					self->dmg * (deathmatch_value ? 3 : 1), 0, DAMAGE_NO_KNOCKBACK, MOD_FLAMETHROWER);
+		}
+		else
+		{
+			T_Damage (tr.ent, self, self->owner, fdir, tr.endpos, tr.plane.normal,
+				self->dmg * (deathmatch_value ? 3 : 1), 0, 0, MOD_FLAMETHROWER);
+		}
 	}
 
 	if (tr.fraction < 1)
@@ -2474,7 +2513,10 @@ void fire_flamethrower (edict_t *self, vec3_t start, vec3_t forward, int damage,
 				T_Damage (tr.ent, self, self, forward, self->s.origin, vec3_origin, damage, kick, 10, mod);
 
 			T_Damage (self, self, self, forward, self->s.origin, vec3_origin, damage, kick, 10, mod);
-			gi.sound (self, CHAN_BODY, gi.soundindex ("world/fire.wav"), 1, ATTN_NORM, 0);
+			if (sv_xmas && sv_xmas->value)
+				KPX_FreezeClient (self, self);
+			else
+				gi.sound (self, CHAN_BODY, gi.soundindex ("world/fire.wav"), 1, ATTN_NORM, 0);
 			return;
 		}
 	}
@@ -2512,8 +2554,18 @@ skip_selfdamage:
 			if (los.fraction < 1.0f && los.ent != cand)
 				continue;
 
-			T_Damage (cand, self, self, xforward, cpos, vec3_origin,
-				damage * (deathmatch_value ? 3 : 1), kick, 0, mod);
+			if (sv_xmas && sv_xmas->value && cand->client)
+			{
+				KPX_FreezeClient (cand, self);
+				if (!cand->client->kpx_damage_freeze)
+					T_Damage (cand, self, self, xforward, cpos, vec3_origin,
+						damage * (deathmatch_value ? 3 : 1), 0, DAMAGE_NO_KNOCKBACK, mod);
+			}
+			else
+			{
+				T_Damage (cand, self, self, xforward, cpos, vec3_origin,
+					damage * (deathmatch_value ? 3 : 1), kick, 0, mod);
+			}
 		}
 	}
 

@@ -1863,6 +1863,7 @@ void SP_worldspawn (edict_t *ent)
 		gi.soundindex ("weapons/fairy_fly.wav");
 		gi.soundindex ("weapons/fairy_hit.wav");
 		gi.soundindex ("world/pickups/fairy.wav");
+		gi.soundindex ("world/drip_dual.wav");
 	}
 
 	// sexed sounds

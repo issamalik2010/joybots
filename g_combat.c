@@ -497,6 +497,25 @@ static void MP_ApplyCosmeticGore (edict_t *targ, int take, vec3_t point, vec3_t 
 	}
 }
 
+void KPX_FreezeClient (edict_t *targ, edict_t *attacker)
+{
+	if (!(sv_xmas && sv_xmas->value))
+		return;
+	if (!targ || !targ->client || targ->deadflag || targ->health <= 0)
+		return;
+	if ((targ->flags & FL_GODMODE) || (targ->client->invincible_framenum > level.framenum))
+		return;
+	if (attacker && attacker->client && attacker != targ && deathmatch_value && teamplay->value &&
+		OnSameTeam (targ, attacker) && !targ->client->pers.friendly_vulnerable &&
+		((int)(dmflags->value) & DF_NO_FRIENDLY_FIRE))
+		return;
+
+	targ->kpx_frozen = 1;
+	targ->kpx_frozen_time = level.time + 1.0f;
+	targ->kpx_frozen_drip = false;
+	targ->s.renderfx2 &= ~RF2_FLAMETHROWER;
+}
+
 void T_Damage (edict_t *targ, edict_t *inflictor, edict_t *attacker, vec3_t dir, vec3_t point, vec3_t normal, int damage, int knockback, int dflags, int mod)
 {
 	gclient_t	*client;
@@ -835,6 +854,13 @@ void T_Damage (edict_t *targ, edict_t *inflictor, edict_t *attacker, vec3_t dir,
 	{
 		client->damage_armor += asave;
 		if (mod == MOD_FLAMETHROWER)
+		{
+			if (sv_xmas && sv_xmas->value)
+				client->kpx_damage_freeze += take*4;
+			else
+				client->damage_flame += take*4;
+		}
+		else if (mod == MOD_FLAMETHROWER_CASH)
 			client->damage_flame += take*4;
 		else
 			client->damage_blood += take;
@@ -1733,6 +1759,13 @@ void T_DamageMDX (edict_t *targ, edict_t *inflictor, edict_t *attacker, vec3_t d
 	{
 		client->damage_armor += asave;
 		if (mod == MOD_FLAMETHROWER)
+		{
+			if (sv_xmas && sv_xmas->value)
+				client->kpx_damage_freeze += take*4;
+			else
+				client->damage_flame += take*4;
+		}
+		else if (mod == MOD_FLAMETHROWER_CASH)
 			client->damage_flame += take*4;
 		else
 			client->damage_blood += take;
@@ -1792,6 +1825,17 @@ void T_RadiusDamage (edict_t *inflictor, edict_t *attacker, float damage, edict_
 			if (CanDamage (ent, inflictor))
 			{
 				VectorSubtract (ent->s.origin, inflictor->s.origin, dir);
+
+				if (sv_xmas && sv_xmas->value && mod == MOD_FLAMETHROWER && ent->client)
+				{
+					if (points >= 1.0f && !ent->deadflag)
+					{
+						KPX_FreezeClient (ent, attacker);
+						if (!ent->client->kpx_damage_freeze)
+							T_Damage (ent, inflictor, attacker, dir, inflictor->s.origin, vec3_origin, (int)points, 0, DAMAGE_RADIUS | DAMAGE_NO_KNOCKBACK, mod);
+					}
+					continue;
+				}
 
 				if (mod == MOD_FLAMETHROWER && ent->health > 0 && (ent->svflags & SVF_MONSTER || ent->client))
 				{

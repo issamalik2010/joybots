@@ -649,6 +649,9 @@ void player_die (edict_t *self, edict_t *inflictor, edict_t *attacker, int damag
 
 	self->s.sound = 0;
 	self->client->weapon_sound = 0;
+	self->kpx_frozen = 0;
+	self->kpx_frozen_time = 0.0f;
+	self->kpx_frozen_drip = false;
 	KPX_ClearDoorHold (self);
 	KPX_DoorClearOpener (self);
 
@@ -1448,6 +1451,9 @@ void PutClientInServer (edict_t *ent)
 
 	ent->s.renderfx2 = 0;
 	ent->onfiretime = 0;
+	ent->kpx_frozen = 0;
+	ent->kpx_frozen_time = 0.0f;
+	ent->kpx_frozen_drip = false;
 
 	ent->cast_info.aiflags |= AI_GOAL_RUN;	// make AI run towards us if in pursuit
 
@@ -2578,6 +2584,17 @@ void ClientThink (edict_t *ent, usercmd_t *ucmd)
 	if (KPX_CutsceneClientThink (ent, ucmd))
 		return;
 
+	if (ent->kpx_frozen && !ent->deadflag)
+	{
+		ucmd->forwardmove = 0;
+		ucmd->sidemove = 0;
+		ucmd->upmove = 0;
+		ucmd->buttons = 0;
+		client->latched_buttons = 0;
+		for (i = 0; i < 3; i++)
+			client->ps.pmove.delta_angles[i] = ANGLE2SHORT (client->ps.viewangles[i] - SHORT2ANGLE (ucmd->angles[i]));
+	}
+
 	pm_passent = ent;
 
 	// set up for pmove
@@ -3226,7 +3243,7 @@ chasing:
 		client->nomove = false;
 	}
 
-	if (!ent->deadflag)
+	if (!ent->deadflag && !ent->kpx_frozen)
 	{
 		VectorCopy (pm.viewangles, client->v_angle);
 		VectorCopy (pm.viewangles, client->ps.viewangles);

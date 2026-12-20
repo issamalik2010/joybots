@@ -2560,6 +2560,14 @@ void JB_RunFrame(void)
                 ucmd.buttons = BUTTON_ATTACK;
             JB_PumpChat(ent, b);
         }
+#ifndef JB_MOD_CRASH
+        else if (ent->kpx_frozen)
+        {
+            b->stuck_ref_time = level.time;
+            VectorCopy(ent->s.origin, b->stuck_ref_pos);
+            VectorCopy(ent->s.origin, b->last_frame_pos);
+        }
+#endif
         else
         {
             float moved = VectorDistance(ent->s.origin, b->last_frame_pos);

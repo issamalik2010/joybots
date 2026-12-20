@@ -50,19 +50,26 @@ int	auto_rounds[] =
 
 int QweryClipIndex (gitem_t *item);
 
+static int KPX_RocketClipSize (void)
+{
+	return (sv_xmas && sv_xmas->value) ? 1 : MAX_ROCKETLAUNCHER_ROUNDS;
+}
+
 void AutoLoadWeapon( gclient_t *client, gitem_t *weapon, gitem_t *ammo )
 {
 	int clip_index;
 	int	ammo_index;
+	int	clip_cap;
 
 	if (((clip_index = QweryClipIndex( weapon )) != CLIP_NONE) && !(client->pers.weapon_clip[clip_index]))
 	{
 		ammo_index = ITEM_INDEX(ammo);
+		clip_cap = (clip_index == CLIP_ROCKETS) ? KPX_RocketClipSize () : auto_rounds[clip_index];
 
-		if (client->pers.inventory[ammo_index] >= auto_rounds[clip_index])
+		if (client->pers.inventory[ammo_index] >= clip_cap)
 		{
-			client->pers.weapon_clip[clip_index] = auto_rounds[clip_index];
-			client->pers.inventory[ammo_index] -= auto_rounds[clip_index];
+			client->pers.weapon_clip[clip_index] = clip_cap;
+			client->pers.inventory[ammo_index] -= clip_cap;
 		}
 		else	// not quite enough ammo, so just load all ammo
 		{
@@ -714,6 +721,9 @@ void Think_Weapon (edict_t *ent)
 	// make sure flamethrower is disabled when it should be
 	ent->s.renderfx2 &= ~RF2_FLAMETHROWER;
 
+	if (ent->kpx_frozen)
+		return;
+
 	if (ent->client->pers.weapon && ent->client->pers.weapon->weaponthink)
 	{
 		is_quad = (ent->client->quad_framenum > level.framenum);
@@ -889,6 +899,9 @@ void Weapon_Generic (edict_t *ent, int FRAME_ACTIVATE_LAST, int FRAME_FIRE_LAST,
 {
 	int		n;
 // RAFAEL 01-11-99
+
+	if (ent->kpx_frozen)
+		return;
 
 	if (ent->client->weaponstate ==	WEAPON_RELOADING_SPISTOL)
 	{
@@ -1269,6 +1282,9 @@ void weapon_grenade_fire (edict_t *ent, qboolean held)
 
 void Weapon_Grenade (edict_t *ent)
 {
+	if (ent->kpx_frozen)
+		return;
+
 	if ((ent->client->newweapon) && (ent->client->weaponstate == WEAPON_READY))
 	{
 		ChangeWeapon (ent);
@@ -2363,17 +2379,20 @@ void FlameThrower_Fire (edict_t *ent)
 		return;
 	}
 
-	if (deathmatch_value && !(sv_no_weapon_rng && sv_no_weapon_rng->value) && rand()%2)
+	if (sv_xmas && sv_xmas->value)
+		damage = 1;
+	else if (deathmatch_value && !(sv_no_weapon_rng && sv_no_weapon_rng->value) && rand()%2)
 		damage = 1;
 
 	if (ent->health <= 0)
 		return;
 
-	if (!(ent->client->buttons & BUTTON_ATTACK))
+	if (!(ent->client->buttons & BUTTON_ATTACK) || ent->kpx_frozen)
 	{
 		// ent->client->machinegun_shots = 0;
 		ent->client->ps.gunframe = 14;
-		gi.sound(ent, CHAN_AUTO, gi.soundindex("weapons/flame_thrower/flameend.wav"), 1, ATTN_NORM, 0);
+		if (!ent->kpx_frozen)
+			gi.sound(ent, CHAN_AUTO, gi.soundindex("weapons/flame_thrower/flameend.wav"), 1, ATTN_NORM, 0);
 		flamesnd = 0;
 		ent->s.renderfx2 &= ~RF2_FLAMETHROWER;
 		return;
@@ -2897,9 +2916,17 @@ void weapon_grenadelauncher_fire (edict_t *ent)
 		return;
 	}
 
-	damage *= 2;		// 240 points of damage
-	radius = damage*2;	// 480 units radius
-	radius *= 0.75;
+	if (sv_xmas && sv_xmas->value)
+	{
+		damage = 160;
+		radius = 240.0f;
+	}
+	else
+	{
+		damage *= 2;		// 240 points of damage
+		radius = damage*2;	// 480 units radius
+		radius *= 0.75;
+	}
 
 	VectorSet(offset, 16, 8, ent->viewheight-8);
 	AngleVectors (ent->client->v_angle, forward, right, NULL);
@@ -3021,6 +3048,7 @@ void weapon_rocketlauncher_fire (edict_t *ent)
 	int		damage;
 	float	damage_radius;
 	int		radius_damage;
+	int		speed;
 	
 	if (ent->waterlevel >= 2)
 	{
@@ -3033,12 +3061,26 @@ void weapon_rocketlauncher_fire (edict_t *ent)
 		return;
 	}
 
-	if (sv_no_weapon_rng && sv_no_weapon_rng->value)
-		damage = 110;
+	if (sv_xmas && sv_xmas->value)
+	{
+		if (sv_no_weapon_rng && sv_no_weapon_rng->value)
+			damage = 90;
+		else
+			damage = 100 - (int)(random() * 20.0);
+		radius_damage = 60;
+		damage_radius = 90.0f;
+		speed = 400;
+	}
 	else
-		damage = 100 + (int)(random() * 20.0);
-	radius_damage = 120;
-	damage_radius = 180;	// 256;
+	{
+		if (sv_no_weapon_rng && sv_no_weapon_rng->value)
+			damage = 110;
+		else
+			damage = 100 + (int)(random() * 20.0);
+		radius_damage = 120;
+		damage_radius = 180;	// 256;
+		speed = 900;
+	}
 	if (is_quad)
 	{
 		damage *= 4;
@@ -3052,7 +3094,7 @@ void weapon_rocketlauncher_fire (edict_t *ent)
 
 	VectorSet(offset, 8, 8, ent->viewheight-8);
 	P_ProjectSource (ent->client, ent->s.origin, offset, forward, right, start);
-	fire_rocket (ent, start, forward, damage, 900, damage_radius, radius_damage);
+	fire_rocket (ent, start, forward, damage, speed, damage_radius, radius_damage);
 
 	// send muzzle flash
 	gi.WriteByte (svc_muzzleflash);
@@ -3097,6 +3139,7 @@ void Weapon_RocketLauncher (edict_t *ent)
 	static int	pause_frames[]	= {0, 0};
 	static int	fire_frames[]	= {6, 13, 0};
 	int			rounds;
+	int			max_rounds = KPX_RocketClipSize ();
 
 	if (ent->client->pers.inventory[ent->client->ammo_index] == 0 && ent->client->pers.weapon_clip[ent->client->clip_index] == 0
 		&& ent->client->weaponstate != WEAPON_DROPPING) 
@@ -3112,20 +3155,20 @@ void Weapon_RocketLauncher (edict_t *ent)
 	{
 		if (ent->client->weaponstate == WEAPON_READY && ent->client->ps.gunframe >= 30 && ent->client->ps.gunframe <= 41)
 		{
-			if (ent->client->pers.weapon_clip[ent->client->clip_index] < MAX_ROCKET_ROUNDS &&
+			if (ent->client->pers.weapon_clip[ent->client->clip_index] < max_rounds &&
 				ent->client->pers.inventory[ent->client->ammo_index] > 0)
 			{
 				// instant reloading in rocketmode
 				if (dm_realmode->value != 2)
 				{
-					KPX_StartClipReload (ent, 14, WEAPON_RELOADING, MAX_ROCKET_ROUNDS);
+					KPX_StartClipReload (ent, 14, WEAPON_RELOADING, max_rounds);
 					gi.sound(ent, CHAN_AUTO, gi.soundindex("weapons/rocket_launcher/reload.wav"), 1, ATTN_NORM, 0);
 				}
 				else
 				{
 					ent->client->pers.inventory[ent->client->ammo_index] += ent->client->pers.weapon_clip[ent->client->clip_index];
-					rounds = (ent->client->pers.inventory[ent->client->ammo_index] < MAX_ROCKET_ROUNDS)
-						? ent->client->pers.inventory[ent->client->ammo_index] : MAX_ROCKET_ROUNDS;
+					rounds = (ent->client->pers.inventory[ent->client->ammo_index] < max_rounds)
+						? ent->client->pers.inventory[ent->client->ammo_index] : max_rounds;
 					ent->client->pers.weapon_clip[ent->client->clip_index] = rounds;
 					ent->client->pers.inventory[ent->client->ammo_index] -= rounds;
 				}
@@ -3141,13 +3184,13 @@ void Weapon_RocketLauncher (edict_t *ent)
 			ent->client->reload_weapon = false;
 			if (dm_realmode->value != 2)
 			{
-				KPX_StartClipReload (ent, 14, WEAPON_RELOADING, MAX_ROCKET_ROUNDS);
+				KPX_StartClipReload (ent, 14, WEAPON_RELOADING, max_rounds);
 				gi.sound(ent, CHAN_AUTO, gi.soundindex("weapons/rocket_launcher/reload.wav"), 1, ATTN_NORM, 0);
 			}
 			else
 			{
-				rounds = (ent->client->pers.inventory[ent->client->ammo_index] < MAX_ROCKET_ROUNDS)
-					? ent->client->pers.inventory[ent->client->ammo_index] : MAX_ROCKET_ROUNDS;
+				rounds = (ent->client->pers.inventory[ent->client->ammo_index] < max_rounds)
+					? ent->client->pers.inventory[ent->client->ammo_index] : max_rounds;
 				ent->client->pers.weapon_clip[ent->client->clip_index] = rounds;
 				ent->client->pers.inventory[ent->client->ammo_index] -= rounds;
 			}

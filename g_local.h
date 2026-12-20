@@ -992,6 +992,7 @@ void T_RadiusDamage_Fire (edict_t *inflictor, edict_t *attacker, float damage, e
 // RAFAEL
 void T_DamageMDX (edict_t *targ, edict_t *inflictor, edict_t *attacker, vec3_t dir, vec3_t 
 point, vec3_t normal, int damage, int knockback, int dflags, int mod, int mdx_part, int mdx_subobject);
+void KPX_FreezeClient (edict_t *targ, edict_t *attacker);
 
 edict_t *SpawnTheWeapon (edict_t *self, char *itemname);
 
@@ -1569,6 +1570,7 @@ struct gclient_s
 	qboolean			kpx_seen_btn_activate;
 	qboolean			kpx_activate_held;
 	int					kpx_last_forwardmove;
+	int					kpx_damage_freeze;
 };
 
 
@@ -1920,6 +1922,11 @@ struct edict_s
 
 	/* Joybots sidecar marker (kept strictly at end of edict_s; gclient_s untouched for KPX v4 ABI) */
 	qboolean	jb_is_bot;
+
+	/* KPX sv_xmas freezethrower state (appended strictly at tail of edict_s) */
+	int			kpx_frozen;
+	float		kpx_frozen_time;
+	qboolean	kpx_frozen_drip;
 };
 
 // RAFAEL

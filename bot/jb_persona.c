@@ -1258,6 +1258,21 @@ const char *JB_GetPersonaSkin(const jb_persona_t *p, int team)
         Com_sprintf(out, 64, "%s/%s 019 017", model, head);
     return out;
 #else
+    if (sv_xmas && sv_xmas->value && teamplay && teamplay->value && (team == 1 || team == 2))
+    {
+        const char *src = NULL;
+        if (p)
+        {
+            if (team == 1 && p->skin_dragons[0]) src = p->skin_dragons;
+            else if (team == 2 && p->skin_nikki[0]) src = p->skin_nikki;
+            else if (p->skin_dm[0]) src = p->skin_dm;
+        }
+        if (src && !Q_strncasecmp(src, "female", 6))
+            return (team == 1) ? "female_chick/slh slh slh" : "female_chick/elf elf elf";
+        if (src && !Q_strncasecmp(src, "male_runt", 9))
+            return (team == 1) ? "male_runt/snt snt snt" : "male_runt/elt elt elt";
+        return (team == 1) ? "male_thug/snt snt snt" : "male_thug/elt elt elt";
+    }
     if (!p)
         return "male_thug/009 019 017";
     if (teamplay && teamplay->value)
