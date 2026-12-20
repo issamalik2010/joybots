@@ -387,12 +387,7 @@ qboolean Pickup_Pack (edict_t *ent, edict_t *other)
 		other->client->pers.max_bullets = 300;
 	if (other->client->pers.max_shells < 200)
 		other->client->pers.max_shells = 200;
-	if (sv_xmas && sv_xmas->value)
-	{
-		if (other->client->pers.max_rockets < 6)
-			other->client->pers.max_rockets = 6;
-	}
-	else if (other->client->pers.max_rockets < 100)
+	if (other->client->pers.max_rockets < 100)
 		other->client->pers.max_rockets = 100;
 	if (other->client->pers.max_grenades < 15)
 		other->client->pers.max_grenades = 15;

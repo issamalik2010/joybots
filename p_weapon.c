@@ -52,7 +52,7 @@ int QweryClipIndex (gitem_t *item);
 
 static int KPX_RocketClipSize (void)
 {
-	return (sv_xmas && sv_xmas->value) ? 1 : MAX_ROCKETLAUNCHER_ROUNDS;
+	return MAX_ROCKETLAUNCHER_ROUNDS;
 }
 
 void AutoLoadWeapon( gclient_t *client, gitem_t *weapon, gitem_t *ammo )
@@ -3064,26 +3064,13 @@ void weapon_rocketlauncher_fire (edict_t *ent)
 		return;
 	}
 
-	if (sv_xmas && sv_xmas->value)
-	{
-		if (sv_no_weapon_rng && sv_no_weapon_rng->value)
-			damage = 90;
-		else
-			damage = 100 - (int)(random() * 20.0);
-		radius_damage = 60;
-		damage_radius = 90.0f;
-		speed = 400;
-	}
+	if (sv_no_weapon_rng && sv_no_weapon_rng->value)
+		damage = 110;
 	else
-	{
-		if (sv_no_weapon_rng && sv_no_weapon_rng->value)
-			damage = 110;
-		else
-			damage = 100 + (int)(random() * 20.0);
-		radius_damage = 120;
-		damage_radius = 180;	// 256;
-		speed = 900;
-	}
+		damage = 100 + (int)(random() * 20.0);
+	radius_damage = 120;
+	damage_radius = 180;	// 256;
+	speed = 900;
 	if (is_quad)
 	{
 		damage *= 4;

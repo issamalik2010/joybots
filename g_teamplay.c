@@ -51,9 +51,9 @@ void KPX_ApplyXmasMode (void)
 		if (rockets)
 		{
 			rockets->pickup_name = "Fairies";
-			rockets->quantity = 1;
+			rockets->quantity = 5;
 			rockets->pickup_sound = "world/pickups/fairy.wav";
-			rockets->world_model = "models/weapons/fairy/tris.md2";
+			rockets->world_model = "models/pu_icon/fairy/tris.md2";
 			rockets->icon = "/pics/h_fairy.tga";
 		}
 	}
