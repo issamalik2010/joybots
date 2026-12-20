@@ -1250,10 +1250,14 @@ void G_SetClientFrame (edict_t *ent)
 				break;
 		}
 		gi.sound(ent, CHAN_VOICE, gi.soundindex(va("*death%i.wav", (rand() % 4) + 1)), 1, ATTN_NORM, 0);
+		client->framehold = 0;
 	}
 
 	if (client->anim_priority == ANIM_DEATH)
 	{
+		if (client->framehold)
+			return;
+
 		if (ent->s.frame < client->anim_end)
 			ent->s.frame++;
 		else if (!(ent->flags & FL_SPAWNED_BLOODPOOL) && ent->groundentity)
