@@ -3000,8 +3000,156 @@ int main(void)
         printf("  40 Unbreakable glass (no fire/no strafe override/no stuck freeze) & underwater geyser dry non-hijack: OK!\n");
     }
 
+    /* =====================================================================
+     * TEST 41: Universal Human Movement Limitations (Zero Left/Right Vibration,
+     *          Tight-Corridor Combat Anti-Bounce, W<->S, Crouch & Jump Cadence)
+     * ===================================================================== */
+    printf("\n=== UNIT TEST 41: Human Movement Limitations & Zero-Vibration Enforcement ===\n");
+    {
+        edict_t h_ent, en_ent;
+        gclient_t h_cl, en_cl;
+        jb_bot_t h_bot;
+        usercmd_t ucmd;
+        int tick, direct_flips = 0, fast_reversals = 0, crouch_flips = 0, jump_fires = 0;
+        int last_non_zero_s = 0, last_non_zero_f = 0, prev_s = 0, prev_f = 0, prev_cr = 0;
+        float last_s_time = -10.0f, last_f_time = -10.0f;
+
+        memset(&h_ent, 0, sizeof(h_ent));
+        memset(&en_ent, 0, sizeof(en_ent));
+        memset(&h_cl, 0, sizeof(h_cl));
+        memset(&en_cl, 0, sizeof(en_cl));
+        memset(&h_bot, 0, sizeof(h_bot));
+        h_ent.inuse = true; h_ent.health = 100; h_ent.client = &h_cl; h_ent.groundentity = &g_t40_world_ent;
+        VectorSet(h_ent.mins, -16, -16, -24); VectorSet(h_ent.maxs, 16, 16, 48);
+        VectorSet(h_ent.s.origin, 0.0f, 0.0f, 24.0f);
+        h_cl.pers.team = 1;
+        en_ent.inuse = true; en_ent.health = 100; en_ent.client = &en_cl;
+        VectorSet(en_ent.s.origin, 320.0f, 0.0f, 24.0f);
+        en_cl.pers.team = 2;
+        h_bot.active = true; h_bot.profile.move_pace = 1.0f; h_bot.profile.strafe_freq = 1.50f;
+        JB_ResetHumanMoveLimits(&h_bot);
+        level.time = 10.0f;
+
+        /* 41A: 10Hz alternating +320 / -320 lateral & forward vibration stress test (30 ticks = 3.0s) */
+        for (tick = 0; tick < 30; tick++)
+        {
+            int cur_s, cur_f;
+            level.time += 0.1f;
+            memset(&ucmd, 0, sizeof(ucmd));
+            ucmd.sidemove    = (tick % 2 == 0) ? 320 : -320;
+            ucmd.forwardmove = (tick % 2 == 0) ? 340 : -340;
+            JB_ApplyHumanMovementLimits(&h_ent, &h_bot, 0.1f, &ucmd);
+            assert(ucmd.sidemove >= -400 && ucmd.sidemove <= 400);
+            assert(ucmd.forwardmove >= -400 && ucmd.forwardmove <= 400);
+            cur_s = (ucmd.sidemove >= 48) ? 1 : ((ucmd.sidemove <= -48) ? -1 : 0);
+            cur_f = (ucmd.forwardmove >= 48) ? 1 : ((ucmd.forwardmove <= -48) ? -1 : 0);
+            if (prev_s != 0 && cur_s != 0 && prev_s != cur_s) direct_flips++;
+            if (prev_f != 0 && cur_f != 0 && prev_f != cur_f) direct_flips++;
+            if (cur_s != 0 && last_non_zero_s != 0 && cur_s != last_non_zero_s && (level.time - last_s_time) < 0.33f)
+                fast_reversals++;
+            if (cur_f != 0 && last_non_zero_f != 0 && cur_f != last_non_zero_f && (level.time - last_f_time) < 0.27f)
+                fast_reversals++;
+            if (cur_s != 0 && cur_s != last_non_zero_s) { last_non_zero_s = cur_s; last_s_time = level.time; }
+            if (cur_f != 0 && cur_f != last_non_zero_f) { last_non_zero_f = cur_f; last_f_time = level.time; }
+            prev_s = cur_s;
+            prev_f = cur_f;
+        }
+        assert(direct_flips == 0);
+        assert(fast_reversals == 0);
+
+        /* 41B: Legitimate human strafe (0.5s right, then 0.5s left) gets clean 1-tick neutral beat then full left! */
+        JB_ResetHumanMoveLimits(&h_bot);
+        level.time = 20.0f;
+        for (tick = 0; tick < 5; tick++)
+        {
+            level.time += 0.1f;
+            memset(&ucmd, 0, sizeof(ucmd));
+            ucmd.sidemove = 320;
+            JB_ApplyHumanMovementLimits(&h_ent, &h_bot, 0.1f, &ucmd);
+            assert(ucmd.sidemove >= 260);
+        }
+        level.time += 0.1f;
+        memset(&ucmd, 0, sizeof(ucmd));
+        ucmd.sidemove = -320;
+        JB_ApplyHumanMovementLimits(&h_ent, &h_bot, 0.1f, &ucmd);
+        assert(ucmd.sidemove == 0); /* 1-tick human key-release coast beat */
+        level.time += 0.1f;
+        memset(&ucmd, 0, sizeof(ucmd));
+        ucmd.sidemove = -320;
+        JB_ApplyHumanMovementLimits(&h_ent, &h_bot, 0.1f, &ucmd);
+        assert(ucmd.sidemove <= -260); /* Smooth full left strafe on following tick */
+
+        /* 41C: Crouch-spam (10Hz Ctrl), jump-spam (10Hz Space), clamp [-400,400] & urgent dodge bypass */
+        JB_ResetHumanMoveLimits(&h_bot);
+        level.time = 30.0f;
+        prev_cr = 0; crouch_flips = 0; jump_fires = 0;
+        for (tick = 0; tick < 10; tick++)
+        {
+            int cr_now;
+            level.time += 0.1f;
+            memset(&ucmd, 0, sizeof(ucmd));
+            ucmd.upmove = (tick % 2 == 0) ? -200 : 0;
+            JB_ApplyHumanMovementLimits(&h_ent, &h_bot, 0.1f, &ucmd);
+            cr_now = (ucmd.upmove < -50) ? 1 : 0;
+            if (tick > 0 && cr_now != prev_cr) crouch_flips++;
+            prev_cr = cr_now;
+        }
+        assert(crouch_flips <= 3); /* Max ~3 toggles/sec instead of 9/sec vibration! */
+
+        JB_ResetHumanMoveLimits(&h_bot);
+        level.time = 40.0f;
+        for (tick = 0; tick < 10; tick++)
+        {
+            level.time += 0.1f;
+            memset(&ucmd, 0, sizeof(ucmd));
+            ucmd.upmove = 280;
+            JB_ApplyHumanMovementLimits(&h_ent, &h_bot, 0.1f, &ucmd);
+            if (ucmd.upmove > 50) jump_fires++;
+        }
+        assert(jump_fires <= 5); /* >=0.16s spacing blocks 10Hz jump spam while allowing 0.20s double-jumps */
+
+        /* Overflow clamping & urgent crusher/grenade dodge immediate response */
+        JB_ResetHumanMoveLimits(&h_bot);
+        level.time = 50.0f;
+        memset(&ucmd, 0, sizeof(ucmd));
+        ucmd.forwardmove = 900; ucmd.sidemove = -750; ucmd.upmove = 600;
+        JB_ApplyHumanMovementLimits(&h_ent, &h_bot, 0.1f, &ucmd);
+        assert(ucmd.forwardmove <= 400 && ucmd.sidemove >= -400 && ucmd.upmove <= 400);
+        level.time += 0.1f;
+        memset(&ucmd, 0, sizeof(ucmd));
+        ucmd.forwardmove = -360;
+        h_bot.human_urgent_evade = true;
+        JB_ApplyHumanMovementLimits(&h_ent, &h_bot, 0.1f, &ucmd);
+        assert(ucmd.forwardmove <= -300); /* Urgent danger reflex responds immediately */
+
+        /* 41D: Tight-corridor (Y=+-44 walls) JB_CombatMoveModifier NEVER bounces wall-to-wall at 10Hz! */
+        mock_num_boxes = 2;
+        VectorSet(mock_boxes[0].mn, -200,  44, -64); VectorSet(mock_boxes[0].mx, 400,  64, 128);
+        VectorSet(mock_boxes[1].mn, -200, -64, -64); VectorSet(mock_boxes[1].mx, 400, -44, 128);
+        JB_ResetHumanMoveLimits(&h_bot);
+        h_bot.enemy = &en_ent; h_bot.enemy_lost_time = 0.0f; h_bot.strafe_dir = 1.0f;
+        h_bot.next_strafe_flip = 100.0f;
+        level.time = 60.0f;
+        {
+            int cm_flips = 0;
+            float prev_sd = 0.0f;
+            for (tick = 0; tick < 15; tick++)
+            {
+                level.time += 0.1f;
+                memset(&ucmd, 0, sizeof(ucmd));
+                JB_CombatMoveModifier(&h_ent, &h_bot, 0.1f, &ucmd);
+                if (prev_sd != 0.0f && ucmd.sidemove != 0 && (prev_sd * (float)ucmd.sidemove) < 0.0f)
+                    cm_flips++;
+                if (ucmd.sidemove != 0) prev_sd = (float)ucmd.sidemove;
+            }
+            assert(cm_flips == 0); /* Pinched corridor holds steady sidemove=0 instead of vibrating! */
+        }
+        mock_num_boxes = 0;
+        printf("  41 Human movement limits (0 direct flips, 0 fast reversals, neutral coast, crouch/jump caps, tight-corridor combat): OK!\n");
+    }
+
     JB_NavLevelShutdown();
     assert(jb_nav.nodes == NULL && jb_nav.grid_next == NULL);
-    printf("\nALL 40 NAV, GAZE, PERSONA, CHAT, STEALTH, ANTI-STUCK, TRICK, BM-IMPACT, WATER & GLASS UNIT TESTS PASSED!\n");
+    printf("\nALL 41 NAV, GAZE, PERSONA, CHAT, STEALTH, ANTI-STUCK, TRICK, BM-IMPACT, WATER, GLASS & HUMAN-MOVE UNIT TESTS PASSED!\n");
     return 0;
 }

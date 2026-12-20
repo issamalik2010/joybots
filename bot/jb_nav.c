@@ -462,6 +462,7 @@ void JB_NavResetWaterState(jb_bot_t *b)
     VectorClear(b->water_escape_entry);
     VectorClear(b->water_escape_exit);
     b->water_escape_exit_idx = -1;
+    JB_ResetHumanMoveLimits(b);
 }
 
 static jb_edge_t *jb_nav_find_edge(int from, int to)
@@ -13932,11 +13933,16 @@ skip_water_exit_ctrl:
                     {
                         float dalign = cosf(door_offsets[di] * (JB_PI / 180.0f));
                         float dsc = dfrac * 1.56f + dalign * 0.74f + 0.25f;
+                        float dside = (door_offsets[di] > 0.0f) ? 1.0f : -1.0f;
+                        if (pref_side != 0.0f && dside == pref_side)
+                            dsc += 0.16f;
                         if (dsc > best_score)
                         {
                             best_score = dsc;
                             best_yaw = dy;
                             best_feeler_idx = -1;
+                            b->last_feeler_side = dside;
+                            b->feeler_side_until = level.time + 0.50f;
                         }
                     }
                 }
@@ -13951,7 +13957,7 @@ skip_water_exit_ctrl:
                 for (side = 0; side < 2; side++)
                 {
                     vec3_t tang;
-                    float tyaw, tfrac, talign, cur_align, tsc;
+                    float tyaw, tfrac, talign, cur_align, tsc, tside;
                     qboolean thaz = false, twdrop = false;
                     if (side == 0)
                     {
@@ -13971,7 +13977,10 @@ skip_water_exit_ctrl:
                     tfrac = jb_probe_dir_water(bot_ent, tyaw, 96.0f, NULL, &thaz, avoid_w ? &twdrop : NULL, NULL);
                     talign = cosf(JB_AngleDiff(tyaw, desired_yaw) * (JB_PI / 180.0f));
                     cur_align = cosf(JB_AngleDiff(tyaw, b->cur_angles[YAW]) * (JB_PI / 180.0f));
+                    tside = (JB_AngleDiff(tyaw, desired_yaw) >= 0.0f) ? 1.0f : -1.0f;
                     tsc = tfrac * 1.62f + talign * 0.58f + cur_align * 0.22f;
+                    if (pref_side != 0.0f && tside == pref_side)
+                        tsc += 0.18f;
                     if (thaz) tsc -= 2.5f;
                     if (twdrop) tsc -= 1.85f;
                     if (tsc > best_score)
@@ -13979,6 +13988,8 @@ skip_water_exit_ctrl:
                         best_score = tsc;
                         best_yaw = tyaw;
                         best_feeler_idx = -2;
+                        b->last_feeler_side = tside;
+                        b->feeler_side_until = level.time + 0.55f;
                     }
                 }
             }
@@ -14173,6 +14184,20 @@ skip_water_exit_ctrl:
 
         if (fabsf(push) > 0.02f)
         {
+            float pside = (push > 0.0f) ? 1.0f : -1.0f;
+            if (level.time < b->center_push_until && b->center_push_side != 0.0f && pside != b->center_push_side)
+            {
+                push = 0.0f; /* Hysteresis prevents corridor-centering left/right flicker */
+            }
+            else
+            {
+                b->center_push_side = pside;
+                b->center_push_until = level.time + 0.45f;
+            }
+        }
+
+        if (fabsf(push) > 0.02f)
+        {
             vec3_t right_v;
             /* Right vector in Q2 XY plane for unit wish_dir=(wx,wy): (wy, -wx, 0) */
             VectorSet(right_v, wish_dir[1], -wish_dir[0], 0.0f);
@@ -14190,6 +14215,7 @@ skip_water_exit_ctrl:
     if (JB_NavAvoidCrusher(bot_ent, b, wish_dir, &base_speed))
     {
         /* Crusher evasion overrides cautious walking/anchor pauses */
+        b->human_urgent_evade = true;
     }
 
     /* Automatic low-ceiling crouch detector (48..71u tall vents, safe doors & ducts on any map!)
@@ -14384,4 +14410,224 @@ skip_water_exit_ctrl:
     }
 
     VectorCopy(wish_dir, wish_move_out);
+}
+
+/* =========================================================================
+ * Universal Human Biomechanical Movement Limiter
+ *   Single choke point applied to EVERY bot's final usercmd_t right before
+ *   ClientThink (DM, Bagman & Crash):
+ *     1. Strict Kingpin keyboard bounds [-400, +400] on all axes.
+ *     2. Lateral (A<->D) minimum commitment hold (0.34s ground / 0.24s water-air)
+ *        + mandatory 1-tick neutral finger-release coast beat on full reversals
+ *        + bounded lateral acceleration slew -> makes left/right vibration
+ *        mathematically impossible!
+ *     3. Forward/back (W<->S) reversal hold (0.28s) + neutral coast beat
+ *        (bypassing hold-lock ONLY for immediate overhead crusher / grenade dodge).
+ *     4. Human crouch-toggle floor (0.26s, never blocking low vents/bomb plant-defuse),
+ *        ground jump cadence floor (0.16s, preserving real human double-jumps),
+ *        and smooth water vertical swim reversal (0.25s, never blocking low-air surface).
+ * ========================================================================= */
+void JB_ResetHumanMoveLimits(jb_bot_t *b)
+{
+    if (!b)
+        return;
+    b->last_strafe_flip_time = 0.0f;
+    b->yield_side = 0.0f;
+    b->yield_side_until = 0.0f;
+    b->center_push_side = 0.0f;
+    b->center_push_until = 0.0f;
+    b->human_prev_fwd = 0;
+    b->human_prev_side = 0;
+    b->human_prev_up = 0;
+    b->human_side_sign = 0;
+    b->human_side_commit_time = 0.0f;
+    b->human_fwd_sign = 0;
+    b->human_fwd_commit_time = 0.0f;
+    b->human_crouch_state = 0;
+    b->human_crouch_time = 0.0f;
+    b->human_jump_time = 0.0f;
+    b->human_swim_sign = 0;
+    b->human_swim_time = 0.0f;
+    b->human_urgent_evade = false;
+}
+
+static int jb_clamp_cmd_axis(int v)
+{
+    if (v > 400)  return 400;
+    if (v < -400) return -400;
+    return v;
+}
+
+void JB_ApplyHumanMovementLimits(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
+{
+    qboolean urgent, on_ladder_now, in_deep_water, air_trick, mandatory_crouch;
+    int raw_s, raw_f, raw_u;
+    int want_s_sign, want_f_sign;
+    float min_side_hold, min_fwd_hold;
+    int max_side_slew, max_fwd_slew;
+
+    if (!b || !ucmd)
+        return;
+    if (!bot_ent || bot_ent->deadflag)
+    {
+        JB_ResetHumanMoveLimits(b);
+        return;
+    }
+
+    if (dt < 0.01f) dt = 0.01f;
+    if (dt > 0.15f) dt = 0.15f;
+
+    urgent = b->human_urgent_evade;
+    b->human_urgent_evade = false;
+
+    raw_f = jb_clamp_cmd_axis((int)ucmd->forwardmove);
+    raw_s = jb_clamp_cmd_axis((int)ucmd->sidemove);
+    raw_u = jb_clamp_cmd_axis((int)ucmd->upmove);
+
+    on_ladder_now = (b->ladder_time > 0.0f && (level.time - b->ladder_time) <= 0.15f) ? true : false;
+    in_deep_water = JB_NavEntInDeepWater(bot_ent);
+    air_trick = (b->air_jumping || b->trick_phase != JB_TPHASE_NONE) ? true : false;
+    mandatory_crouch = (b->cr_planting || b->cr_defusing) ? true : false;
+
+    /* 1. Lateral (A <-> D) human reversal cadence, finger-release neutral beat & slew ceiling */
+    want_s_sign = (raw_s >= 48) ? 1 : ((raw_s <= -48) ? -1 : 0);
+    min_side_hold = (in_deep_water || air_trick) ? 0.24f : 0.34f;
+    max_side_slew = (int)(2800.0f * dt);
+    if (max_side_slew < 160) max_side_slew = 160;
+    if (max_side_slew > 300) max_side_slew = 300;
+
+    if (want_s_sign != 0 && b->human_side_sign != 0 && want_s_sign != b->human_side_sign)
+    {
+        if (!urgent && (level.time - b->human_side_commit_time) < min_side_hold)
+        {
+            /* Too fast for a human A<->D reversal -> lift finger to neutral coast (zero vibration!) */
+            raw_s = 0;
+            want_s_sign = 0;
+        }
+        else if (abs((int)b->human_prev_side) >= 90)
+        {
+            /* Mandatory 1-tick key-release coast beat between opposite lateral keys */
+            raw_s = 0;
+            want_s_sign = 0;
+        }
+    }
+    if (raw_s != 0)
+    {
+        /* Smooth ramp-in (instant release to 0 is always allowed like lifting a finger off A/D) */
+        int prev_s = (int)b->human_prev_side;
+        if (raw_s > prev_s + max_side_slew) raw_s = prev_s + max_side_slew;
+        if (raw_s < prev_s - max_side_slew) raw_s = prev_s - max_side_slew;
+        raw_s = jb_clamp_cmd_axis(raw_s);
+        want_s_sign = (raw_s >= 48) ? 1 : ((raw_s <= -48) ? -1 : 0);
+    }
+    if (want_s_sign != 0)
+    {
+        if (b->human_side_sign == 0 || want_s_sign != b->human_side_sign)
+        {
+            b->human_side_sign = want_s_sign;
+            b->human_side_commit_time = level.time;
+        }
+    }
+    else if (b->human_side_sign != 0 && (level.time - b->human_side_commit_time) >= min_side_hold)
+    {
+        b->human_side_sign = 0;
+    }
+
+    /* 2. Forward / Back (W <-> S) human reversal cadence & finger-release neutral beat */
+    want_f_sign = (raw_f >= 48) ? 1 : ((raw_f <= -48) ? -1 : 0);
+    min_fwd_hold = in_deep_water ? 0.22f : 0.28f;
+    max_fwd_slew = (int)(3200.0f * dt);
+    if (max_fwd_slew < 180) max_fwd_slew = 180;
+    if (max_fwd_slew > 340) max_fwd_slew = 340;
+
+    if (want_f_sign != 0 && b->human_fwd_sign != 0 && want_f_sign != b->human_fwd_sign)
+    {
+        if (!urgent && (level.time - b->human_fwd_commit_time) < min_fwd_hold)
+        {
+            raw_f = 0;
+            want_f_sign = 0;
+        }
+        else if (!urgent && abs((int)b->human_prev_fwd) >= 140)
+        {
+            raw_f = 0;
+            want_f_sign = 0;
+        }
+    }
+    if (raw_f != 0 && !urgent)
+    {
+        int prev_f = (int)b->human_prev_fwd;
+        if (raw_f > prev_f + max_fwd_slew) raw_f = prev_f + max_fwd_slew;
+        if (raw_f < prev_f - max_fwd_slew) raw_f = prev_f - max_fwd_slew;
+        raw_f = jb_clamp_cmd_axis(raw_f);
+        want_f_sign = (raw_f >= 48) ? 1 : ((raw_f <= -48) ? -1 : 0);
+    }
+    if (want_f_sign != 0)
+    {
+        if (b->human_fwd_sign == 0 || want_f_sign != b->human_fwd_sign)
+        {
+            b->human_fwd_sign = want_f_sign;
+            b->human_fwd_commit_time = level.time;
+        }
+    }
+    else if (b->human_fwd_sign != 0 && (level.time - b->human_fwd_commit_time) >= min_fwd_hold)
+    {
+        b->human_fwd_sign = 0;
+    }
+
+    /* 3. Vertical (Space Jump / Ctrl Crouch / Deep-Water Swim) human cadence limits */
+    if (in_deep_water && !on_ladder_now)
+    {
+        int want_sw = (raw_u >= 50) ? 1 : ((raw_u <= -50) ? -1 : 0);
+        qboolean low_air = (bot_ent->air_finished > 0.0f && bot_ent->air_finished < level.time + 4.5f) ? true : false;
+        if (want_sw != 0 && b->human_swim_sign != 0 && want_sw != b->human_swim_sign &&
+            !(low_air && want_sw > 0) && (level.time - b->human_swim_time) < 0.25f)
+        {
+            raw_u = 0;
+            want_sw = 0;
+        }
+        if (want_sw != 0 && want_sw != b->human_swim_sign)
+        {
+            b->human_swim_sign = want_sw;
+            b->human_swim_time = level.time;
+        }
+        else if (want_sw == 0 && b->human_swim_sign != 0 && (level.time - b->human_swim_time) >= 0.25f)
+        {
+            b->human_swim_sign = 0;
+        }
+    }
+    else if (!on_ladder_now)
+    {
+        /* Crouch toggle floor (0.26s): prevents 10Hz crouch-spam while preserving vents & bomb plant/defuse */
+        int want_cr = (raw_u < -50) ? 1 : 0;
+        qboolean duct_crouch = (want_cr == 1 && b->crouch_until > level.time && (b->crouch_until - level.time) >= 0.25f) ? true : false;
+        if (want_cr != b->human_crouch_state && !mandatory_crouch && !duct_crouch &&
+            b->human_crouch_time > 0.0f && (level.time - b->human_crouch_time) < 0.26f)
+        {
+            if (b->human_crouch_state)
+                raw_u = JB_MOD_IS_CRASH() ? -400 : -200;
+            else if (raw_u < 0)
+                raw_u = 0;
+        }
+        else if (want_cr != b->human_crouch_state)
+        {
+            b->human_crouch_state = want_cr;
+            b->human_crouch_time = level.time;
+        }
+
+        /* Ground jump cadence floor (0.16s): prevents 10Hz pogo jitter while keeping 0.18..0.22s double-jumps */
+        if (bot_ent->groundentity && raw_u > 50)
+        {
+            if (b->human_jump_time > 0.0f && (level.time - b->human_jump_time) < 0.16f)
+                raw_u = 0;
+            else
+                b->human_jump_time = level.time;
+        }
+    }
+
+    ucmd->forwardmove = (short)raw_f;
+    ucmd->sidemove = (short)raw_s;
+    ucmd->upmove = (short)raw_u;
+    b->human_prev_fwd = ucmd->forwardmove;
+    b->human_prev_side = ucmd->sidemove;
+    b->human_prev_up = ucmd->upmove;
 }

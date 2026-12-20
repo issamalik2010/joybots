@@ -5018,7 +5018,20 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
                 d_tm < 140.0f)
             {
                 float side_dot = DotProduct(to_tm, right_b);
-                float away = (side_dot >= 0.0f) ? -1.0f : 1.0f;
+                float away;
+                if (level.time < b->yield_side_until && b->yield_side != 0.0f)
+                {
+                    away = b->yield_side;
+                }
+                else
+                {
+                    if (fabsf(side_dot) < 0.12f)
+                        away = (b->yield_side != 0.0f) ? b->yield_side : -1.0f;
+                    else
+                        away = (side_dot > 0.0f) ? -1.0f : 1.0f;
+                    b->yield_side = away;
+                    b->yield_side_until = level.time + 0.65f;
+                }
                 ucmd->sidemove = (short)(away * 240.0f);
                 if (DotProduct(to_tm, fwd_b) > 0.35f)
                     ucmd->forwardmove = (short)(-120.0f);
@@ -5028,8 +5041,25 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
             if (d_tm < 130.0f && DotProduct(to_tm, fwd_b) > 0.55f)
             {
                 float side_dot = DotProduct(to_tm, right_b);
-                float away = (side_dot >= 0.0f) ? -1.0f : 1.0f;
-                ucmd->sidemove = (short)(ucmd->sidemove + away * 105.0f);
+                float away;
+                int sm;
+                if (level.time < b->yield_side_until && b->yield_side != 0.0f)
+                {
+                    away = b->yield_side;
+                }
+                else
+                {
+                    if (fabsf(side_dot) < 0.12f)
+                        away = (b->yield_side != 0.0f) ? b->yield_side : -1.0f;
+                    else
+                        away = (side_dot > 0.0f) ? -1.0f : 1.0f;
+                    b->yield_side = away;
+                    b->yield_side_until = level.time + 0.65f;
+                }
+                sm = (int)ucmd->sidemove + (int)(away * 105.0f);
+                if (sm > 400) sm = 400;
+                if (sm < -400) sm = -400;
+                ucmd->sidemove = (short)sm;
                 break;
             }
         }
@@ -5425,7 +5455,7 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         float eff_skill = JB_GetPersonaModeSkill(&b->profile, jb_is_bagman()) * b->skill_mult * (jb_skill ? jb_skill->value : 1.0f);
         float max_turn = b->profile.aim_turn_speed * (0.75f + 0.35f * eff_skill);
         if (max_turn < 220.0f) max_turn = 220.0f;
-        if (max_turn > 640.0f) max_turn = 640.0f;
+        if (max_turn > 520.0f) max_turn = 520.0f;
         if (JB_BehavEnabled(JB_BEHAV_AIM))
             JB_SmoothAnglesEx(b, dt, b->gaze_mode, max_turn);
     }

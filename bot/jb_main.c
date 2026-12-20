@@ -2555,6 +2555,7 @@ void JB_RunFrame(void)
 
         if (ent->deadflag)
         {
+            JB_ResetHumanMoveLimits(b);
             if (level.time >= ent->client->respawn_time + 1.3f)
                 ucmd.buttons = BUTTON_ATTACK;
             JB_PumpChat(ent, b);
@@ -2567,6 +2568,7 @@ void JB_RunFrame(void)
             VectorCopy(ent->s.origin, b->last_frame_pos);
 
             JB_BrainThink(ent, b, dt, &ucmd);
+            JB_ApplyHumanMovementLimits(ent, b, dt, &ucmd);
         }
 
         for (k = 0; k < 3; k++)

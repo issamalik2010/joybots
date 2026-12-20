@@ -854,6 +854,25 @@ typedef struct {
     float           feeler_side_until;  /* commitment timer to prevent pillar oscillation */
     float           strafe_dir;     /* -1 or +1 */
     float           next_strafe_flip;
+    float           last_strafe_flip_time;  /* prevents rapid wall-bounce ADAD vibration in combat */
+    float           yield_side;             /* -1 or +1 committed teammate-pass side */
+    float           yield_side_until;       /* teammate-yield commitment timer */
+    float           center_push_side;       /* -1 or +1 corridor-centering hysteresis */
+    float           center_push_until;
+    /* Universal human biomechanical movement limiter state (enforced right before ClientThink!) */
+    short           human_prev_fwd;
+    short           human_prev_side;
+    short           human_prev_up;
+    int             human_side_sign;        /* -1, 0, +1 active lateral key */
+    float           human_side_commit_time; /* timestamp of last lateral direction commit */
+    int             human_fwd_sign;         /* -1, 0, +1 active forward/back key */
+    float           human_fwd_commit_time;  /* timestamp of last forward/back direction commit */
+    int             human_crouch_state;     /* 0 standing, 1 crouched */
+    float           human_crouch_time;      /* timestamp of last crouch toggle */
+    float           human_jump_time;        /* timestamp of last ground jump tap */
+    int             human_swim_sign;        /* -1, 0, +1 vertical swim direction */
+    float           human_swim_time;        /* timestamp of last vertical swim flip */
+    qboolean        human_urgent_evade;     /* set for 1 tick on overhead crusher / live grenade dodge */
     float           jump_cooldown;
     float           crouch_until;
     float           crouch_tap_until;
@@ -1258,6 +1277,8 @@ qboolean    JB_NavGetEdgeInfo(int from_node, int to_node, byte *move_type_out, f
 int         JB_NavPickExplorationNode(edict_t *bot_ent, jb_bot_t *b);
 void        JB_NavSteer(edict_t *bot_ent, jb_bot_t *b, float dt, vec3_t desired_pos, qboolean has_target, usercmd_t *ucmd, vec3_t wish_move_out);
 qboolean    JB_NavAvoidCrusher(edict_t *bot_ent, jb_bot_t *b, vec3_t wish_dir, float *base_speed_io);
+void        JB_ResetHumanMoveLimits(jb_bot_t *b);
+void        JB_ApplyHumanMovementLimits(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd);
 void        JB_NavAddTaboo(jb_bot_t *b, int node, float duration);
 qboolean    JB_NavIsTaboo(const jb_bot_t *b, int node);
 void        JB_NavBlacklistGoal(jb_bot_t *b, int item_idx, edict_t *ent, const vec3_t pos, float duration);

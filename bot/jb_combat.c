@@ -845,9 +845,9 @@ void JB_SmoothAnglesEx(jb_bot_t *b, float dt, int gaze_mode, float max_turn_deg_
         omega_p = 12.0f + flick * 6.0f;
         max_y = max_turn_deg_per_sec;
         if (max_y < 220.0f) max_y = 220.0f;
-        if (max_y > 640.0f) max_y = 640.0f;
+        if (max_y > 520.0f) max_y = 520.0f;
         max_p = max_y * 0.45f;
-        if (max_p > 145.0f) max_p = 145.0f;
+        if (max_p > 130.0f) max_p = 130.0f;
         dz_y = 0.0f;
         dz_p = 0.0f;
     }
@@ -1525,7 +1525,10 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
 
     /* Active enemy grenade / molotov evasion overrides normal strafe (<= 260u)! */
     if (JB_BehavEnabled(JB_BEHAV_DODGE) && jb_evade_enemy_grenade(bot_ent, b, ucmd))
+    {
+        b->human_urgent_evade = true;
         return;
+    }
 
     if (!b->enemy || b->enemy_lost_time > 0.0f)
         return;
@@ -1671,13 +1674,24 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
     if (bot_ent->health < (int)b->profile.retreat_hp && b->goal_type == JB_GOAL_ITEM)
         evasive_flee = true;
 
-    /* Flip strafe direction with persona's demo-mined strafe frequency */
+    /* Flip strafe direction with persona's demo-mined strafe frequency (capped to realistic human ADAD cadence!) */
+    if (b->strafe_dir == 0.0f)
+        b->strafe_dir = (random() < 0.5f) ? -1.0f : 1.0f;
     if (level.time >= b->next_strafe_flip)
     {
         float freq = b->profile.strafe_freq > 0.30f ? b->profile.strafe_freq : 0.50f;
-        float period = 0.85f / freq;
-        b->strafe_dir = (b->strafe_dir >= 0.0f) ? -1.0f : 1.0f;
-        b->next_strafe_flip = level.time + period * (0.65f + random() * 0.7f);
+        float period, hold;
+        if (freq > 1.35f) freq = 1.35f;
+        period = 1.05f / freq;
+        hold = period * (0.68f + random() * 0.64f);
+        if (hold < 0.44f) hold = 0.44f;
+        if (hold > 1.45f) hold = 1.45f;
+        if (b->last_strafe_flip_time <= 0.0f || (level.time - b->last_strafe_flip_time) >= 0.42f)
+        {
+            b->strafe_dir = (b->strafe_dir >= 0.0f) ? -1.0f : 1.0f;
+            b->last_strafe_flip_time = level.time;
+        }
+        b->next_strafe_flip = level.time + hold;
     }
 
     if (evasive_flee)
@@ -1719,7 +1733,7 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
                 return;
             }
         }
-        if (str.fraction > 0.72f)
+        if (str.fraction > 0.72f && ((float)ucmd->sidemove * b->strafe_dir) >= -60.0f)
             ucmd->sidemove = (short)(ucmd->sidemove * 0.75f + b->strafe_dir * 110.0f);
         return;
     }
@@ -1771,19 +1785,18 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
 
         if (cur_f < 0.65f)
         {
-            if (opp_f >= 0.65f)
+            if (opp_f >= 0.65f &&
+                (b->last_strafe_flip_time <= 0.0f || (level.time - b->last_strafe_flip_time) >= 0.42f))
             {
                 b->strafe_dir = -b->strafe_dir;
-                b->next_strafe_flip = level.time + 0.55f;
+                b->last_strafe_flip_time = level.time;
+                b->next_strafe_flip = level.time + 0.65f + random() * 0.35f;
                 ucmd->sidemove = (short)(b->strafe_dir * strafe_amp * b->profile.move_pace);
             }
             else
             {
-                float bias = opp_f - cur_f;
-                if (fabsf(bias) > 0.12f)
-                    ucmd->sidemove = (short)(-b->strafe_dir * (bias > 0.0f ? 1.0f : -1.0f) * 110.0f);
-                else
-                    ucmd->sidemove = 0;
+                /* Pinched between tight walls/ledges or just reversed -> hold steady instead of vibrating! */
+                ucmd->sidemove = 0;
             }
         }
         else
