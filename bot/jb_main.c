@@ -1642,6 +1642,9 @@ void JB_OnPlayerKilled(edict_t *targ, edict_t *attacker, int mod)
     if (bt)
     {
         bt->enemy = NULL;
+        bt->seen_raider_ent = NULL;
+        bt->seen_raider_time = 0.0f;
+        bt->bm_urgent_eval_cd = 0.0f;
         bt->path_len = 0;
         bt->air_jumping = false;
         bt->trick_phase = JB_TPHASE_NONE;
@@ -1717,6 +1720,19 @@ void JB_OnPlayerKilled(edict_t *targ, edict_t *attacker, int mod)
             ba->last_killer_ent = NULL;
             ba->revenge_until = 0.0f;
         }
+        if (ba->seen_raider_ent == targ)
+        {
+            ba->seen_raider_ent = NULL;
+            ba->seen_raider_time = 0.0f;
+        }
+        /* Killed a Bagman bag-carrier -> break goal lock so killer immediately grabs the dropped raided bag! */
+        if (is_bm && victim_bagcash > 0 && attacker && attacker->client &&
+            attacker->client->pers.bagcash < MAX_BAGCASH_PLAYER)
+        {
+            ba->goal_lock_until = 0.0f;
+            ba->next_goal_time = 0.0f;
+            ba->bm_urgent_eval_cd = 0.0f;
+        }
 
         if (level.time - ba->last_kill_time <= 6.0f)
             ba->recent_kills++;
@@ -1763,6 +1779,13 @@ void JB_OnItemPickup(edict_t *item_ent, edict_t *picker)
     {
         b->total_pickups++;
         b->next_goal_time = 0.0f;
+        /* Grabbing a raided bag off the ground -> break goal lock immediately to return it to base! */
+        if (picker && picker->client && picker->client->pers.bagcash > 0 &&
+            b->goal_type != JB_GOAL_BM_DEPOSIT && b->goal_type != JB_GOAL_BM_RAID_SAFE)
+        {
+            b->goal_lock_until = 0.0f;
+            b->bm_urgent_eval_cd = 0.0f;
+        }
     }
     if (!item_ent)
         return;
@@ -1807,13 +1830,30 @@ void JB_OnSafeSteal(edict_t *thief, int victim_team, int amount)
                     continue;
                 if (e->client->pers.team == victim_team)
                 {
+                    qboolean keep_bag_lock = false;
                     ob = &jb_bots[i];
                     ob->next_goal_time = 0.0f;
                     ob->anchor_hold_until = 0.0f;
+                    if ((ob->goal_type == JB_GOAL_BM_DEPOSIT && e->client->pers.bagcash > 0) ||
+                        (ob->goal_type == JB_GOAL_ITEM && ob->goal_ent && ob->goal_ent->inuse && ob->goal_ent->currentcash < 0))
+                        keep_bag_lock = true;
+                    if (!keep_bag_lock)
+                    {
+                        ob->goal_lock_until = 0.0f;
+                        ob->bm_urgent_eval_cd = 0.0f;
+                    }
                     if (thief)
                     {
                         VectorCopy(thief->s.origin, ob->threat_pos);
                         ob->threat_time = level.time;
+                        if (!e->deadflag && thief->inuse && !thief->deadflag &&
+                            VectorDistance(e->s.origin, thief->s.origin) < 750.0f &&
+                            gi.inPVS(e->s.origin, thief->s.origin))
+                        {
+                            ob->seen_raider_ent = thief;
+                            ob->seen_raider_time = level.time;
+                            VectorCopy(thief->s.origin, ob->seen_raider_pos);
+                        }
                     }
                     JB_QueueTauntEx(e, JB_T_RAIDED, JB_TC_ANY, 0.55f);
                 }
@@ -2542,6 +2582,9 @@ void JB_RunFrame(void)
             b->denial_target = NULL;
             b->denial_until = 0.0f;
             JB_ClearFlankState(b);
+            b->seen_raider_ent = NULL;
+            b->seen_raider_time = 0.0f;
+            b->bm_urgent_eval_cd = 0.0f;
             b->push_pad_time = 0.0f;
             JB_NavResetWaterState(b);
             b->water_escape_cooldown = 0.0f;

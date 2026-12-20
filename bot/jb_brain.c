@@ -88,6 +88,22 @@ int JB_BotTotalCash(const edict_t *ent)
     return ent->client->pers.currentcash + ent->client->pers.bagcash;
 }
 
+static qboolean jb_is_dropped_raided_bag(const edict_t *e)
+{
+    if (!e || !e->inuse || e->solid == SOLID_NOT || (e->svflags & SVF_NOCLIENT))
+        return false;
+    if (e->currentcash >= 0)
+        return false;
+    if (e->classname && strncmp(e->classname, "item_cash", 9) == 0)
+        return true;
+    if (e->item && e->item->pickup_name &&
+        (!strcmp(e->item->pickup_name, "Cash") ||
+         !strcmp(e->item->pickup_name, "Small Cash Bag") ||
+         !strcmp(e->item->pickup_name, "Large Cash Bag")))
+        return true;
+    return false;
+}
+
 static float jb_weapon_ammo_ratio(const edict_t *ent, int wslot)
 {
     int cur = 0, mx = 100;
@@ -1323,7 +1339,7 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
                 !JB_NavPointWaterIsShallow(e->s.origin, NULL, NULL))
                 continue;
             d = VectorDistance(bot_ent->s.origin, e->s.origin);
-            if (d > 980.0f) continue;
+            if (d > (goes_to_bag ? 1350.0f : 980.0f)) continue;
             if (!gi.inPVS(bot_ent->s.origin, e->s.origin)) continue;
             /* Verify same-floor solid/glass-blocked LOS or connected nearby nav node! */
             {
@@ -1337,6 +1353,8 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
                     continue;
                 if (ltr.fraction < 0.94f && ltr.ent != e)
                 {
+                    if (goes_to_bag && d > 980.0f)
+                        continue; /* Beyond 980u, only chase dropped raided bags we actually see cleanly */
                     nn = JB_NavFindNearestNode(e->s.origin, 160.0f, true, e);
                     if (nn < 0 || JB_NavIsTaboo(b, nn) || (jb_nav.num_nodes >= 25 && jb_nav.nodes[nn].num_edges <= 0))
                         continue;
@@ -1350,33 +1368,51 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
                 }
             }
             eff_d = jb_eff_dist(bot_ent->s.origin, e->s.origin);
-            sc = (goes_to_bag ? 245.0f : 195.0f) / (1.0f + eff_d / 560.0f);
-            /* Smart nearby loose-cash cleanup: quickly sidestep to scoop bills/bags within 300u when pocket room exists! */
-            if (d <= 300.0f)
-                sc += goes_to_bag ? 75.0f : 48.0f;
+            if (goes_to_bag)
             {
-                float fdot = 0.0f;
-                if (d > 96.0f)
+                /* Dropped raided cash bag on the ground: top recovery priority so bots grab & return it! */
+                int bag_val = -e->currentcash;
+                if (bag_val < 20)  bag_val = 20;
+                if (bag_val > 200) bag_val = 200;
+                sc = (620.0f + (float)bag_val * 1.35f) / (1.0f + eff_d / 950.0f);
+                if (d <= 420.0f)
+                    sc += 160.0f;
+                if (bag_cash > 0)
                 {
-                    vec3_t to_c;
-                    VectorSubtract(e->s.origin, bot_ent->s.origin, to_c);
-                    to_c[2] = 0.0f;
-                    if (VectorLength(to_c) > 48.0f)
+                    /* Already carrying bag cash: scoop another dropped bag right in front if room, else keep banking */
+                    if (d > 320.0f)
+                        sc *= 0.40f;
+                    else if (bag_cash > 120)
+                        sc *= 0.65f;
+                }
+            }
+            else
+            {
+                sc = 195.0f / (1.0f + eff_d / 560.0f);
+                /* Smart nearby loose-cash cleanup: quickly sidestep to scoop bills within 300u when pocket room exists! */
+                if (d <= 300.0f)
+                    sc += 48.0f;
+                {
+                    float fdot = 0.0f;
+                    if (d > 96.0f)
                     {
-                        VectorNormalize(to_c);
-                        fdot = DotProduct(cur_fwd, to_c);
-                        if (!goes_to_bag)
+                        vec3_t to_c;
+                        VectorSubtract(e->s.origin, bot_ent->s.origin, to_c);
+                        to_c[2] = 0.0f;
+                        if (VectorLength(to_c) > 48.0f)
                         {
+                            VectorNormalize(to_c);
+                            fdot = DotProduct(cur_fwd, to_c);
                             if (fdot > 0.35f) sc *= 1.18f;
                             else if (fdot < -0.10f) sc *= 0.20f;
                         }
                     }
-                }
-                /* High-cash / committed banking carriers only scoop loose cash directly in stride (<220u ahead)! */
-                if ((deposit_locked || bag_cash > 0 || (float)cur_cash >= dep_greedy) &&
-                    !(d < 220.0f && (d <= 96.0f || fdot > 0.35f)))
-                {
-                    sc *= 0.28f;
+                    /* High-cash / committed banking carriers only scoop loose cash directly in stride (<220u ahead)! */
+                    if ((deposit_locked || bag_cash > 0 || (float)cur_cash >= dep_greedy) &&
+                        !(d < 220.0f && (d <= 96.0f || fdot > 0.35f)))
+                    {
+                        sc *= 0.28f;
+                    }
                 }
             }
         }
@@ -1463,7 +1499,7 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
                 bag_cash < MAX_BAGCASH_PLAYER - 10 && team_cash[enemy_team] >= 20 && hp >= 50 &&
                 VectorDistance(bot_ent->s.origin, b->goal_pos) < 140.0f)
             {
-                dep_sc *= 0.50f;
+                dep_sc *= 0.30f;
             }
 
             if (jb_map_has_shootable_crusher() && total_cash >= 20 && dep_sc > 0.0f)
@@ -1505,39 +1541,92 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
             }
         }
 
-        /* 3b. ANY-BOT SAFE INTERCEPTION (no DEFENDER lockout; scaled by bm_safe_defense, bm_thief_chase & stakes!) */
-        if (has_gun && jb_nav.safe_raid_time[my_team] > 0.0f &&
-            (level.time - jb_nav.safe_raid_time[my_team]) < 12.0f &&
-            jb_nav.safe_raider[my_team] &&
-            jb_nav.safe_raider[my_team]->inuse &&
-            !jb_nav.safe_raider[my_team]->deadflag &&
-            jb_nav.safe_raider[my_team]->client &&
-            jb_nav.safe_raider[my_team]->client->pers.bagcash > 0)
+        /* 3b. AGGRESSIVE BAG-RAIDER INTERCEPTION (personally spotted raiders AND team safe-raid alarm!) */
         {
-            float d = VectorDistance(bot_ent->s.origin, jb_nav.safe_raider[my_team]->s.origin);
-            float max_chase_d = 820.0f + b->profile.bm_thief_chase * 880.0f; /* 820u .. 1700u cross-map pursuit */
-            if (sitrep.late_lead_protect || jb_nav.safe_raider[my_team]->client->pers.bagcash >= 160)
-                max_chase_d += 300.0f;
-            if (d <= max_chase_d)
+            edict_t *seen_r = b->seen_raider_ent;
+            edict_t *alarm_r = jb_nav.safe_raider[my_team];
+            qboolean seen_ok = (seen_r && seen_r->inuse && !seen_r->deadflag && seen_r->client &&
+                                seen_r->client->pers.team == enemy_team &&
+                                seen_r->client->pers.bagcash > 0 &&
+                                b->seen_raider_time > 0.0f &&
+                                (level.time - b->seen_raider_time) < 14.0f) ? true : false;
+            qboolean alarm_ok = (jb_nav.safe_raid_time[my_team] > 0.0f &&
+                                 (level.time - jb_nav.safe_raid_time[my_team]) < 16.0f &&
+                                 alarm_r && alarm_r->inuse && !alarm_r->deadflag && alarm_r->client &&
+                                 alarm_r->client->pers.team == enemy_team &&
+                                 alarm_r->client->pers.bagcash > 0) ? true : false;
+            edict_t *raider = NULL;
+            qboolean was_seen = false;
+
+            if (seen_ok && alarm_ok)
             {
-                float stakes = 1.0f;
-                float int_sc;
-                if (sitrep.late_lead_protect) stakes += 0.35f;
-                if (jb_nav.safe_raider[my_team]->client->pers.bagcash >= 150) stakes += 0.25f;
-                int_sc = (120.0f + b->profile.bm_safe_defense * 65.0f + b->profile.bm_thief_chase * 60.0f) *
-                         stakes / (1.0f + d / 980.0f);
-                if (deposit_locked || bag_cash > 0 || eff_cash >= dep_greedy) int_sc *= 0.30f;
-                else if (eff_cash >= dep_thr) int_sc *= 0.62f;
-                if (b->goal_type == JB_GOAL_BM_INTERCEPT && level.time < b->goal_lock_until)
-                    int_sc *= 1.28f;
-                int_sc *= jb_bot_goal_jitter(b, 302);
-                if (int_sc > best_score)
+                float ds = VectorDistance(bot_ent->s.origin, seen_r->s.origin);
+                float da = VectorDistance(bot_ent->s.origin, alarm_r->s.origin);
+                if (seen_r == alarm_r || ds <= da + 320.0f)
                 {
-                    best_score = int_sc;
-                    best_type = JB_GOAL_BM_INTERCEPT;
-                    best_item_idx = -1;
-                    best_ent = jb_nav.safe_raider[my_team];
-                    VectorCopy(jb_nav.safe_raider[my_team]->s.origin, best_pos);
+                    raider = seen_r;
+                    was_seen = true;
+                }
+                else
+                {
+                    raider = alarm_r;
+                }
+            }
+            else if (seen_ok)
+            {
+                raider = seen_r;
+                was_seen = true;
+            }
+            else if (alarm_ok)
+            {
+                raider = alarm_r;
+            }
+
+            if (raider)
+            {
+                float d = VectorDistance(bot_ent->s.origin, raider->s.origin);
+                int r_bag = raider->client->pers.bagcash;
+                qboolean armed_ok = (has_gun || (was_seen && d <= 560.0f && hp >= 40)) ? true : false;
+                float max_chase_d = has_gun
+                    ? (1300.0f + b->profile.bm_thief_chase * 900.0f +
+                       ((was_seen || r_bag >= 100 || sitrep.late_lead_protect) ? 400.0f : 0.0f))
+                    : 560.0f;
+
+                if (armed_ok && d <= max_chase_d)
+                {
+                    float stakes = 1.0f;
+                    float int_sc;
+                    if (sitrep.late_lead_protect) stakes += 0.25f;
+                    if (r_bag >= 100) stakes += 0.20f;
+                    if (r_bag >= 160) stakes += 0.20f;
+
+                    if (was_seen)
+                    {
+                        int_sc = (500.0f + b->profile.bm_safe_defense * 85.0f + b->profile.bm_thief_chase * 110.0f) *
+                                 stakes / (1.0f + d / 1650.0f);
+                        if (d < 700.0f)
+                            int_sc += 125.0f;
+                    }
+                    else
+                    {
+                        int_sc = (360.0f + b->profile.bm_safe_defense * 95.0f + b->profile.bm_thief_chase * 115.0f) *
+                                 stakes / (1.0f + d / 1400.0f);
+                    }
+
+                    if (bag_cash > 0) int_sc *= 0.18f;
+                    else if (deposit_locked || eff_cash >= dep_greedy) int_sc *= 0.48f;
+                    else if (eff_cash >= dep_thr) int_sc *= 0.85f;
+                    if (b->goal_type == JB_GOAL_BM_INTERCEPT && b->goal_ent == raider && level.time < b->goal_lock_until)
+                        int_sc *= 1.35f;
+                    int_sc *= jb_bot_goal_jitter(b, 302);
+                    if (int_sc > best_score)
+                    {
+                        best_score = int_sc;
+                        best_type = JB_GOAL_BM_INTERCEPT;
+                        best_item_idx = -1;
+                        best_ent = raider;
+                        VectorCopy(raider->s.origin, best_pos);
+                    }
                 }
             }
         }
@@ -1893,9 +1982,10 @@ static void jb_evaluate_goals(edict_t *bot_ent, jb_bot_t *b)
                                    jb_nav.items[best_item_idx].kind == JB_ITEM_HMG_COOLING ||
                                    jb_nav.items[best_item_idx].kind == JB_ITEM_ARMOR_HEAVY));
         float lock_dur = (best_type == JB_GOAL_BM_DEPOSIT) ? 18.0f :
-                         ((best_type == JB_GOAL_EXPLORE || best_type == JB_GOAL_BM_RAID_SAFE ||
-                           best_type == JB_GOAL_BM_DEFEND_SAFE || best_type == JB_GOAL_BM_ANCHOR ||
-                           best_type == JB_GOAL_MAP_ZONE || is_power_item) ? 16.0f : 13.0f);
+                         ((best_type == JB_GOAL_BM_INTERCEPT) ? 14.0f :
+                          ((best_type == JB_GOAL_EXPLORE || best_type == JB_GOAL_BM_RAID_SAFE ||
+                            best_type == JB_GOAL_BM_DEFEND_SAFE || best_type == JB_GOAL_BM_ANCHOR ||
+                            best_type == JB_GOAL_MAP_ZONE || is_power_item) ? 16.0f : 13.0f));
 
         if (best_type == b->goal_type)
         {
@@ -1997,7 +2087,7 @@ static void jb_pick_pathable_goal(edict_t *bot_ent, jb_bot_t *b)
         /* NEVER blacklist own team's deposit safe (keep carriers locked on their remote vault button via
          * JB_NavPickFrontierToward!), and on nav-less maps (!loaded_nod) or cold-start anchors never
          * blacklist mid-map cash drops or safe raids while disconnected components are still being bridged! */
-        if (b->goal_type == JB_GOAL_BM_DEPOSIT)
+        if (b->goal_type == JB_GOAL_BM_DEPOSIT || b->goal_type == JB_GOAL_BM_INTERCEPT)
             return;
         if ((b->goal_type == JB_GOAL_BM_CASH_DROP || b->goal_type == JB_GOAL_BM_RAID_SAFE) &&
             (!jb_nav.loaded_nod || jb_nav.num_nodes < 160 || jb_nav.nodes[cand_node].num_edges <= 1))
@@ -2099,10 +2189,11 @@ static void jb_update_gaze(edict_t *bot_ent, jb_bot_t *b, const vec3_t steer_tar
         float edist = VectorDistance(bot_ent->s.origin, b->enemy->s.origin);
         qboolean rushing_weap = (!JB_BotHasRealWeapon(bot_ent) && JB_BotGoalIsRealWeapon(b) &&
                                  VectorDistance(bot_ent->s.origin, b->goal_pos) < 820.0f) ? true : false;
-        qboolean unarmed_flee = (rushing_weap && b->enemy->health >= 30 && edist > 175.0f) ||
-                                (!JB_BotHasRealWeapon(bot_ent) &&
-                                 b->enemy->health >= 35 && edist > 420.0f &&
-                                 (level.time - b->last_hurt_time) > 1.0f);
+        qboolean unarmed_flee = ((rushing_weap && b->enemy->health >= 30 && edist > 175.0f) ||
+                                 (!JB_BotHasRealWeapon(bot_ent) &&
+                                  b->enemy->health >= 35 && edist > 420.0f &&
+                                  (level.time - b->last_hurt_time) > 1.0f)) &&
+                                !(b->goal_type == JB_GOAL_BM_INTERCEPT && b->enemy == b->goal_ent);
         if (!unarmed_flee)
         {
             qboolean reloading = (bot_ent->client->weaponstate == WEAPON_RELOADING ||
@@ -2953,11 +3044,21 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         {
             need_eval = true;
         }
-        else if (b->goal_type == JB_GOAL_BM_INTERCEPT &&
-                 (!b->goal_ent || !b->goal_ent->inuse || b->goal_ent->deadflag ||
-                  !b->goal_ent->client || b->goal_ent->client->pers.bagcash <= 0))
+        else if (b->goal_type == JB_GOAL_BM_INTERCEPT)
         {
-            need_eval = true;
+            qboolean valid_r = (b->goal_ent && b->goal_ent->inuse && !b->goal_ent->deadflag &&
+                                b->goal_ent->client && b->goal_ent->client->pers.bagcash > 0) ? true : false;
+            qboolean fresh_seen = (valid_r && b->seen_raider_ent == b->goal_ent &&
+                                   b->seen_raider_time > 0.0f && (level.time - b->seen_raider_time) < 14.0f) ? true : false;
+            qboolean fresh_alarm = (valid_r && (my_team == 1 || my_team == 2) &&
+                                    jb_nav.safe_raider[my_team] == b->goal_ent &&
+                                    jb_nav.safe_raid_time[my_team] > 0.0f &&
+                                    (level.time - jb_nav.safe_raid_time[my_team]) < 16.0f) ? true : false;
+            if (!valid_r || (!fresh_seen && !fresh_alarm))
+            {
+                b->goal_lock_until = 0.0f;
+                need_eval = true;
+            }
         }
         else if (b->goal_type == JB_GOAL_HUNT &&
                  (!b->goal_ent || !b->goal_ent->inuse || b->goal_ent->deadflag ||
@@ -3020,6 +3121,123 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
                 need_eval = true;
         }
 #endif
+
+        /* Immediate Bagman bag-return interrupt (bypasses next_goal_time!):
+         * The instant a bot grabs a dropped raided bag (or holds bagcash while not actively raiding),
+         * rush straight back to base unless literally mid-sprint onto another adjacent dropped bag! */
+        if (!need_eval && !JB_IsExplorePacifist() && jb_is_bagman() &&
+            b->goal_type != JB_GOAL_BM_DEPOSIT && b->goal_type != JB_GOAL_BM_RAID_SAFE &&
+            (my_team == 1 || my_team == 2) && jb_nav.has_safe[my_team] &&
+            bot_ent->client->pers.bagcash > 0 &&
+            !(b->goal_type == JB_GOAL_ITEM && jb_is_dropped_raided_bag(b->goal_ent) &&
+              bot_ent->client->pers.bagcash < MAX_BAGCASH_PLAYER - 10 &&
+              VectorDistance(bot_ent->s.origin, b->goal_ent->s.origin) < 420.0f) &&
+            level.time >= b->bm_urgent_eval_cd)
+        {
+            b->goal_lock_until = 0.0f;
+            b->bm_urgent_eval_cd = level.time + 2.0f;
+            need_eval = true;
+        }
+
+        /* Immediate Bagman visible dropped-raided-bag recovery interrupt (bypasses goal_lock_until & next_goal_time!):
+         * Any bot with bag room that spots a dropped raided bag on the ground immediately breaks off to grab it! */
+        if (!need_eval && !JB_IsExplorePacifist() && jb_is_bagman() &&
+            bot_ent->client->pers.bagcash < MAX_BAGCASH_PLAYER - 10 &&
+            !(b->goal_type == JB_GOAL_BM_DEPOSIT && bot_ent->client->pers.bagcash >= 100) &&
+            !(b->goal_type == JB_GOAL_BM_DEPOSIT && bot_ent->client->pers.bagcash > 0 &&
+              (my_team == 1 || my_team == 2) && jb_nav.has_safe[my_team] &&
+              VectorDistance(bot_ent->s.origin, jb_nav.safe_pos[my_team]) < 300.0f) &&
+            !(b->goal_type == JB_GOAL_ITEM && jb_is_dropped_raided_bag(b->goal_ent)) &&
+            level.time >= b->bm_urgent_eval_cd)
+        {
+            int ei;
+            float max_bag_d = (bot_ent->client->pers.bagcash == 0) ? 1250.0f : 280.0f;
+            int start_e = maxclients ? ((int)maxclients->value + 1) : 1;
+            for (ei = start_e; ei < globals.num_edicts; ei++)
+            {
+                edict_t *be = &g_edicts[ei];
+                float bd;
+                vec3_t eye, dst;
+                trace_t ltr;
+                if (!be->inuse || be->currentcash >= 0 || be->solid == SOLID_NOT || (be->svflags & SVF_NOCLIENT))
+                    continue;
+                if (!jb_is_dropped_raided_bag(be))
+                    continue;
+                if (JB_NavIsGoalBlacklisted(b, -1, be, be->s.origin))
+                    continue;
+                bd = VectorDistance(bot_ent->s.origin, be->s.origin);
+                if (bd > max_bag_d)
+                    continue;
+                if (!gi.inPVS(bot_ent->s.origin, be->s.origin))
+                    continue;
+                VectorCopy(bot_ent->s.origin, eye); eye[2] += bot_ent->viewheight;
+                VectorCopy(be->s.origin, dst); dst[2] += 12.0f;
+                ltr = gi.trace(eye, vec3_origin, vec3_origin, dst, bot_ent, MASK_SOLID);
+                if ((ltr.fraction >= 0.94f || ltr.ent == be) &&
+                    !JB_NavLineBlockedByOpaqueWater(eye, dst, bot_ent))
+                {
+                    if (fabsf(be->s.origin[2] - bot_ent->s.origin[2]) <= 72.0f &&
+                        (JB_NavEntInDeepWater(bot_ent) || JB_NavCanWalkDirect(bot_ent, bot_ent->s.origin, be->s.origin)))
+                    {
+                        b->goal_lock_until = 0.0f;
+                        b->bm_urgent_eval_cd = level.time + 2.0f;
+                        need_eval = true;
+                        break;
+                    }
+                    else
+                    {
+                        int bnn = JB_NavFindNearestNode(be->s.origin, 160.0f, true, be);
+                        if (bnn >= 0 && !JB_NavIsTaboo(b, bnn) &&
+                            (jb_nav.num_nodes < 25 || jb_nav.nodes[bnn].num_edges > 0))
+                        {
+                            b->goal_lock_until = 0.0f;
+                            b->bm_urgent_eval_cd = level.time + 2.0f;
+                            need_eval = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        /* Immediate Bagman bag-raider spotted / nearby safe-raid chase interrupt (bypasses goal_lock_until & next_goal_time!):
+         * Bots that spot an enemy carrying a raided bag (or hear a nearby safe raid) immediately break off to hunt them! */
+        if (!need_eval && !JB_IsExplorePacifist() && jb_is_bagman() &&
+            (my_team == 1 || my_team == 2) && bot_ent->health >= 35 &&
+            bot_ent->client->pers.bagcash == 0 &&
+            !(b->goal_type == JB_GOAL_BM_DEPOSIT && JB_BotTotalCash(bot_ent) >= 60) &&
+            !(b->goal_type == JB_GOAL_ITEM && jb_is_dropped_raided_bag(b->goal_ent)) &&
+            level.time >= b->bm_urgent_eval_cd)
+        {
+            qboolean has_real_g = JB_BotHasRealWeapon(bot_ent);
+            edict_t *sr = b->seen_raider_ent;
+            edict_t *ar = jb_nav.safe_raider[my_team];
+            if (sr && sr->inuse && !sr->deadflag && sr->client &&
+                sr->client->pers.team == enemy_team && sr->client->pers.bagcash > 0 &&
+                b->seen_raider_time > 0.0f && (level.time - b->seen_raider_time) < 1.5f &&
+                !(b->goal_type == JB_GOAL_BM_INTERCEPT && b->goal_ent == sr))
+            {
+                float rd = VectorDistance(bot_ent->s.origin, sr->s.origin);
+                if ((has_real_g && rd <= 1800.0f) || (!has_real_g && rd <= 520.0f))
+                {
+                    b->goal_lock_until = 0.0f;
+                    b->bm_urgent_eval_cd = level.time + 2.0f;
+                    need_eval = true;
+                }
+            }
+            else if (has_real_g && ar && ar->inuse && !ar->deadflag && ar->client &&
+                     ar->client->pers.team == enemy_team && ar->client->pers.bagcash > 0 &&
+                     !(b->goal_type == JB_GOAL_BM_DEPOSIT && JB_BotTotalCash(bot_ent) >= 35) &&
+                     jb_nav.safe_raid_time[my_team] > 0.0f &&
+                     (level.time - jb_nav.safe_raid_time[my_team]) < 10.0f &&
+                     !(b->goal_type == JB_GOAL_BM_INTERCEPT && b->goal_ent == ar) &&
+                     VectorDistance(bot_ent->s.origin, ar->s.origin) <= 1100.0f)
+            {
+                b->goal_lock_until = 0.0f;
+                b->bm_urgent_eval_cd = level.time + 2.0f;
+                need_eval = true;
+            }
+        }
 
         /* Urgent Bagman cash-banking interrupt:
          * - Immediate on full cap (cur>=140 / bag>=190) or stolen bagcash when not topping off on enemy safe
@@ -3223,7 +3441,27 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
 
     /* Keep live moving targets updated */
     if (b->goal_type == JB_GOAL_BM_INTERCEPT && b->goal_ent && b->goal_ent->inuse && !b->goal_ent->deadflag)
-        VectorCopy(b->goal_ent->s.origin, b->goal_pos);
+    {
+        int mt = bot_ent->client ? bot_ent->client->pers.team : 0;
+        int et = (mt == 1) ? 2 : ((mt == 2) ? 1 : 0);
+        qboolean fresh_sight = (b->seen_raider_ent == b->goal_ent &&
+                                b->seen_raider_time > 0.0f && (level.time - b->seen_raider_time) < 5.5f) ? true : false;
+        qboolean fresh_alarm = ((mt == 1 || mt == 2) &&
+                                jb_nav.safe_raider[mt] == b->goal_ent &&
+                                jb_nav.safe_raid_time[mt] > 0.0f &&
+                                (level.time - jb_nav.safe_raid_time[mt]) < 16.0f) ? true : false;
+        if (fresh_sight || fresh_alarm)
+        {
+            VectorCopy(b->goal_ent->s.origin, b->goal_pos);
+        }
+        else if (b->seen_raider_ent == b->goal_ent)
+        {
+            if (VectorDistance(bot_ent->s.origin, b->seen_raider_pos) > 140.0f)
+                VectorCopy(b->seen_raider_pos, b->goal_pos);
+            else if ((et == 1 || et == 2) && jb_nav.has_safe[et])
+                VectorCopy(jb_nav.safe_pos[et], b->goal_pos);
+        }
+    }
     else if (b->goal_type == JB_GOAL_HUNT && b->enemy && b->enemy->inuse && !b->enemy->deadflag)
         VectorCopy(b->enemy_last_pos, b->goal_pos);
     else if (b->goal_type == JB_GOAL_BM_ESCORT && b->goal_ent && b->goal_ent->inuse && !b->goal_ent->deadflag &&
@@ -3731,12 +3969,17 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         }
         else if (b->cur_node >= 0 && goal_node >= 0 && b->cur_node != goal_node)
         {
+            int prev_target_wp = (b->path_len > 0 && b->path_idx < b->path_len) ? b->path[b->path_idx] : -1;
+            int prev_end_wp = (b->path_len > 0) ? b->path[b->path_len - 1] : -1;
             b->path_len = JB_NavFindPath(b, b->cur_node, goal_node, b->path, JB_MAX_PATH);
             if (b->path_len > 1)
                 b->path_len = JB_NavSmoothPath(bot_ent, b->path, b->path_len);
             b->path_idx = 0;
             b->last_path_idx = 0;
-            b->path_progress_time = level.time;
+            if (b->goal_type != JB_GOAL_BM_INTERCEPT || b->path_progress_time <= 0.0f ||
+                prev_end_wp != goal_node ||
+                (b->path_len > 0 && b->path[0] != prev_target_wp))
+                b->path_progress_time = level.time;
             /* Skip path[0] (cur_node) immediately if it sits behind us relative to path[1] (or we're stepping
              * off an elevated safe countertop straight toward path[1]) -> eliminates backtrack dips & lip hesitation! */
             if (b->path_len > 1 && b->path[0] == b->cur_node &&
@@ -3776,6 +4019,7 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
             if (b->path_len == 0 && jb_nav.num_nodes >= 25 &&
                 (level.time - b->goal_start_time) > 2.0f &&
                 b->goal_type != JB_GOAL_BM_DEPOSIT &&
+                b->goal_type != JB_GOAL_BM_INTERCEPT &&
                 b->goal_type != JB_GOAL_CR_PLANT &&
                 b->goal_type != JB_GOAL_CR_DEFUSE &&
                 b->goal_type != JB_GOAL_CR_RETRIEVE_BOMB &&
@@ -3879,6 +4123,10 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
             b->goal_type != JB_GOAL_BM_INTERCEPT && b->goal_type != JB_GOAL_HUNT)
         {
             b->next_path_time = level.time + 2.50f + random() * 0.40f;
+        }
+        else if (b->goal_type == JB_GOAL_BM_INTERCEPT)
+        {
+            b->next_path_time = level.time + 0.45f + random() * 0.15f;
         }
         else
         {
@@ -4575,7 +4823,9 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         {
             float dgoal = VectorDistance(bot_ent->s.origin, nav_goal_pos);
             qboolean is_safe_goal = (!nav_overridden && (b->goal_type == JB_GOAL_BM_DEPOSIT || b->goal_type == JB_GOAL_BM_RAID_SAFE));
-            float direct_range = (is_safe_goal || nav_overridden) ? 340.0f : 260.0f;
+            qboolean is_bag_pickup = (!nav_overridden && b->goal_type == JB_GOAL_ITEM && jb_is_dropped_raided_bag(b->goal_ent));
+            float direct_range = (b->goal_type == JB_GOAL_BM_INTERCEPT && !nav_overridden) ? 420.0f :
+                                 ((is_safe_goal || is_bag_pickup || nav_overridden) ? 340.0f : 260.0f);
             if (dgoal < direct_range)
             {
                 if (JB_NavCanWalkDirect(bot_ent, bot_ent->s.origin, nav_goal_pos))

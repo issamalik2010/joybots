@@ -974,6 +974,10 @@ typedef struct {
     float           enemy_lost_time;
     edict_t         *last_seen_enemy;   /* recent combat memory for vertical/peripheral re-acquisition */
     float           last_seen_enemy_time;
+    edict_t         *seen_raider_ent;   /* Bagman enemy carrying bagcash directly spotted by this bot */
+    float           seen_raider_time;   /* timestamp when seen_raider_ent was last visibly seen */
+    vec3_t          seen_raider_pos;    /* last visually observed origin of seen_raider_ent */
+    float           bm_urgent_eval_cd;  /* anti-thrash cooldown after urgent Bagman raider/bag interrupt */
     vec3_t          threat_pos;         /* recent gunfire / safe-raid / acoustic cue */
     float           threat_time;
     float           last_hurt_time;

@@ -55,6 +55,7 @@ cvar_t          *jb_skill          = &cvar_skill;
 cvar_t          *sv_gravity        = &cvar_gravity;
 cvar_t          *jb_chat           = &cvar_chat;
 cvar_t          *jb_explore_pacifist = &cvar_explore_pacifist;
+cvar_t          *sv_xmas           = NULL;
 gitem_t         itemlist[4];
 jb_bot_t        jb_bots[MAX_CLIENTS];
 static unsigned int mock_behav_mask = JB_BEHAV_ALL;
@@ -3148,8 +3149,139 @@ int main(void)
         printf("  41 Human movement limits (0 direct flips, 0 fast reversals, neutral coast, crouch/jump caps, tight-corridor combat): OK!\n");
     }
 
+    /* =====================================================================
+     * TEST 42: Bagman Aggressive Bag-Raider Pursuit, Dropped Raided Bag Recovery
+     *          & Elevated Bag-Return Priority
+     * ===================================================================== */
+    printf("\n=== UNIT TEST 42: Bagman Bag-Raider Pursuit & Dropped-Bag Return Priority ===\n");
+    {
+        edict_t *b_ent = &mock_edicts[1];
+        edict_t *decoy_ent = &mock_edicts[2];
+        edict_t *raider_ent = &mock_edicts[3];
+        edict_t *bag_ent = &mock_edicts[12];
+        jb_bot_t r_bot;
+        usercmd_t ucmd;
+        float s_bag25, s_bag150;
+
+        memset(mock_edicts, 0, sizeof(mock_edicts));
+        memset(mock_clients, 0, sizeof(mock_clients));
+        memset(&r_bot, 0, sizeof(r_bot));
+        g_edicts = mock_edicts;
+        cvar_maxclients.value = 4.0f;
+        cvar_teamplay.value = 1.0f;
+        cvar_skill.value = 1.0f;
+        cvar_explore_pacifist.value = 0.0f;
+        mock_num_boxes = 0;
+
+        b_ent->inuse = true; b_ent->health = 100; b_ent->client = &mock_clients[0];
+        b_ent->solid = SOLID_BBOX; b_ent->movetype = MOVETYPE_WALK;
+        b_ent->groundentity = &g_t40_world_ent; b_ent->viewheight = 22;
+        VectorSet(b_ent->mins, -16, -16, -24); VectorSet(b_ent->maxs, 16, 16, 48);
+        VectorSet(b_ent->s.origin, 0.0f, 0.0f, 24.0f);
+        b_ent->client->pers.team = 1;
+        b_ent->client->pers.weapon = &itemlist[1]; /* non-pistol mock weapon */
+        jb_nav.has_safe[1] = true;
+        jb_nav.has_safe[2] = true;
+
+        /* Closer non-raider decoy at 220u vs fleeing $120 bag-raider at 480u */
+        decoy_ent->inuse = true; decoy_ent->health = 100; decoy_ent->client = &mock_clients[1];
+        decoy_ent->solid = SOLID_BBOX; decoy_ent->movetype = MOVETYPE_WALK; decoy_ent->viewheight = 22;
+        VectorSet(decoy_ent->s.origin, 220.0f, 20.0f, 24.0f);
+        decoy_ent->client->pers.team = 2;
+        decoy_ent->client->pers.bagcash = 0;
+
+        raider_ent->inuse = true; raider_ent->health = 100; raider_ent->client = &mock_clients[2];
+        raider_ent->solid = SOLID_BBOX; raider_ent->movetype = MOVETYPE_WALK; raider_ent->viewheight = 22;
+        VectorSet(raider_ent->s.origin, 480.0f, -15.0f, 24.0f);
+        VectorSet(raider_ent->velocity, 260.0f, 0.0f, 0.0f); /* Fleeing away from bot! */
+        raider_ent->client->pers.team = 2;
+        raider_ent->client->pers.bagcash = 120;
+
+        r_bot.active = true;
+        r_bot.profile.skill = 1.0f;
+        r_bot.skill_mult = 1.0f;
+        r_bot.profile.move_pace = 1.0f;
+        r_bot.profile.aggression = 0.55f;
+        r_bot.profile.engage_dist = 340.0f;
+        r_bot.profile.bm_carrier_focus = 0.50f;
+        r_bot.profile.bm_deposit_threshold = 40.0f;
+        r_bot.profile.bm_deposit_greedy = 65.0f;
+        r_bot.profile.bm_carrier_caution = 0.68f;
+        VectorSet(r_bot.cur_angles, 0.0f, 0.0f, 0.0f);
+        JB_ResetHumanMoveLimits(&r_bot);
+        level.time = 100.0f;
+
+        /* 42A: Visual scan prioritizes bag-raider over closer decoy & records seen_raider memory */
+        JB_CombatUpdateTarget(b_ent, &r_bot, 0.1f);
+        assert(r_bot.enemy == raider_ent);
+        assert(r_bot.seen_raider_ent == raider_ent);
+        assert(fabsf(r_bot.seen_raider_time - 100.0f) < 0.01f);
+
+        /* Corner LOS break: bag-raider stays hot across 1.6s grace (< 2.00s) */
+        mock_num_boxes = 1;
+        VectorSet(mock_boxes[0].mn, 240.0f, -120.0f, -32.0f);
+        VectorSet(mock_boxes[0].mx, 280.0f,  120.0f, 128.0f);
+        decoy_ent->inuse = false;
+        level.time = 100.1f;
+        JB_CombatUpdateTarget(b_ent, &r_bot, 0.1f);
+        assert(r_bot.enemy == raider_ent && r_bot.enemy_lost_time > 0.0f);
+        level.time = 101.6f;
+        JB_CombatUpdateTarget(b_ent, &r_bot, 0.1f);
+        assert(r_bot.enemy == raider_ent); /* Still locked onto bag-raider around corner! */
+        mock_num_boxes = 0;
+
+        /* 42B: Aggressive bag-raider combat chase sprints forward & NEVER backpedals when close */
+        level.time = 102.0f;
+        JB_CombatUpdateTarget(b_ent, &r_bot, 0.1f);
+        assert(r_bot.enemy == raider_ent && r_bot.enemy_lost_time == 0.0f);
+        r_bot.goal_type = JB_GOAL_BM_INTERCEPT;
+        r_bot.goal_ent = raider_ent;
+        VectorCopy(raider_ent->s.origin, r_bot.goal_pos);
+        memset(&ucmd, 0, sizeof(ucmd));
+        ucmd.forwardmove = 320;
+        JB_CombatMoveModifier(b_ent, &r_bot, 0.1f, &ucmd);
+        assert(ucmd.forwardmove >= 380); /* Full sprint pursuit after fleeing raider! */
+
+        /* Even at close range (< 0.62 * pref_dist) vs standing raider, never backpedal away */
+        VectorSet(raider_ent->s.origin, 140.0f, 0.0f, 24.0f);
+        VectorClear(raider_ent->velocity);
+        memset(&ucmd, 0, sizeof(ucmd));
+        JB_CombatMoveModifier(b_ent, &r_bot, 0.1f, &ucmd);
+        assert(ucmd.forwardmove >= 340);
+
+        /* When rushing to grab a dropped raided bag on the floor, preserve nav sprint onto the bag! */
+        bag_ent->inuse = true;
+        bag_ent->classname = "item_cashbaglarge";
+        bag_ent->solid = SOLID_TRIGGER;
+        bag_ent->currentcash = -150;
+        VectorSet(bag_ent->s.origin, 220.0f, 0.0f, 24.0f);
+        r_bot.goal_type = JB_GOAL_ITEM;
+        r_bot.goal_ent = bag_ent;
+        VectorCopy(bag_ent->s.origin, r_bot.goal_pos);
+        raider_ent->client->pers.bagcash = 0;
+        VectorSet(raider_ent->s.origin, 320.0f, 60.0f, 24.0f);
+        memset(&ucmd, 0, sizeof(ucmd));
+        ucmd.forwardmove = 400;
+        JB_CombatMoveModifier(b_ent, &r_bot, 0.1f, &ucmd);
+        assert(ucmd.forwardmove == 400); /* Sprints straight onto dropped raided bag! */
+
+        /* 42C: Recovered raided bag gets extra urgent return-to-base score & carrier movement disengage */
+        s_bag25  = JB_BotComputeDepositScore(&r_bot.profile, 0,  25, 100, 1100.0f, false, false, false);
+        s_bag150 = JB_BotComputeDepositScore(&r_bot.profile, 0, 150, 100, 1100.0f, false, false, false);
+        assert(s_bag25 >= 580.0f);
+        assert(s_bag150 >= 900.0f && s_bag150 > s_bag25);
+        b_ent->client->pers.bagcash = 25;
+        r_bot.goal_type = JB_GOAL_EXPLORE;
+        assert(JB_BotShouldCarrierDisengage(b_ent, &r_bot, 420.0f, false)); /* Any bagcash prioritizes running home */
+        r_bot.goal_type = JB_GOAL_BM_DEPOSIT;
+        assert(!JB_BotShouldCarrierDisengage(b_ent, &r_bot, 420.0f, true)); /* Still defends self with gunfire < 540u */
+
+        printf("  42 Bagman raider chase (target focus, 2s corner grace, full sprint, dropped-bag rush, bag25=%.0f bag150=%.0f): OK!\n",
+               s_bag25, s_bag150);
+    }
+
     JB_NavLevelShutdown();
     assert(jb_nav.nodes == NULL && jb_nav.grid_next == NULL);
-    printf("\nALL 41 NAV, GAZE, PERSONA, CHAT, STEALTH, ANTI-STUCK, TRICK, BM-IMPACT, WATER, GLASS & HUMAN-MOVE UNIT TESTS PASSED!\n");
+    printf("\nALL 42 NAV, GAZE, PERSONA, CHAT, STEALTH, ANTI-STUCK, TRICK, BM-IMPACT, WATER, GLASS, HUMAN-MOVE & BAG-CHASE UNIT TESTS PASSED!\n");
     return 0;
 }

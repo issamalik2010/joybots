@@ -246,6 +246,8 @@ void JB_CombatUpdateTarget(edict_t *bot_ent, jb_bot_t *b, float dt)
 {
     edict_t *best = NULL;
     float best_score = -1e9f;
+    edict_t *seen_raider_best = NULL;
+    float seen_raider_best_sc = -1e9f;
     int i, alive_cnt;
     qboolean saw_current = false;
     qboolean allow_hearing = JB_BehavEnabled(JB_BEHAV_HEARING);
@@ -259,11 +261,17 @@ void JB_CombatUpdateTarget(edict_t *bot_ent, jb_bot_t *b, float dt)
         return;
     }
 
-    /* Validate existing enemy */
+    /* Validate existing enemy & spotted bag-raider memory */
     if (b->enemy && !jb_is_enemy(bot_ent, b->enemy))
     {
         b->enemy = NULL;
         b->enemy_lost_time = 0.0f;
+    }
+    if (b->seen_raider_ent &&
+        (!jb_is_enemy(bot_ent, b->seen_raider_ent) || b->seen_raider_ent->client->pers.bagcash <= 0))
+    {
+        b->seen_raider_ent = NULL;
+        b->seen_raider_time = 0.0f;
     }
 
     /* Quiet lobbies / 1v1 scenarios naturally heighten listening attentiveness (~1.5x) */
@@ -377,14 +385,26 @@ void JB_CombatUpdateTarget(edict_t *bot_ent, jb_bot_t *b, float dt)
         if (cand == b->last_attacker && (level.time - b->last_hurt_time) < 2.0f)
             sc += 260.0f;
 
-        /* Demo-mined Bagman bag-carrier focus (bm_carrier_focus scales priority on bag holders!) */
+        /* Demo-mined Bagman bag-carrier focus (heavily prioritize visible bag-raiders & remember them for pursuit!) */
         if (jb_combat_is_bagman())
         {
-            float cf = 0.45f + 1.05f * b->profile.bm_carrier_focus;
+            float cf = 0.55f + 1.05f * b->profile.bm_carrier_focus;
             if (cand->client->pers.bagcash > 0)
-                sc += 340.0f * cf;
+            {
+                float rsc = (float)cand->client->pers.bagcash * 2.5f - dist;
+                sc += 520.0f * cf;
+                if (cand->client->pers.bagcash >= 100)
+                    sc += 160.0f;
+                if (rsc > seen_raider_best_sc)
+                {
+                    seen_raider_best_sc = rsc;
+                    seen_raider_best = cand;
+                }
+            }
             else if (cand->client->pers.currentcash >= 60)
+            {
                 sc += 140.0f * cf;
+            }
         }
         /* Phase 2 Crash Squad priority targets (VIP, Bomb Carrier, active defuser, VIP attacker) */
         if (JB_MOD_IS_CRASH())
@@ -416,6 +436,13 @@ void JB_CombatUpdateTarget(edict_t *bot_ent, jb_bot_t *b, float dt)
             best_score = sc;
             best = cand;
         }
+    }
+
+    if (seen_raider_best)
+    {
+        b->seen_raider_ent = seen_raider_best;
+        b->seen_raider_time = level.time;
+        VectorCopy(seen_raider_best->s.origin, b->seen_raider_pos);
     }
 
     if (best)
@@ -531,9 +558,11 @@ void JB_CombatUpdateTarget(edict_t *bot_ent, jb_bot_t *b, float dt)
     {
         if (!saw_current)
         {
+            float lost_grace = (jb_combat_is_bagman() && b->enemy->client && b->enemy->client->pers.bagcash > 0)
+                ? 2.00f : 1.15f;
             if (b->enemy_lost_time <= 0.0f)
                 b->enemy_lost_time = level.time;
-            if (level.time - b->enemy_lost_time > 1.15f)
+            if (level.time - b->enemy_lost_time > lost_grace)
             {
                 b->enemy = NULL;
                 b->enemy_lost_time = 0.0f;
@@ -1510,6 +1539,8 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
     qboolean evasive_flee = false;
     qboolean underarmed = false;
     qboolean grabbing_weapon = false;
+    qboolean grabbing_dropped_bag = false;
+    qboolean chasing_raider = false;
     qboolean is_cr_throw = false;
     (void)dt;
 
@@ -1650,6 +1681,14 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
     underarmed = !JB_BotHasRealWeapon(bot_ent);
     grabbing_weapon = (underarmed && JB_BotGoalIsRealWeapon(b) &&
                        VectorDistance(bot_ent->s.origin, b->goal_pos) < 900.0f) ? true : false;
+    grabbing_dropped_bag = (jb_combat_is_bagman() && b->goal_type == JB_GOAL_ITEM &&
+                            b->goal_ent && b->goal_ent->inuse && b->goal_ent->currentcash < 0 &&
+                            bot_ent->client->pers.bagcash < MAX_BAGCASH_PLAYER &&
+                            VectorDistance(bot_ent->s.origin, b->goal_pos) < 720.0f) ? true : false;
+    chasing_raider = (jb_combat_is_bagman() && b->enemy->client && b->enemy->client->pers.bagcash > 0 &&
+                      !grabbing_weapon && !grabbing_dropped_bag &&
+                      (b->goal_type == JB_GOAL_BM_INTERCEPT ||
+                       (bot_ent->client->pers.bagcash == 0 && b->goal_type != JB_GOAL_BM_DEPOSIT))) ? true : false;
 
     if (grabbing_weapon)
     {
@@ -1657,7 +1696,9 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
          * never stall, backpedal, or strafe-duel with a Pistol while a real gun is right there! */
         return;
     }
-    if (underarmed && b->enemy->health >= 35 && dist > 150.0f)
+    if (grabbing_dropped_bag && dist > 130.0f)
+        evasive_flee = true;
+    if (underarmed && !chasing_raider && b->enemy->health >= 35 && dist > 150.0f)
         evasive_flee = true;
 
     if (JB_BotShouldCarrierDisengage(bot_ent, b, dist, false))
@@ -1673,6 +1714,8 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
 #endif
     if (bot_ent->health < (int)b->profile.retreat_hp && b->goal_type == JB_GOAL_ITEM)
         evasive_flee = true;
+    if (evasive_flee && b->goal_type == JB_GOAL_BM_INTERCEPT && bot_ent->client->pers.bagcash == 0 && bot_ent->health >= 25)
+        evasive_flee = false;
 
     /* Flip strafe direction with persona's demo-mined strafe frequency (capped to realistic human ADAD cadence!) */
     if (b->strafe_dir == 0.0f)
@@ -1765,73 +1808,120 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
         pref_dist *= 0.72f;
 
     {
-        vec3_t fwd, right, check_end, opp_end;
+        vec3_t fwd, right, check_end, opp_end, to_enemy_v;
         trace_t tr, tr_opp;
         float strafe_amp, cur_f, opp_f;
+        qboolean raider_fleeing = false;
+        qboolean splash_weap = false;
         AngleVectors(b->cur_angles, fwd, right, NULL);
         fwd[2] = 0.0f; VectorNormalize(fwd);
         right[2] = 0.0f; VectorNormalize(right);
 
-        VectorMA(bot_ent->s.origin, b->strafe_dir * 64.0f, right, check_end);
-        tr = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, check_end, bot_ent, MASK_PLAYERSOLID);
-        cur_f = jb_combat_pos_unsafe(bot_ent, b, tr.endpos) ? 0.0f : tr.fraction;
-
-        VectorMA(bot_ent->s.origin, -b->strafe_dir * 64.0f, right, opp_end);
-        tr_opp = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, opp_end, bot_ent, MASK_PLAYERSOLID);
-        opp_f = jb_combat_pos_unsafe(bot_ent, b, tr_opp.endpos) ? 0.0f : tr_opp.fraction;
-
-        strafe_amp = 185.0f + b->profile.strafe_freq * 80.0f;
-        if (strafe_amp > 320.0f) strafe_amp = 320.0f;
-
-        if (cur_f < 0.65f)
+        if (chasing_raider)
         {
-            if (opp_f >= 0.65f &&
-                (b->last_strafe_flip_time <= 0.0f || (level.time - b->last_strafe_flip_time) >= 0.42f))
+            VectorSubtract(b->enemy->s.origin, bot_ent->s.origin, to_enemy_v);
+            to_enemy_v[2] = 0.0f;
+            if (VectorLength(to_enemy_v) > 8.0f)
             {
-                b->strafe_dir = -b->strafe_dir;
-                b->last_strafe_flip_time = level.time;
-                b->next_strafe_flip = level.time + 0.65f + random() * 0.35f;
-                ucmd->sidemove = (short)(b->strafe_dir * strafe_amp * b->profile.move_pace);
+                VectorNormalize(to_enemy_v);
+                if (DotProduct(b->enemy->velocity, to_enemy_v) > 45.0f)
+                    raider_fleeing = true;
+            }
+            if (bot_ent->client->pers.weapon && bot_ent->client->pers.weapon->pickup_name &&
+                (!strcmp(bot_ent->client->pers.weapon->pickup_name, "Bazooka") ||
+                 !strcmp(bot_ent->client->pers.weapon->pickup_name, "Grenade Launcher")))
+                splash_weap = true;
+        }
+
+        /* Active bag-raider pursuit: keep JB_NavSteer's full-speed chase sprint through doorways
+         * instead of slowing down or strafe-dueling while the thief escapes! */
+        if (chasing_raider && (raider_fleeing || (b->goal_type == JB_GOAL_BM_INTERCEPT && dist > 150.0f)))
+        {
+            if (b->goal_type == JB_GOAL_BM_INTERCEPT)
+            {
+                if (ucmd->forwardmove > 140 && ucmd->forwardmove < 380)
+                    ucmd->forwardmove = 380;
             }
             else
             {
-                /* Pinched between tight walls/ledges or just reversed -> hold steady instead of vibrating! */
-                ucmd->sidemove = 0;
+                VectorMA(bot_ent->s.origin, 56.0f, fwd, check_end);
+                tr = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, check_end, bot_ent, MASK_PLAYERSOLID);
+                if (tr.fraction > 0.65f && !jb_combat_pos_unsafe(bot_ent, b, tr.endpos))
+                    ucmd->forwardmove = 380;
+            }
+            /* Light dodge weave ONLY when it doesn't fight path steering around corners */
+            VectorMA(bot_ent->s.origin, b->strafe_dir * 52.0f, right, check_end);
+            tr = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, check_end, bot_ent, MASK_PLAYERSOLID);
+            if (tr.fraction > 0.75f && !jb_combat_pos_unsafe(bot_ent, b, tr.endpos) &&
+                ((float)ucmd->sidemove * b->strafe_dir) >= -40.0f && abs((int)ucmd->sidemove) < 120)
+            {
+                ucmd->sidemove = (short)(ucmd->sidemove * 0.70f + b->strafe_dir * 95.0f);
             }
         }
         else
         {
-            ucmd->sidemove = (short)(b->strafe_dir * strafe_amp * b->profile.move_pace);
-        }
-
-        if ((dist < pref_dist * 0.62f && pref_dist > 140.0f) ||
-            (b->last_throw_time > 0.0f && (level.time - b->last_throw_time) < 1.5f && dist < 440.0f))
-        {
-            VectorMA(bot_ent->s.origin, -56.0f, fwd, check_end);
+            VectorMA(bot_ent->s.origin, b->strafe_dir * 64.0f, right, check_end);
             tr = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, check_end, bot_ent, MASK_PLAYERSOLID);
-            ucmd->forwardmove = (tr.fraction > 0.65f && !jb_combat_pos_unsafe(bot_ent, b, tr.endpos))
-                ? (short)(-220.0f * b->profile.move_pace) : 0;
-        }
-        else if (dist > pref_dist * 1.22f)
-        {
-            qboolean hold_cash = false;
-            if (teamplay && teamplay->value && bot_ent->client)
+            cur_f = jb_combat_pos_unsafe(bot_ent, b, tr.endpos) ? 0.0f : tr.fraction;
+
+            VectorMA(bot_ent->s.origin, -b->strafe_dir * 64.0f, right, opp_end);
+            tr_opp = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, opp_end, bot_ent, MASK_PLAYERSOLID);
+            opp_f = jb_combat_pos_unsafe(bot_ent, b, tr_opp.endpos) ? 0.0f : tr_opp.fraction;
+
+            strafe_amp = 185.0f + b->profile.strafe_freq * 80.0f;
+            if (strafe_amp > 320.0f) strafe_amp = 320.0f;
+
+            if (cur_f < 0.65f)
             {
-                float thr = b->profile.bm_deposit_threshold;
-                if (thr < 30.0f) thr = 30.0f;
-                if (thr > 60.0f) thr = 60.0f;
-                if (bot_ent->client->pers.bagcash > 0 ||
-                    (float)JB_BotTotalCash(bot_ent) >= thr)
+                if (opp_f >= 0.65f &&
+                    (b->last_strafe_flip_time <= 0.0f || (level.time - b->last_strafe_flip_time) >= 0.42f))
                 {
-                    hold_cash = true;
+                    b->strafe_dir = -b->strafe_dir;
+                    b->last_strafe_flip_time = level.time;
+                    b->next_strafe_flip = level.time + 0.65f + random() * 0.35f;
+                    ucmd->sidemove = (short)(b->strafe_dir * strafe_amp * b->profile.move_pace);
+                }
+                else
+                {
+                    /* Pinched between tight walls/ledges or just reversed -> hold steady instead of vibrating! */
+                    ucmd->sidemove = 0;
                 }
             }
-            if (!hold_cash)
+            else
             {
-                VectorMA(bot_ent->s.origin, 56.0f, fwd, check_end);
+                ucmd->sidemove = (short)(b->strafe_dir * strafe_amp * b->profile.move_pace);
+            }
+
+            if (((!chasing_raider && dist < pref_dist * 0.62f && pref_dist > 140.0f) ||
+                 (chasing_raider && splash_weap && dist < 120.0f)) ||
+                (b->last_throw_time > 0.0f && (level.time - b->last_throw_time) < 1.5f && dist < 440.0f))
+            {
+                VectorMA(bot_ent->s.origin, -56.0f, fwd, check_end);
                 tr = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, check_end, bot_ent, MASK_PLAYERSOLID);
                 ucmd->forwardmove = (tr.fraction > 0.65f && !jb_combat_pos_unsafe(bot_ent, b, tr.endpos))
-                    ? (short)((230.0f + agg * 90.0f) * b->profile.move_pace) : 0;
+                    ? (short)(-220.0f * b->profile.move_pace) : 0;
+            }
+            else if (chasing_raider || dist > pref_dist * 1.22f)
+            {
+                qboolean hold_cash = false;
+                if (!chasing_raider && teamplay && teamplay->value && bot_ent->client)
+                {
+                    float thr = b->profile.bm_deposit_threshold;
+                    if (thr < 30.0f) thr = 30.0f;
+                    if (thr > 60.0f) thr = 60.0f;
+                    if (bot_ent->client->pers.bagcash > 0 ||
+                        (float)JB_BotTotalCash(bot_ent) >= thr)
+                    {
+                        hold_cash = true;
+                    }
+                }
+                if (!hold_cash)
+                {
+                    VectorMA(bot_ent->s.origin, 56.0f, fwd, check_end);
+                    tr = gi.trace(bot_ent->s.origin, bot_ent->mins, bot_ent->maxs, check_end, bot_ent, MASK_PLAYERSOLID);
+                    ucmd->forwardmove = (tr.fraction > 0.65f && !jb_combat_pos_unsafe(bot_ent, b, tr.endpos))
+                        ? (short)(chasing_raider ? 360 : (int)((230.0f + agg * 90.0f) * b->profile.move_pace)) : 0;
+                }
             }
         }
     }
@@ -1931,7 +2021,14 @@ float JB_BotComputeDepositScore(const jb_persona_t *prof, int cur_cash, int bag_
     }
 
     if (bag_cash > 0)
-        base += 55.0f + (float)bag_cash * 0.45f;
+    {
+        /* Extra urgent priority for returning raided / recovered bags to friendly safe! */
+        base += 165.0f + (float)bag_cash * 0.70f;
+        if (base < 540.0f)
+            base = 540.0f;
+        if (bag_cash >= 100 && base < 640.0f)
+            base = 640.0f;
+    }
 
     if (bag_cash >= MAX_BAGCASH_PLAYER - 10 || cur_cash >= MAX_CASH_PLAYER - 10)
     {
@@ -2011,7 +2108,7 @@ qboolean JB_BotShouldCarrierDisengage(const edict_t *bot_ent, const jb_bot_t *b,
     {
         return true;
     }
-    if (bag_cash >= 60 || (float)cur_cash >= greedy)
+    if (bag_cash > 0 || (float)cur_cash >= greedy)
         return true;
 
     return false;
