@@ -1170,7 +1170,7 @@ void G_SetClientSound (edict_t *ent)
 		ent->s.sound = gi.soundindex ("weapons/phaloop.wav");
 	else if (ent->client->weapon_sound)
 		ent->s.sound = ent->client->weapon_sound;
-	else if (strcmp (weap, "weapon_flamethrower") == 0 && ent->waterlevel < 3)
+	else if (strcmp (weap, "weapon_flamethrower") == 0 && ent->waterlevel < 3 && !(sv_xmas && sv_xmas->value))
 		ent->s.sound = gi.soundindex ("weapons/flame_thrower/flamepilot.wav");
 	else
 		ent->s.sound = 0;

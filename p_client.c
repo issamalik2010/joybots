@@ -288,6 +288,14 @@ void ClientObituary (edict_t *self, edict_t *inflictor, edict_t *attacker)
 		case MOD_ELECTRIC:
 			message = "was electrocuted";
 			break;
+		case MOD_FIRE:
+			if (IsNeutral(self))
+				message = "roasted itself";
+			else if (IsFemale(self))
+				message = "roasted herself";
+			else
+				message = "roasted himself";
+			break;
 	}
 	if (attacker == self)
 	{
@@ -420,7 +428,7 @@ void ClientObituary (edict_t *self, edict_t *inflictor, edict_t *attacker)
 		case MOD_FLAMETHROWER:
 			if (sv_xmas && sv_xmas->value)
 			{
-				message = "was frozen by";
+				message = "froze in";
 				message2 = "'s freezer";
 			}
 			else
@@ -431,7 +439,7 @@ void ClientObituary (edict_t *self, edict_t *inflictor, edict_t *attacker)
 			attacker->client->resp.fav[7]++;
 			break;
 		case MOD_GRENADE:
-			message = "fumbled";
+			message = (sv_xmas && sv_xmas->value) ? "ate" : "fumbled";
 			message2 = (sv_xmas && sv_xmas->value) ? "'s snowball" : "'s grenade";
 			attacker->client->resp.fav[5]++;
 			break;
@@ -441,13 +449,13 @@ void ClientObituary (edict_t *self, edict_t *inflictor, edict_t *attacker)
 			attacker->client->resp.fav[5]++;
 			break;
 		case MOD_ROCKET:
-			message = "was minced by";
+			message = (sv_xmas && sv_xmas->value) ? "was caught by" : "was minced by";
 			message2 = (sv_xmas && sv_xmas->value) ? "'s fairy" : "'s rocket";
 			attacker->client->resp.fav[6]++;
 			break;
 		case MOD_R_SPLASH:
 			message = "couldn't escape";
-			message2 = "'s blast";
+			message2 = (sv_xmas && sv_xmas->value) ? "'s fairy" : "'s blast";
 			attacker->client->resp.fav[6]++;
 			break;
 		case MOD_TELEFRAG:
@@ -631,7 +639,8 @@ player_die
 */
 void player_die (edict_t *self, edict_t *inflictor, edict_t *attacker, int damage, vec3_t point, int mdx_part, int mdx_subobject)
 {
-	int		n;
+	int			n;
+	qboolean	was_frozen = (sv_xmas && sv_xmas->value && self->kpx_frozen) ? true : false;
 
 	VectorClear (self->avelocity);
 
@@ -700,7 +709,14 @@ void player_die (edict_t *self, edict_t *inflictor, edict_t *attacker, int damag
 		if (level.last_talk_time < level.time - 2 && attacker->last_talk_time < (level.time - TALK_FIGHTING_DELAY)
 			&& !(rand() % (meansOfDeath == MOD_BLACKJACK || meansOfDeath == MOD_CROWBAR ? 2 : 6)))
 		{
-			if (attacker->gender == GENDER_MALE)
+			if (sv_xmas && sv_xmas->value)
+			{
+				if (attacker->gender == GENDER_MALE)
+					Voice_Random(attacker, self, xmas_taunts, NUM_XMAS_TAUNTS);
+				else if (attacker->gender == GENDER_FEMALE)
+					Voice_Random(attacker, self, f_xmas_taunts, F_NUM_XMAS_TAUNTS);
+			}
+			else if (attacker->gender == GENDER_MALE)
 				Voice_Random(attacker, self, fightsounds, NUM_FIGHTING);
 			else if (attacker->gender == GENDER_FEMALE)
 				Voice_Random(attacker, self, f_fightsounds, F_NUM_FIGHTING);
@@ -761,7 +777,14 @@ void player_die (edict_t *self, edict_t *inflictor, edict_t *attacker, int damag
 	// RAFAEL
 	self->client->quadfire_framenum = 0;
 
-	if (damage >= 50 && self->health < -30 && !inflictor->client)
+	if (was_frozen)
+	{
+		self->s.renderfx &= ~RF_TRANSLUCENT;
+		GibGlassEntity (self, inflictor, (float)damage);
+		self->solid = SOLID_NOT;
+		self->svflags |= SVF_NOCLIENT;
+	}
+	else if (damage >= 50 && self->health < -30 && inflictor && !inflictor->client)
 	{	// gib
 		GibEntity( self, inflictor, damage );
 		if (!dm_ragdoll_corpses || !dm_ragdoll_corpses->value)
@@ -843,7 +866,7 @@ void InitClientPersistant (gclient_t *client)
 
 	client->pers.max_bullets	= 200;
 	client->pers.max_shells		= 100;
-	client->pers.max_rockets	= 25;
+	client->pers.max_rockets	= (sv_xmas && sv_xmas->value) ? 3 : 25;
 	client->pers.max_grenades	= 12;
 	client->pers.max_cells		= 200;
 	client->pers.max_slugs		= 90;
@@ -1857,7 +1880,7 @@ void ClientBegin (edict_t *ent)
 		if (sv_xmas && sv_xmas->value && ent->client->pers.connected == -1)
 		{
 			gi.WriteByte(svc_stufftext);
-			gi.WriteString("play xmas/begin.wav\n");
+			gi.WriteString("play xmas/dingdong.wav\n");
 			gi.unicast(ent, true);
 		}
 	}
@@ -2134,16 +2157,21 @@ void ClientUserinfoChanged (edict_t *ent, char *userinfo)
 		i = (ent->client->pers.team ? ent->client->pers.team - 1 : rand() & 1);
 		if (sv_xmas && sv_xmas->value)
 		{
-			static char *xmas_skinsets[3][2] = {
-				{ "slh", "elf" },	// Bitch
-				{ "snt", "elt" },	// Thug
-				{ "snt", "elt" }	// Runt
-			};
-			Com_sprintf( tempstr, sizeof(tempstr), "%s/%s %s %s",
-				valid_models[model_index],
-				xmas_skinsets[model_index][i],
-				xmas_skinsets[model_index][i],
-				xmas_skinsets[model_index][i] );
+			if (model_index == 0)
+			{
+				// Bitch: Team 1 uses fxm legs + slh body/head for clear team recognition (Xmas 1.63)
+				if (i == 0)
+					Com_sprintf( tempstr, sizeof(tempstr), "%s/slh slh fxm", valid_models[model_index] );
+				else
+					Com_sprintf( tempstr, sizeof(tempstr), "%s/elf elf elf", valid_models[model_index] );
+			}
+			else
+			{
+				const char *t1_skin = (i == 0 && !Q_stricmp(body, "fxm")) ? "fxm" : "snt";
+				const char *chosen = (i == 0) ? t1_skin : "elt";
+				Com_sprintf( tempstr, sizeof(tempstr), "%s/%s %s %s",
+					valid_models[model_index], chosen, chosen, chosen );
+			}
 		}
 		else
 		{
@@ -2158,6 +2186,78 @@ void ClientUserinfoChanged (edict_t *ent, char *userinfo)
 		}
 
 		Info_SetValueForKey( userinfo, "skin", tempstr );
+		s = Info_ValueForKey (userinfo, "skin");
+	}
+	else if (deathmatch_value && !teamplay->value && sv_xmas && sv_xmas->value)
+	{
+		static const char *xmas_ffa_skins[] = {
+			"male_thug/fxm fxm fxm",
+			"male_thug/snt snt snt",
+			"male_thug/elt elt elt",
+			"male_thug/fst fst fst",
+			"male_thug/win win win",
+			"male_runt/fxm fxm fxm",
+			"male_runt/elt elt elt",
+			"male_runt/fst fst fst",
+			"male_runt/snt snt snt",
+			"male_runt/sac sac sac",
+			"female_chick/slh slh slh",
+			"female_chick/elf elf elf",
+			"male_homer/sna sna sna",
+			"male_homer/001 pjs pjs",
+			"male_frosty/000 000 000",
+			"male_frosty/002 002 002",
+			"male_frosty/003 003 003",
+			"male_frosty/004 004 004",
+			"male_frosty/006 006 006",
+			"male_frosty/007 007 007",
+			"male_frosty/008 008 008"
+		};
+		const int skincount = (int)(sizeof(xmas_ffa_skins) / sizeof(xmas_ffa_skins[0]));
+		int idx, j, k;
+		const char *cur_skin = s;
+		const char *prev_skin = Info_ValueForKey (ent->client->pers.userinfo, "skin");
+
+		for (idx = 0; idx < skincount; idx++)
+		{
+			if (!Q_stricmp(cur_skin, xmas_ffa_skins[idx]))
+				break;
+		}
+		if (idx == skincount && prev_skin[0])
+		{
+			for (idx = 0; idx < skincount; idx++)
+			{
+				if (!Q_stricmp(prev_skin, xmas_ffa_skins[idx]))
+				{
+					cur_skin = xmas_ffa_skins[idx];
+					break;
+				}
+			}
+		}
+		if (idx == skincount)
+		{
+			idx = rand() % skincount;
+			for (k = 0; k < skincount; k++)
+			{
+				qboolean used = false;
+				const char *cand = xmas_ffa_skins[(idx + k) % skincount];
+				for (j = 1; j <= (int)maxclients->value; j++)
+				{
+					edict_t *other = &g_edicts[j];
+					if (other == ent || !other->client || !other->client->pers.connected)
+						continue;
+					if (!Q_stricmp(cand, Info_ValueForKey (other->client->pers.userinfo, "skin")))
+					{
+						used = true;
+						break;
+					}
+				}
+				cur_skin = cand;
+				if (!used)
+					break;
+			}
+		}
+		Info_SetValueForKey( userinfo, "skin", (char *)cur_skin );
 		s = Info_ValueForKey (userinfo, "skin");
 	}
 

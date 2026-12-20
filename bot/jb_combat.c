@@ -1748,7 +1748,7 @@ void JB_CombatMoveModifier(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *u
     {
         const char *wn = bot_ent->client->pers.weapon->pickup_name;
         if (!strcmp(wn, "Shotgun")) pref_dist = b->profile.dist_shotgun;
-        else if (!strcmp(wn, "FlameThrower")) pref_dist = 180.0f;
+        else if (!strcmp(wn, "FlameThrower") || !strcmp(wn, "FreezeThrower")) pref_dist = 180.0f;
         else if (!strcmp(wn, "Pipe") || !strcmp(wn, "Crowbar")) pref_dist = 48.0f;
         else if (!strcmp(wn, "Bazooka")) pref_dist = b->profile.dist_bazooka;
         else if (!strcmp(wn, "Heavy machinegun")) pref_dist = b->profile.dist_hmg;

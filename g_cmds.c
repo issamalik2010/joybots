@@ -214,7 +214,7 @@ void Cmd_Key_f (edict_t *ent, int who)
 	if (disable_curse)
 		return;
 
-	if (ent->client->pers.spectator == SPECTATING || ent->deadflag)
+	if (ent->client->pers.spectator == SPECTATING || ent->deadflag || (ent->kpx_frozen && sv_xmas && sv_xmas->value))
 		return;
 
 	// can't wave when ducked
@@ -247,8 +247,16 @@ void Cmd_Key_f (edict_t *ent, int who)
 			switch(who)
 			{
 				case 0:
-					voice_table = player_profanity_level2;
-					num_entries = NUM_PLAYER_PROFANITY_LEVEL2;
+					if (sv_xmas && sv_xmas->value)
+					{
+						voice_table = xmas_taunts;
+						num_entries = NUM_XMAS_TAUNTS;
+					}
+					else
+					{
+						voice_table = player_profanity_level2;
+						num_entries = NUM_PLAYER_PROFANITY_LEVEL2;
+					}
 					break;
 				case NEUTRAL:
 					if (rand() & 1)
@@ -309,8 +317,16 @@ void Cmd_Key_f (edict_t *ent, int who)
 			switch (who)
 			{
 				case 0:
-					voice_table = f_profanity_level2;
-					num_entries = F_NUM_PROFANITY_LEVEL2;
+					if (sv_xmas && sv_xmas->value)
+					{
+						voice_table = f_xmas_taunts;
+						num_entries = F_NUM_XMAS_TAUNTS;
+					}
+					else
+					{
+						voice_table = f_profanity_level2;
+						num_entries = F_NUM_PROFANITY_LEVEL2;
+					}
 					break;
 				case NEUTRAL:
 					voice_table = f_neutral_talk;
@@ -844,7 +860,7 @@ void Cmd_Use_f (edict_t *ent)
 				choice = 6;
 			else if (!Q_stricmp(s, "bazooka") || !strcmp(s, "7"))
 				choice = 7;
-			else if (!Q_stricmp(s, "flamethrower") || !strcmp(s, "8"))
+			else if (!Q_stricmp(s, "flamethrower") || !Q_stricmp(s, "freezethrower") || !strcmp(s, "8"))
 				choice = 8;
 			else if (!strcmp(s, "9"))
 				choice = 9;
@@ -873,7 +889,7 @@ void Cmd_Use_f (edict_t *ent)
 			vote = 6;
 		else if (!strcmp(s, "bazooka"))
 			vote = 7;
-		else if (!strcmp(s, "flamethrower"))
+		else if (!Q_stricmp(s, "flamethrower") || !Q_stricmp(s, "freezethrower"))
 			vote = 8;
 		else
 			return;
@@ -914,13 +930,13 @@ void Cmd_Use_f (edict_t *ent)
 		return;
 	}
 
-	if (ent->solid == SOLID_NOT || ent->deadflag)
+	if (ent->solid == SOLID_NOT || ent->deadflag || (ent->kpx_frozen && sv_xmas && sv_xmas->value))
 		return;
 
 	if (dm_realmode->value == 2 || dm_realmode->value == 3)
 	{
-		if (!strcmp(s, "pistol") || !strcmp(s, "shotgun") || !strcmp(s, "tommygun") || !strcmp(s, "heavy machinegun")
-			|| !strcmp(s, "grenade launcher") || !strcmp(s, "flamethrower"))
+		if (!Q_stricmp(s, "pistol") || !Q_stricmp(s, "shotgun") || !Q_stricmp(s, "tommygun") || !Q_stricmp(s, "heavy machinegun")
+			|| !Q_stricmp(s, "grenade launcher") || !Q_stricmp(s, "flamethrower") || !Q_stricmp(s, "freezethrower"))
 			s = "bazooka";
 	}
 
@@ -3703,7 +3719,22 @@ void ClientCommand (edict_t *ent)
 		Cmd_Help_f (ent, 0);
 		return;
 	}
-	else if (Q_stricmp (cmd, "invnext") == 0)
+
+	if (sv_xmas && sv_xmas->value && ent->kpx_frozen && !ent->deadflag)
+	{
+		if (Q_stricmp (cmd, "drop") == 0 || Q_stricmp (cmd, "give") == 0
+			|| Q_stricmp (cmd, "inven") == 0 || Q_stricmp (cmd, "invuse") == 0
+			|| Q_stricmp (cmd, "invdrop") == 0 || Q_stricmp (cmd, "invnext") == 0
+			|| Q_stricmp (cmd, "invprev") == 0 || Q_stricmp (cmd, "weapprev") == 0
+			|| Q_stricmp (cmd, "weapnext") == 0 || Q_stricmp (cmd, "weaplast") == 0
+			|| Q_stricmp (cmd, "+activate") == 0 || Q_stricmp (cmd, "holster") == 0
+			|| Q_stricmp (cmd, "flashlight") == 0 || Q_stricmp (cmd, "reload") == 0
+			|| Q_stricmp (cmd, "kill") == 0 || Q_stricmp (cmd, "gear_up") == 0
+			|| Q_stricmp (cmd, "gear_down") == 0 || Q_strncasecmp (cmd, "key", 3) == 0)
+			return;
+	}
+
+	if (Q_stricmp (cmd, "invnext") == 0)
 	{
 		SelectNextItem (ent, -1);
 		return;

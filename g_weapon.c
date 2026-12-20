@@ -562,7 +562,7 @@ bolt:
 
 						if (deathmatch_value && te_impact == TE_GUNSHOT)
 						{
-							te_impact = TE_GUNSHOT_VISIBLE;
+							te_impact = (sv_xmas && sv_xmas->value) ? TE_BLUEHYPERBLASTER : TE_GUNSHOT_VISIBLE;
 							ClipVelocity( aimdir, tr.plane.normal, dir, 1.5 );
 						}
 
@@ -1069,13 +1069,19 @@ void fire_grenade (edict_t *self, vec3_t start, vec3_t aimdir, int damage, int s
 	if (sv_no_weapon_rng && sv_no_weapon_rng->value)
 	{
 		VectorMA (grenade->velocity, 200.0f, up, grenade->velocity);
-		VectorSet (grenade->avelocity, 150, 0, 800);
+		if (sv_xmas && sv_xmas->value)
+			VectorSet (grenade->avelocity, 150, 0, 0);
+		else
+			VectorSet (grenade->avelocity, 150, 0, 800);
 	}
 	else
 	{
 		VectorMA (grenade->velocity, 200 + crandom() * 10.0, up, grenade->velocity);
 		VectorMA (grenade->velocity, crandom() * 10.0, right, grenade->velocity);
-		VectorSet (grenade->avelocity, 150*(-1 + 2*(rand()%2)), 150*crandom(), 800);
+		if (sv_xmas && sv_xmas->value)
+			VectorSet (grenade->avelocity, 150*crandom(), 150*crandom(), 0);
+		else
+			VectorSet (grenade->avelocity, 150*(-1 + 2*(rand()%2)), 150*crandom(), 800);
 	}
 	VectorCopy( dir, grenade->s.angles );
 
@@ -1086,7 +1092,8 @@ void fire_grenade (edict_t *self, vec3_t start, vec3_t aimdir, int damage, int s
 
 	grenade->clipmask = MASK_SHOT;
 	grenade->solid = SOLID_BBOX;
-	grenade->s.effects |= EF_GRENADE;
+	if (!(sv_xmas && sv_xmas->value))
+		grenade->s.effects |= EF_GRENADE;
 	VectorSet(grenade->mins, -1, -1, -1);
 	VectorSet(grenade->maxs, 1, 1, 1);
 	
@@ -1415,7 +1422,10 @@ void fire_rocket (edict_t *self, vec3_t start, vec3_t dir, int damage, int speed
 	rocket->movetype = MOVETYPE_FLYMISSILE;
 	rocket->clipmask = MASK_SHOT;
 	rocket->solid = SOLID_BBOX;
-	rocket->s.effects |= EF_ROCKET;
+	if (sv_xmas && sv_xmas->value)
+		rocket->s.effects |= EF_BLASTER;
+	else
+		rocket->s.effects |= EF_ROCKET;
 	VectorClear (rocket->mins);
 	VectorClear (rocket->maxs);
 	// JOSEPH 24-FEB-99
@@ -2341,7 +2351,10 @@ void FlameJunc_Think( edict_t *self )
 	{
 		// this function is used by target_flamethrower too but with less damage
 		if (self->owner && self->owner->classname && !strcmp(self->owner->classname, "target_flamethrower"))
+		{
 			T_RadiusDamage_Fire(self, self->owner, self->dmg, NULL, self->dmg_radius);
+			self->dmg_radius = 128;
+		}
 		else
 		{
 			float radius = self->dmg_radius;
@@ -2352,9 +2365,13 @@ void FlameJunc_Think( edict_t *self )
 				radius = 48.0f + age * 40.0f;
 				if (radius > 84.0f) radius = 84.0f;
 			}
+			else if (sv_xmas && sv_xmas->value && radius > 80.0f)
+			{
+				radius = 80.0f;
+			}
 			T_RadiusDamage(self, self->owner, self->dmg * (deathmatch_value ? 3 : 1), NULL, radius, MOD_FLAMETHROWER);
+			self->dmg_radius = (sv_xmas && sv_xmas->value) ? 80 : 128;
 		}
-		self->dmg_radius = 128;
 		self->biketime = level.time;
 	}
 
@@ -2421,7 +2438,7 @@ void FlameJunc_Think( edict_t *self )
 
 		self->acc = true;
 
-		if (tr.surface && strstr(tr.surface->name, "wood"))	// spawn some smoke
+		if (!(sv_xmas && sv_xmas->value) && tr.surface && strstr(tr.surface->name, "wood"))	// spawn some smoke
 		{
 			static vec3_t	last_pos;
 			static float	last_time;
@@ -2632,7 +2649,7 @@ skip_selfdamage:
 
 		tr = gi.trace (temp, mins, maxs, end, self, MASK_SHOT);	
 
-		if (tr.surface && strstr(tr.surface->name, "wood"))	// spawn some smoke
+		if (!(sv_xmas && sv_xmas->value) && tr.surface && strstr(tr.surface->name, "wood"))	// spawn some smoke
 		{
 			static vec3_t	last_pos;
 			static float	last_time;

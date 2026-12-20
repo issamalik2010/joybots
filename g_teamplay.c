@@ -23,6 +23,9 @@ void KPX_ApplyXmasMode (void)
 {
 	extern int manual_tagset;
 	qboolean xmas = (sv_xmas && sv_xmas->value) ? true : false;
+	gitem_t *flamethrower = FindItemByClassname ("weapon_flamethrower");
+	gitem_t *flametank = FindItemByClassname ("ammo_flametank");
+	gitem_t *bazooka = FindItemByClassname ("weapon_bazooka");
 	gitem_t *rockets = FindItemByClassname ("ammo_rockets");
 
 	if (!manual_tagset)
@@ -32,17 +35,47 @@ void KPX_ApplyXmasMode (void)
 	}
 	if (xmas)
 	{
+		if (flamethrower)
+		{
+			flamethrower->pickup_name = "FreezeThrower";
+			flamethrower->ammo = "Nitrous";
+		}
+		if (flametank)
+		{
+			flametank->pickup_name = "Nitrous";
+		}
+		if (bazooka)
+		{
+			bazooka->ammo = "Fairies";
+		}
 		if (rockets)
 		{
+			rockets->pickup_name = "Fairies";
+			rockets->quantity = 1;
 			rockets->pickup_sound = "world/pickups/fairy.wav";
-			rockets->world_model = "models/pu_icon/fairy/tris.md2";
+			rockets->world_model = "models/weapons/fairy/tris.md2";
 			rockets->icon = "/pics/h_fairy.tga";
 		}
 	}
 	else
 	{
+		if (flamethrower)
+		{
+			flamethrower->pickup_name = "FlameThrower";
+			flamethrower->ammo = "Gas";
+		}
+		if (flametank)
+		{
+			flametank->pickup_name = "Gas";
+		}
+		if (bazooka)
+		{
+			bazooka->ammo = "Rockets";
+		}
 		if (rockets)
 		{
+			rockets->pickup_name = "Rockets";
+			rockets->quantity = 5;
 			rockets->pickup_sound = "world/pickups/ammo.wav";
 			rockets->world_model = "models/pu_icon/rocket/tris.md2";
 			rockets->icon = "/pics/h_missle.tga";

@@ -217,7 +217,7 @@ void Start_Match ()
 	gi.dprintf("The match has begun!\n");
 
 	gi.WriteByte(svc_stufftext);
-	gi.WriteString((sv_xmas && sv_xmas->value) ? "play xmas/dingdong.wav\n" : "play world/pawnbuzz_out\n");
+	gi.WriteString((sv_xmas && sv_xmas->value) ? "play xmas/begin.wav\n" : "play world/pawnbuzz_out\n");
 	gi.multicast(vec3_origin, MULTICAST_ALL);
 }
 
@@ -227,6 +227,7 @@ void Start_Pub ()
 	edict_t		*self;
 	edict_t		*swapped[64];
 	int			i, j, nswapped;
+	const char	*start_msg = (sv_xmas && sv_xmas->value) ? "Let the Festivities Begin!" : "Let the fun begin!";
 
 	nswapped = KPX_MMBal_BetweenMatches (swapped, 64);
 
@@ -244,15 +245,15 @@ void Start_Pub ()
 			}
 		}
 		if (was_swapped && self->client->pers.team >= 1 && self->client->pers.team <= 2)
-			gi.centerprintf(self, "Auto-balanced to %s!\nLet the fun begin!", team_names[self->client->pers.team]);
+			gi.centerprintf(self, "Auto-balanced to %s!\n%s", team_names[self->client->pers.team], start_msg);
 		else
-			gi.centerprintf(self, "Let the fun begin!");
+			gi.centerprintf(self, "%s", start_msg);
 		self->client->resp.is_spawn = false;
 	}
-	gi.dprintf("Let the fun begin!\n");
+	gi.dprintf("%s\n", start_msg);
 
 	gi.WriteByte(svc_stufftext);
-	gi.WriteString((sv_xmas && sv_xmas->value) ? "play xmas/dingdong.wav\n" : "play world/pawnbuzz_out\n");
+	gi.WriteString((sv_xmas && sv_xmas->value) ? "play xmas/begin.wav\n" : "play world/pawnbuzz_out\n");
 	gi.multicast(vec3_origin, MULTICAST_ALL);
 }
 

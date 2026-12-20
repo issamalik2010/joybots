@@ -473,6 +473,84 @@ void ThrowDebris (edict_t *self, char *modelname, float speed, vec3_t origin)
 }
 // END JOSEPH
 
+/*
+=============
+GibGlassEntity
+
+Shatter a frozen player or entity into ice/glass chunks (Xmas 1.63 parity)
+=============
+*/
+void GibGlassEntity (edict_t *self, edict_t *inflictor, float damage)
+{
+	vec3_t	origin;
+	vec3_t	chunkorigin;
+	vec3_t	size;
+	int		count;
+
+	self->kpx_frozen = 0;
+	self->kpx_frozen_time = 0.0f;
+	self->kpx_frozen_drip = false;
+
+	// bmodel origins are (0 0 0), we need to adjust that here
+	VectorScale (self->size, 0.5f, size);
+	VectorAdd (self->absmin, size, origin);
+	VectorCopy (origin, self->s.origin);
+
+	self->takedamage = DAMAGE_NO;
+
+	if (inflictor && inflictor != self)
+	{
+		VectorSubtract (self->s.origin, inflictor->s.origin, self->velocity);
+		VectorNormalize (self->velocity);
+		VectorScale (self->velocity, 250.0f, self->velocity);
+	}
+	else
+	{
+		VectorSet (self->velocity, 0.0f, 0.0f, 150.0f);
+	}
+
+	// start chunks towards the center
+	VectorScale (size, 0.5f, size);
+
+	if (damage < 75.0f)
+		damage = 75.0f;
+
+	// big chunks
+	if (damage >= 100.0f)
+	{
+		count = (int)(damage / 100.0f);
+		if (count > 8)
+			count = 8;
+		while (count--)
+		{
+			chunkorigin[0] = origin[0] + crandom() * size[0];
+			chunkorigin[1] = origin[1] + crandom() * size[1];
+			chunkorigin[2] = origin[2] + crandom() * size[2];
+			ThrowDebris (self, "models/props/glass/glass1.md2", 1.0f, chunkorigin);
+		}
+	}
+
+	// small chunks
+	count = (int)(damage / 25.0f);
+	if (count < 3)
+		count = 3;
+	if (count > 16)
+		count = 16;
+
+	while (count--)
+	{
+		chunkorigin[0] = origin[0] + crandom() * size[0];
+		chunkorigin[1] = origin[1] + crandom() * size[1];
+		chunkorigin[2] = origin[2] + crandom() * size[2];
+		ThrowDebris (self, "models/props/glass/glass2.md2", 2.0f, chunkorigin);
+	}
+
+	gi.sound (self, CHAN_BODY, gi.soundindex ("world/glasbrk.wav"), 1, ATTN_NORM, 0);
+
+	if (!self->client)
+		G_FreeEdict (self);
+}
+
 // JOSEPH 5-JUN-99-B
 void ThrowDebris_stuff (edict_t *self, char *modelname, float speed, vec3_t origin)
 {
@@ -542,7 +620,7 @@ void BecomeExplosion1 (edict_t *self)
 			{
 				VectorCopy (self->s.origin, breakit->s.origin);
 				gi.linkentity(breakit);
-				gi.sound (breakit, CHAN_VOICE, gi.soundindex("world/explosion1.wav"), 1, ATTN_NORM, 0);
+				gi.sound (breakit, CHAN_VOICE, gi.soundindex((sv_xmas && sv_xmas->value) ? "world/explosion1a.wav" : "world/explosion1.wav"), 1, ATTN_NORM, 0);
 				breakit->think = G_FreeEdict;
 				breakit->nextthink = level.time + 5.0;
 			}

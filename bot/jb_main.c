@@ -1983,7 +1983,8 @@ static void jb_give_test_weapon(edict_t *bot_ent, const char *wname)
         { it = FindItem("Bazooka"); ammo = FindItem("Rockets"); }
     else if (!Q_stricmp(wname, "grenade") || !Q_stricmp(wname, "gl"))
         { it = FindItem("Grenade Launcher"); ammo = FindItem("Grenades"); }
-    else if (!Q_stricmp(wname, "flame") || !Q_stricmp(wname, "flamethrower"))
+    else if (!Q_stricmp(wname, "flame") || !Q_stricmp(wname, "flamethrower")
+        || !Q_stricmp(wname, "freeze") || !Q_stricmp(wname, "freezethrower"))
         { it = FindItem("FlameThrower"); ammo = FindItem("Gas"); }
 #endif
     else if (!Q_stricmp(wname, "next"))
@@ -1997,7 +1998,7 @@ static void jb_give_test_weapon(edict_t *bot_ent, const char *wname)
         else if (strstr(cur, "Heavy")) idx = 4;
         else if (strstr(cur, "Bazooka")) idx = 5;
         else if (strstr(cur, "Grenade")) idx = 6;
-        else if (strstr(cur, "Flame")) idx = 7;
+        else if (strstr(cur, "Flame") || strstr(cur, "Freeze")) idx = 7;
         jb_give_test_weapon(bot_ent, cycle[idx]);
         return;
     }

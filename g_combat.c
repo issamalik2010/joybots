@@ -780,7 +780,7 @@ void T_Damage (edict_t *targ, edict_t *inflictor, edict_t *attacker, vec3_t dir,
 			takeshield = take - takehealth;
 
 			// Ridah, make Flamethrower burn armor away faster than normal
-			if (mod == MOD_FLAMETHROWER)
+			if (mod == MOD_FLAMETHROWER || mod == MOD_FIRE)
 			{
 				if (takeshield < 1)
 					takeshield = 1;
@@ -860,7 +860,7 @@ void T_Damage (edict_t *targ, edict_t *inflictor, edict_t *attacker, vec3_t dir,
 			else
 				client->damage_flame += take*4;
 		}
-		else if (mod == MOD_FLAMETHROWER_CASH)
+		else if (mod == MOD_FLAMETHROWER_CASH || mod == MOD_FIRE)
 			client->damage_flame += take*4;
 		else
 			client->damage_blood += take;
@@ -873,7 +873,7 @@ void T_Damage (edict_t *targ, edict_t *inflictor, edict_t *attacker, vec3_t dir,
 // do the damage
 	if (take)
 	{
-		if (mod == MOD_FLAMETHROWER)
+		if (mod == MOD_FLAMETHROWER || mod == MOD_FIRE)
 		{
 		}
 		else
@@ -1602,7 +1602,7 @@ void T_DamageMDX (edict_t *targ, edict_t *inflictor, edict_t *attacker, vec3_t d
 		}
 		// END JOSEPH
 
-		if (mod == MOD_FLAMETHROWER)
+		if (mod == MOD_FLAMETHROWER || mod == MOD_FIRE)
 		{
 		}
 		else
@@ -1765,7 +1765,7 @@ void T_DamageMDX (edict_t *targ, edict_t *inflictor, edict_t *attacker, vec3_t d
 			else
 				client->damage_flame += take*4;
 		}
-		else if (mod == MOD_FLAMETHROWER_CASH)
+		else if (mod == MOD_FLAMETHROWER_CASH || mod == MOD_FIRE)
 			client->damage_flame += take*4;
 		else
 			client->damage_blood += take;
@@ -1998,7 +1998,7 @@ void T_RadiusDamage_Fire (edict_t *inflictor, edict_t *attacker, float damage, e
 	edict_t	*ent = NULL;
 	vec3_t	v;
 	vec3_t	dir;
-	int     mod = MOD_FLAMETHROWER;
+	int     mod = (sv_xmas && sv_xmas->value) ? MOD_FIRE : MOD_FLAMETHROWER;
 
 	while ((ent = findradius(ent, inflictor->s.origin, radius)) != NULL)
 	{
@@ -2022,7 +2022,7 @@ void T_RadiusDamage_Fire (edict_t *inflictor, edict_t *attacker, float damage, e
 
 				if (ent->health > 0 && (ent->svflags & SVF_MONSTER || ent->client))
 				{
-					T_Damage (ent, inflictor, attacker, vec3_origin, ent->s.origin, vec3_origin, points, points, 0, MOD_FLAMETHROWER);
+					T_Damage (ent, inflictor, attacker, vec3_origin, ent->s.origin, vec3_origin, points, points, 0, mod);
 				}
 			}
 		}

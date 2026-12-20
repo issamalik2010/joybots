@@ -905,3 +905,14 @@ voice_table_t blunt[] =
 	{NULL, "I never thanked you for dinner!",							"I never thanked you for dinner!",					"actors/female/blunt/funny6.wav",	0, {0,0,0,0,0}, 0, 0 , TT_NEGATIVE},
 		
 };
+
+// Xmas 1.63 taunts
+voice_table_t f_xmas_taunts[] =
+{
+	{NULL, "", "", "xmas/taunt/f1.wav", 0, {0,0,0,0,0}, 0, 0, TT_NONE},
+	{NULL, "", "", "xmas/taunt/f2.wav", 0, {0,0,0,0,0}, 0, 0, TT_NONE},
+	{NULL, "", "", "xmas/taunt/f3.wav", 0, {0,0,0,0,0}, 0, 0, TT_NONE},
+	{NULL, "", "", "xmas/taunt/f4.wav", 0, {0,0,0,0,0}, 0, 0, TT_NONE},
+	{NULL, "", "", "xmas/taunt/n1.wav", 0, {0,0,0,0,0}, 0, 0, TT_NONE},
+	{NULL, "", "", "xmas/taunt/n2.wav", 0, {0,0,0,0,0}, 0, 0, TT_NONE},
+};

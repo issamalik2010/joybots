@@ -148,9 +148,14 @@ static void KPX_AppendMotdBody (char *string, int *stringlength, int max_layout,
 
 	full_buf[0] = 0;
 	full_yofs += 10;
-	Com_sprintf (entry, sizeof(entry),
-		"xm %i yv %i dmstr 772 \"%s\" ",
-		-5 * (int)strlen (seperator), full_yofs + -60-49, seperator);
+	if (sv_xmas && sv_xmas->value)
+		Com_sprintf (entry, sizeof(entry),
+			"xm -98 yv %i picn /pics/xmas/separator.tga ",
+			full_yofs + -60-49);
+	else
+		Com_sprintf (entry, sizeof(entry),
+			"xm %i yv %i dmstr 772 \"%s\" ",
+			-5 * (int)strlen (seperator), full_yofs + -60-49, seperator);
 	j = (int)strlen (entry);
 	if (full_len + j < (int)sizeof(full_buf))
 	{
@@ -211,9 +216,14 @@ static void KPX_AppendMotdBody (char *string, int *stringlength, int max_layout,
 			full_yofs += line_step;
 		}
 		full_yofs += 10;
-		Com_sprintf (entry, sizeof(entry),
-			"xm %i yv %i dmstr 772 \"%s\" ",
-			-5 * (int)strlen (seperator), full_yofs + -60-49, seperator);
+		if (sv_xmas && sv_xmas->value)
+			Com_sprintf (entry, sizeof(entry),
+				"xm -98 yv %i picn /pics/xmas/separator.tga ",
+				full_yofs + -60-49);
+		else
+			Com_sprintf (entry, sizeof(entry),
+				"xm %i yv %i dmstr 772 \"%s\" ",
+				-5 * (int)strlen (seperator), full_yofs + -60-49, seperator);
 		j = (int)strlen (entry);
 		if (full_len + j < (int)sizeof(full_buf))
 		{
@@ -757,8 +767,20 @@ void BeginIntermission (edict_t *targ)
 
 	// play a music clip
 	gi.WriteByte(svc_stufftext);
-//	gi.WriteString(va("play world/cypress%i.wav\n", 2+(rand()%4)));
-	gi.WriteString("play world/cypress2\n");
+	if (sv_xmas && sv_xmas->value)
+	{
+		static int last_xmas_endmusic = 0;
+		int track;
+		do {
+			track = 1 + (rand() % 8);
+		} while (track == last_xmas_endmusic);
+		last_xmas_endmusic = track;
+		gi.WriteString(va("play xmas/endmusic%d.wav\n", track));
+	}
+	else
+	{
+		gi.WriteString("play world/cypress2\n");
+	}
 	gi.multicast(vec3_origin, MULTICAST_ALL);
 }
 
@@ -2477,7 +2499,7 @@ void G_SetStats (edict_t *ent)
 		item = NULL;
 	}
 
-	if ((item) && (item->pickup_name) && (((!strcmp(item->pickup_name, "Gas")))))
+	if ((item) && (item->pickup_name) && (!strcmp(item->pickup_name, "Gas") || !strcmp(item->pickup_name, "Nitrous")))
 	{
 		ent->client->ps.stats[STAT_CLIP] = -1;
 	}

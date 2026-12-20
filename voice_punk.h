@@ -223,3 +223,7 @@ extern voice_table_t player_whiskey[];
 extern voice_table_t player_50bucks[];
 extern voice_table_t kingpin[];
 
+// Xmas 1.63 taunts
+#define NUM_XMAS_TAUNTS	14
+extern voice_table_t xmas_taunts[];
+

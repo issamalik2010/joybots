@@ -745,7 +745,8 @@ void hurt_touch_fire (edict_t *self, edict_t *other, cplane_t *plane, csurface_t
 	else
 		dflags = 0;
 
-	T_Damage(other, other, other, vec3_origin, other->s.origin, vec3_origin, self->dmg, self->dmg, dflags, self->spawnflags & 32 ? MOD_FLAMETHROWER_CASH : MOD_FLAMETHROWER);
+	T_Damage(other, other, other, vec3_origin, other->s.origin, vec3_origin, self->dmg, self->dmg, dflags,
+		(self->spawnflags & 32) ? MOD_FLAMETHROWER_CASH : ((sv_xmas && sv_xmas->value) ? MOD_FIRE : MOD_FLAMETHROWER));
 	// JOSEPH 29-MAR-99
 	//gi.sound (other, CHAN_BODY, gi.soundindex ("misc/fhit3.wav"), 1, ATTN_NORM, 0);
 	// END JOSEPH

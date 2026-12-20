@@ -716,6 +716,7 @@ extern	int	snd_fry;
 
 #define MOD_FLAMETHROWER_CASH	50
 #define MOD_ELECTRIC_CASH		51
+#define MOD_FIRE				52
 
 #define MOD_FRIENDLY_FIRE	0x8000000
 
@@ -1055,6 +1056,7 @@ void ThrowClientHead (edict_t *self, int damage);
 edict_t *ThrowGib (edict_t *self, char *gibname, int damage, int type);
 // Ridah
 void GibEntity( edict_t *self, edict_t *inflictor, float damage );
+void GibGlassEntity( edict_t *self, edict_t *inflictor, float damage );
 void BecomeExplosion1(edict_t *self);
 // RAFAEL
 void ThrowHeadACID (edict_t *self, char *gibname, int damage, int type);

@@ -547,12 +547,6 @@ void EndDMLevel (void)
 
 done:
 	BeginIntermission (ent);
-	if (sv_xmas && sv_xmas->value)
-	{
-		gi.WriteByte (svc_stufftext);
-		gi.WriteString (va ("play xmas/endmusic%d.wav\n", 1 + (rand () % 8)));
-		gi.multicast (vec3_origin, MULTICAST_ALL);
-	}
 }
 
 /*
@@ -841,7 +835,8 @@ void G_RunFrame (void)
 					edict_t *trav=NULL;
 					float	damage=1;
 
-					T_Damage( ent, ent->onfireent, ent->onfireent, vec3_origin, ent->s.origin, vec3_origin, damage, 0, DAMAGE_NO_KNOCKBACK, MOD_FLAMETHROWER );
+					T_Damage( ent, ent->onfireent, ent->onfireent, vec3_origin, ent->s.origin, vec3_origin, damage, 0, DAMAGE_NO_KNOCKBACK,
+						(sv_xmas && sv_xmas->value) ? MOD_FIRE : MOD_FLAMETHROWER );
 
 					// make sure they are in the "catch_fire" motion
 					if (!deathmatch_value && (ent->health > 0) && ent->cast_info.catch_fire)

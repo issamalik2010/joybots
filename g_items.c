@@ -103,6 +103,19 @@ gitem_t	*FindItem (char *pickup_name)
 	int		i;
 	gitem_t	*it;
 
+	if (!pickup_name)
+		return NULL;
+
+	if (sv_xmas && sv_xmas->value)
+	{
+		if (!Q_stricmp(pickup_name, "FlameThrower"))
+			pickup_name = "FreezeThrower";
+		else if (!Q_stricmp(pickup_name, "Gas"))
+			pickup_name = "Nitrous";
+		else if (!Q_stricmp(pickup_name, "Rockets"))
+			pickup_name = "Fairies";
+	}
+
 	it = itemlist;
 	for (i=0 ; i<game.num_items ; i++, it++)
 	{
@@ -374,7 +387,12 @@ qboolean Pickup_Pack (edict_t *ent, edict_t *other)
 		other->client->pers.max_bullets = 300;
 	if (other->client->pers.max_shells < 200)
 		other->client->pers.max_shells = 200;
-	if (other->client->pers.max_rockets < 100)
+	if (sv_xmas && sv_xmas->value)
+	{
+		if (other->client->pers.max_rockets < 6)
+			other->client->pers.max_rockets = 6;
+	}
+	else if (other->client->pers.max_rockets < 100)
 		other->client->pers.max_rockets = 100;
 	if (other->client->pers.max_grenades < 15)
 		other->client->pers.max_grenades = 15;
@@ -1264,7 +1282,11 @@ void Touch_Item (edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf
 		if (ent->item->use)
 			other->client->pers.selected_item = other->client->ps.stats[STAT_SELECTED_ITEM] = ITEM_INDEX(ent->item);
 
-		gi.sound(other, CHAN_ITEM, gi.soundindex(ent->item->pickup_sound), 1, ATTN_NORM, 0);
+		// MH: don't clobber fairy pickup sound under sv_xmas
+		if (sv_xmas && sv_xmas->value && ent->item->tag == AMMO_ROCKETS)
+			gi.sound(other, CHAN_AUTO, gi.soundindex(ent->item->pickup_sound), 1, ATTN_NORM, 0);
+		else
+			gi.sound(other, CHAN_ITEM, gi.soundindex(ent->item->pickup_sound), 1, ATTN_NORM, 0);
 		JB_OnItemPickup (ent, other);
 	}
 

@@ -1815,3 +1815,22 @@ voice_table_t kingpin[]=
 	
 };
 
+// Xmas 1.63 taunts
+voice_table_t xmas_taunts[] =
+{
+	{NULL, "", "", "xmas/taunt/m1.wav",  0, {0,0,0,0,0}, 0, 0, TT_NONE},
+	{NULL, "", "", "xmas/taunt/m2.wav",  0, {0,0,0,0,0}, 0, 0, TT_NONE},
+	{NULL, "", "", "xmas/taunt/m3.wav",  0, {0,0,0,0,0}, 0, 0, TT_NONE},
+	{NULL, "", "", "xmas/taunt/m4.wav",  0, {0,0,0,0,0}, 0, 0, TT_NONE},
+	{NULL, "", "", "xmas/taunt/m5.wav",  0, {0,0,0,0,0}, 0, 0, TT_NONE},
+	{NULL, "", "", "xmas/taunt/m6.wav",  0, {0,0,0,0,0}, 0, 0, TT_NONE},
+	{NULL, "", "", "xmas/taunt/m7.wav",  0, {0,0,0,0,0}, 0, 0, TT_NONE},
+	{NULL, "", "", "xmas/taunt/m8.wav",  0, {0,0,0,0,0}, 0, 0, TT_NONE},
+	{NULL, "", "", "xmas/taunt/m9.wav",  0, {0,0,0,0,0}, 0, 0, TT_NONE},
+	{NULL, "", "", "xmas/taunt/m10.wav", 0, {0,0,0,0,0}, 0, 0, TT_NONE},
+	{NULL, "", "", "xmas/taunt/m11.wav", 0, {0,0,0,0,0}, 0, 0, TT_NONE},
+	{NULL, "", "", "xmas/taunt/m12.wav", 0, {0,0,0,0,0}, 0, 0, TT_NONE},
+	{NULL, "", "", "xmas/taunt/n1.wav",  0, {0,0,0,0,0}, 0, 0, TT_NONE},
+	{NULL, "", "", "xmas/taunt/n2.wav",  0, {0,0,0,0,0}, 0, 0, TT_NONE},
+};
+

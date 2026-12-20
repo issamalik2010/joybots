@@ -237,7 +237,7 @@ void target_explosion_explode (edict_t *self)
 		{
 			VectorCopy (self->s.origin, breakit->s.origin);
 			gi.linkentity(breakit);
-			gi.sound (breakit, CHAN_VOICE, gi.soundindex("world/explosion1.wav"), 1, ATTN_NORM, 0);
+			gi.sound (breakit, CHAN_VOICE, gi.soundindex((sv_xmas && sv_xmas->value) ? "world/explosion1a.wav" : "world/explosion1.wav"), 1, ATTN_NORM, 0);
 			breakit->think = G_FreeEdict;
 			breakit->nextthink = level.time + 5.0;
 		}

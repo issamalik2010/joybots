@@ -1268,7 +1268,7 @@ const char *JB_GetPersonaSkin(const jb_persona_t *p, int team)
             else if (p->skin_dm[0]) src = p->skin_dm;
         }
         if (src && !Q_strncasecmp(src, "female", 6))
-            return (team == 1) ? "female_chick/slh slh slh" : "female_chick/elf elf elf";
+            return (team == 1) ? "female_chick/slh slh fxm" : "female_chick/elf elf elf";
         if (src && !Q_strncasecmp(src, "male_runt", 9))
             return (team == 1) ? "male_runt/snt snt snt" : "male_runt/elt elt elt";
         return (team == 1) ? "male_thug/snt snt snt" : "male_thug/elt elt elt";

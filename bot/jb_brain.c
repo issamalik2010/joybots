@@ -2473,7 +2473,7 @@ static void jb_try_plan_denial_shot(edict_t *bot_ent, jb_bot_t *b)
     if (!bot_ent->client->pers.weapon || !bot_ent->client->pers.weapon->pickup_name)
         return;
     wn = bot_ent->client->pers.weapon->pickup_name;
-    if (!strcmp(wn, "Pipe") || !strcmp(wn, "Crowbar") || !strcmp(wn, "FlameThrower"))
+    if (!strcmp(wn, "Pipe") || !strcmp(wn, "Crowbar") || !strcmp(wn, "FlameThrower") || !strcmp(wn, "FreezeThrower"))
         return;
 
     my_team = bot_ent->client->pers.team;
@@ -5330,7 +5330,8 @@ void JB_BrainThink(edict_t *bot_ent, jb_bot_t *b, float dt, usercmd_t *ucmd)
         if (!bot_ent->client->pers.weapon || !bot_ent->client->pers.weapon->pickup_name ||
             !strcmp(bot_ent->client->pers.weapon->pickup_name, "Pipe") ||
             !strcmp(bot_ent->client->pers.weapon->pickup_name, "Crowbar") ||
-            !strcmp(bot_ent->client->pers.weapon->pickup_name, "FlameThrower"))
+            !strcmp(bot_ent->client->pers.weapon->pickup_name, "FlameThrower") ||
+            !strcmp(bot_ent->client->pers.weapon->pickup_name, "FreezeThrower"))
         {
             JB_CombatSelectWeapon(bot_ent, b, VectorDistance(bot_ent->s.origin, b->denial_pos));
         }

@@ -130,3 +130,7 @@ extern voice_table_t rc_f_grunting[];
 extern voice_table_t rc_lola[];
 
 extern voice_table_t blunt[];
+
+// Xmas 1.63 taunts
+#define F_NUM_XMAS_TAUNTS	6
+extern voice_table_t f_xmas_taunts[];

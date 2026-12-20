@@ -1136,6 +1136,8 @@ void SpawnEntities (char *mapname, char *entities, char *spawnpoint)
 	{
 		// make the Monkey Mod / KPX header image downloadable (with kpded2)
 		dlindex(KPX_GetServerVersion() ? "pics/mmod/kpx_logo.tga" : "pics/mm/mascot.tga");
+		if (sv_xmas && sv_xmas->value)
+			dlindex("pics/xmas/separator.tga");
 		if (teamplay->value)
 		{
 			// and the team indicators
@@ -1860,10 +1862,14 @@ void SP_worldspawn (edict_t *ent)
 	{
 		gi.modelindex ("models/weapons/fairy/tris.md2");
 		gi.modelindex ("models/weapons/v_rocket_launcher/shell_fairy.mdx");
+		gi.modelindex ("models/props/glass/glass1.md2");
+		gi.modelindex ("models/props/glass/glass2.md2");
 		gi.soundindex ("weapons/fairy_fly.wav");
 		gi.soundindex ("weapons/fairy_hit.wav");
 		gi.soundindex ("world/pickups/fairy.wav");
 		gi.soundindex ("world/drip_dual.wav");
+		gi.soundindex ("world/glasbrk.wav");
+		gi.soundindex ("world/explosion1a.wav");
 	}
 
 	// sexed sounds

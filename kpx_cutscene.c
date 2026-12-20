@@ -199,7 +199,8 @@ static void KPX_CutsceneRestoreWeaponModel (edict_t *ent)
 		for (i = 0; i < MAX_MODELPART_OBJECTS; i++)
 			cl->ps.model_parts[PART_BODY].skinnum[i] = 0;
 	}
-	else if (!strcmp (cl->pers.weapon->pickup_name, "FlameThrower"))
+	else if (!strcmp (cl->pers.weapon->pickup_name, "FlameThrower")
+		|| !strcmp (cl->pers.weapon->pickup_name, "FreezeThrower"))
 	{
 		cl->ps.num_parts++;
 		cl->ps.model_parts[PART_BODY].modelindex = gi.modelindex ("models/weapons/v_flamegun/hand.mdx");
@@ -214,7 +215,10 @@ static void KPX_CutsceneRestoreWeaponModel (edict_t *ent)
 			cl->ps.model_parts[PART_BODY].skinnum[i] = 0;
 
 		cl->ps.num_parts++;
-		cl->ps.model_parts[PART_LEGS].modelindex = gi.modelindex ("models/weapons/v_rocket_launcher/shell_a.mdx");
+		cl->ps.model_parts[PART_LEGS].modelindex = gi.modelindex (
+			(sv_xmas && sv_xmas->value)
+				? "models/weapons/v_rocket_launcher/shell_fairy.mdx"
+				: "models/weapons/v_rocket_launcher/shell_a.mdx");
 		for (i = 0; i < MAX_MODELPART_OBJECTS; i++)
 			cl->ps.model_parts[PART_LEGS].skinnum[i] = 0;
 

@@ -200,7 +200,8 @@ void ChangeClipIndex (edict_t *ent)
 		ent->client->clip_index = CLIP_SHOTGUN;
 	else if (!strcmp(ent->client->pers.weapon->pickup_name, "Tommygun"))
 		ent->client->clip_index = CLIP_TOMMYGUN;
-	else if (!strcmp(ent->client->pers.weapon->pickup_name, "FlameThrower"))
+	else if (!strcmp(ent->client->pers.weapon->pickup_name, "FlameThrower")
+		|| !strcmp(ent->client->pers.weapon->pickup_name, "FreezeThrower"))
 		ent->client->clip_index = CLIP_FLAMEGUN;
 	else if (!strcmp(ent->client->pers.weapon->pickup_name, "Bazooka"))
 		ent->client->clip_index = CLIP_ROCKETS;
@@ -228,7 +229,8 @@ int QweryClipIndex (gitem_t *item)
 		return CLIP_SHOTGUN;
 	else if (!strcmp(item->pickup_name, "Tommygun"))
 		return CLIP_TOMMYGUN;
-	else if (!strcmp(item->pickup_name, "FlameThrower"))
+	else if (!strcmp(item->pickup_name, "FlameThrower")
+		|| !strcmp(item->pickup_name, "FreezeThrower"))
 		return CLIP_FLAMEGUN;
 	else if (!strcmp(item->pickup_name, "Bazooka"))
 		return CLIP_ROCKETS;
@@ -465,7 +467,8 @@ void ChangeWeapon (edict_t *ent)
 		}
 		// END JOSEPH
 
-		else if (!strcmp(ent->client->pers.weapon->pickup_name, "FlameThrower"))
+		else if (!strcmp(ent->client->pers.weapon->pickup_name, "FlameThrower")
+			|| !strcmp(ent->client->pers.weapon->pickup_name, "FreezeThrower"))
 		{
 			ent->client->ps.num_parts++;
 			ent->client->ps.model_parts[PART_BODY].modelindex = gi.modelindex("models/weapons/v_flamegun/hand.mdx");
