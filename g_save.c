@@ -2,12 +2,6 @@
 #include "g_local.h"
 #include "bot/jb_bot.h"
 
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <dlfcn.h>
-#endif
-
 field_t fields[] = {
 	{"classname", FOFS(classname), F_LSTRING},
 	{"model", FOFS(model), F_LSTRING},
@@ -184,14 +178,13 @@ field_t fields[] = {
 
 	{"fogdensity2", STOFS(fogdensity2), F_FLOAT, FFL_SPAWNTEMP}, 
 	{"fogval2", STOFS(fogval2), F_VECTOR, FFL_SPAWNTEMP},
+	{"music", STOFS(music), F_LSTRING, FFL_SPAWNTEMP},
+	{"respawn_time", STOFS(respawn_time), F_FLOAT, FFL_SPAWNTEMP},
 
 
 	{0, 0, 0, 0}
 
 };
-
-
-char cmd_check[8];
 
 /*
 ============
@@ -235,7 +228,6 @@ void InitGame (void)
 	sv_rollangle = gi.cvar ("sv_rollangle", "0", 0);
 	sv_maxvelocity = gi.cvar ("sv_maxvelocity", "2000", 0);
 	sv_gravity = gi.cvar ("sv_gravity", "800", 0);
-	sv_reload_cancel = gi.cvar ("sv_reload_cancel", "1", 0);
 
 	// noset vars
 	dedicated = gi.cvar ("dedicated", "0", CVAR_NOSET);
@@ -272,23 +264,9 @@ void InitGame (void)
 	password = gi.cvar ("password", "", CVAR_USERINFO);
 	filterban = gi.cvar ("filterban", "1", 0);
 
-	antilag = gi.cvar("antilag", "1", CVAR_SERVERINFO);
 	props = gi.cvar("props", "0", 0);
-
+	shadows = gi.cvar("shadows", "1", 0);
 	bonus = gi.cvar("bonus", "0", 0);
-
-	if (kpded2 && (int)gi.cvar("sv_uptime", "0", 0)->value)
-	{
-		// kpded2's uptime status is enabled, so disable ours
-		starttime = 0;
-	}
-	else
-	{
-		char buf[20];
-		Com_sprintf(buf, sizeof(buf), "%d", time(NULL));
-		starttime = atoi(gi.cvar("starttime", buf, 0)->string);
-		gi.cvar("uptime", "", CVAR_SERVERINFO);
-	}
 
 	g_select_empty = gi.cvar ("g_select_empty", "0", CVAR_ARCHIVE);
 
@@ -315,10 +293,59 @@ void InitGame (void)
 	dm_locational_damage = gi.cvar ("dm_locational_damage", "0", 0);
 	dm_ragdoll_corpses = gi.cvar ("dm_ragdoll_corpses", "1", CVAR_SERVERINFO);
 	dm_gore = gi.cvar ("dm_gore", "1", CVAR_SERVERINFO);
+	dm_lightramp = gi.cvar ("dm_lightramp", "1", 0);
+	dm_cast_bum = gi.cvar ("dm_cast_bum", "1", 0);
+	dm_jumppad_lock = gi.cvar ("dm_jumppad_lock", "1", 0);
+	dm_modern_entities = gi.cvar ("dm_modern_entities", "1", 0);
+
+	// KPX General & Bagman gameplay/mapper cvars (contract #8)
+	sv_no_weapon_rng = gi.cvar ("sv_no_weapon_rng", "1", 0);
+	sv_melee_balance = gi.cvar ("sv_melee_balance", "1", 0);
+#ifdef KPX_ENABLE_VISUAL_ARMOR
+	sv_visual_armor = gi.cvar ("sv_visual_armor", "1", 0);
+#endif
+	sv_killer_armor = gi.cvar ("sv_killer_armor", "1", 0);
+	sv_killer_health = gi.cvar ("sv_killer_health", "1", 0);
+	sv_respawn_time = gi.cvar ("sv_respawn_time", "1.0", 0);
+	sv_item_timers = gi.cvar ("sv_item_timers", "1", 0);
+	sv_respawn_armor = gi.cvar ("sv_respawn_armor", "-1", 0);
+	sv_respawn_health = gi.cvar ("sv_respawn_health", "-1", 0);
+	sv_respawn_mods = gi.cvar ("sv_respawn_mods", "-1", 0);
+	sv_respawn_weapons = gi.cvar ("sv_respawn_weapons", "-1", 0);
+	sv_respawn_ammo = gi.cvar ("sv_respawn_ammo", "-1", 0);
+	sv_respawn_powerups = gi.cvar ("sv_respawn_powerups", "-1", 0);
+	sv_activate_range = gi.cvar ("sv_activate_range", "1", 0);
+	sv_stealth_doors = gi.cvar ("sv_stealth_doors", "1", 0);
+	sv_pull_doors = gi.cvar ("sv_pull_doors", "1", 0);
+	sv_auto_balance = gi.cvar ("sv_auto_balance", "1", 0);
+	KPX_MMBal_Init ();
+	g_weapon_cancel = gi.cvar ("g_weapon_cancel", "1", CVAR_SERVERINFO | CVAR_ARCHIVE);
+	sv_reload_cancel = gi.cvar ("sv_reload_cancel", g_weapon_cancel->value ? "1" : "0", CVAR_SERVERINFO);
+	g_weapon_cancel->modified = false;
+	sv_reload_cancel->modified = false;
+	sv_melee_cone = gi.cvar ("sv_melee_cone", "1", 0);
+	sv_flame_hit = gi.cvar ("sv_flame_hit", "1", 0);
+	sv_magmod_drop_invuln = gi.cvar ("sv_magmod_drop_invuln", "1", 0);
+	sv_persist_pistol_mods = gi.cvar ("sv_persist_pistol_mods", "1", 0);
+	g_props_model = gi.cvar ("g_props_model", "1", 0);
+	g_entity_scale = gi.cvar ("g_entity_scale", "1", 0);
+	sv_allow_dm_entities = gi.cvar ("sv_allow_dm_entities", "1", 0);
+	g_unrestricted_keys = gi.cvar ("g_unrestricted_keys", "1", 0);
+	sv_dm_cutscenes = gi.cvar ("sv_dm_cutscenes", "1", 0);
+	sv_dm_spawn_fix = gi.cvar ("sv_dm_spawn_fix", "1", 0);
+	cl_taunt_anim_fix = gi.cvar ("cl_taunt_anim_fix", "1", 0);
+	sv_fall_impact = gi.cvar ("sv_fall_impact", "1", 0);
+	bm_cash_transfer = gi.cvar ("bm_cash_transfer", "1", 0);
+	bm_cash_models = gi.cvar ("bm_cash_models", "1", 0);
+	bm_team_grenades = gi.cvar ("bm_team_grenades", "1", 0);
+	bm_cash_particles = gi.cvar ("bm_cash_particles", "1", 0);
+	bm_bag_return_near = gi.cvar ("bm_bag_return_near", "1", 0);
+	bm_bag_return_auto = gi.cvar ("bm_bag_return_auto", "1", 0);
+	cl_bm_winner = gi.cvar ("cl_bm_winner", "1", 0);
+	bm_team_softcoll = gi.cvar ("bm_team_softcoll", "1", 0);
+	sv_team_outline = gi.cvar ("sv_team_outline", "0", 0);
 
 	showlights =  gi.cvar ("showlights", "0", 0);
-
-	timescale = gi.cvar("timescale", "1.0", 0);
 
 	// speed hack fix
 	gi.cvar_set("sv_enforcetime", "1");
@@ -330,7 +357,8 @@ void InitGame (void)
 
 	g_cashspawndelay = gi.cvar("g_cashspawndelay", "5", CVAR_ARCHIVE|CVAR_LATCH);
 
-	dm_realmode = gi.cvar( "dm_realmode", "0", CVAR_LATCH|CVAR_SERVERINFO);
+	dm_realmode = gi.cvar( "dm_realmode", "0", CVAR_LATCH|CVAR_SERVERINFO|CVAR_NORELOAD);
+	instajump = gi.cvar("instajump", "700", dm_realmode->value == 3 ? CVAR_SERVERINFO : 0);
 	
 	g_mapcycle_file = gi.cvar( "g_mapcycle_file", "", 0);
 // Ridah, done.
@@ -370,79 +398,44 @@ void InitGame (void)
 	gi.cvar_set("deathmatch", "1");
 	gi.cvar_set("coop", "0");
 
-	i = proccess_ini_file();
-	if (i != OK)
-		gi.dprintf("Error opening comp ini file\n");
-	else
-		gi.dprintf("Processed comp.ini file\n");
+	// load config
+	LoadConfig();
 
-	if (!map_list_filename[0])
-		strcpy(map_list_filename, g_mapcycle_file->string);
-
-	if (map_list_filename[0])
-	{
-		i = read_map_file();
-		if (i != OK)
-			gi.dprintf("Error opening map list file (%s)\n", map_list_filename);
-		else
-			gi.dprintf("Processed map list file (%s)\n", map_list_filename);
-	}
-	if (!num_maps)
-		allow_map_voting = false;
-
-	cmd_check[0] = '\176';
-	for (i=1; i<7; i++)
-		cmd_check[i] = 'A'+(rand()%26)+(rand()&32);
+	cmd_check[0] = '\177';
+	for (i=1; i<3; i++)
+		cmd_check[i] = 'A'+(rand()%26);
 	cmd_check[i] = 0;
 
-	// load & initialize GeoIP library
-	if (!disable_geoip)
-	{
-#ifdef _WIN32
-		HINSTANCE libgeoip = LoadLibrary("GeoIP");
-#else
-		void *libgeoip = dlopen("libGeoIP.so.1", RTLD_LAZY|RTLD_LOCAL);
-#endif
-		if (libgeoip)
-		{
-			void* (*_GeoIP_new)(int flags);
-#ifdef _WIN32
-			*(void**)&_GeoIP_new = GetProcAddress(libgeoip, "GeoIP_new");
-			*(void**)&_GeoIP_delete = GetProcAddress(libgeoip, "GeoIP_delete");
-			*(void**)&_GeoIP_country_name_by_addr = GetProcAddress(libgeoip, "GeoIP_country_name_by_addr");
-#else
-			_GeoIP_new = dlsym(libgeoip, "GeoIP_new");
-			_GeoIP_delete = dlsym(libgeoip, "GeoIP_delete");
-			_GeoIP_country_name_by_addr = dlsym(libgeoip, "GeoIP_country_name_by_addr");
-#endif
-			geoip = _GeoIP_new(0);
-			if (!geoip)
-			{
-#ifdef _WIN32
-				FreeLibrary(libgeoip);
-#else
-				dlclose(libgeoip);
-#endif
-				gi.dprintf("Failed to load GeoIP database\n");
-			}
-			else
-				gi.dprintf("Loaded GeoIP database\n");
-		}
-	}
-
+	framerate = 10;
 	if (kpded2)
 	{
 		/*
 			enable kpded2 features:
+			GMF_CLIENTNOENTS - removes everything when spectating is disabled
 			GMF_CLIENTPOV - improved eyecam chase mode
 			GMF_CLIENTTEAM - team info in server browsers
-			GMF_CLIENTNOENTS - removes everything when spectating is disabled
+			GMF_VARIABLE_FPS - supports variable server FPS (sv_fps)
 			GMF_WANT_ALL_DISCONNECTS - cancelled connection notifications
+			GMF_WANT_COUNTRY - receive country info in ClientConnect
 		*/
-		char buf[10];
-		sprintf(buf, "%d", GMF_CLIENTPOV | GMF_CLIENTNOENTS | GMF_WANT_ALL_DISCONNECTS | (teamplay->value ? GMF_CLIENTTEAM : 0));
-		gi.cvar_forceset("g_features", buf);
+		gi.cvar_forceset("g_features", va("%d", GMF_CLIENTPOV | GMF_CLIENTNOENTS | GMF_WANT_ALL_DISCONNECTS
+			| GMF_WANT_COUNTRY | GMF_VARIABLE_FPS | (teamplay->value ? GMF_CLIENTTEAM : 0)));
+
+		if ((int)gi.cvar("sv_features", "", 0)->value & GMF_VARIABLE_FPS)
+			framerate = gi.cvar("sv_fps", "10", CVAR_LATCH)->value;
+
+		sv_antilag = gi.cvar("sv_antilag", NULL, 0);
 	}
+	else if (patched >= 11)
+	{
+		// enable variable FPS when hosted by a supporting patched client
+		cvar_t *sv_fps = gi.cvar("sv_fps", NULL, CVAR_LATCH);
+		if (sv_fps)
+			framerate = sv_fps->value;
+	}
+	frametime = 1.0 / framerate;
+	if (!sv_antilag)
+		gi.dprintf("Anti-lag is not available. Please use the latest kpded2 version for that.\n");
 
 	JB_InitGame();
 }

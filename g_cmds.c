@@ -1,9 +1,12 @@
 #include "g_local.h"
+#include "g_func.h"
 #include "m_player.h"
 #include "bot/jb_bot.h"
 
 #include "voice_punk.h"
 #include "voice_bitch.h"
+
+void ExitLevel(void);
 
 extern int manual_tagset;
 extern int team_startcash[2];
@@ -21,13 +24,14 @@ char votemap[32];
 #define WILLY		8
 #define MOKER		9
 #define HEILMAN		10
-
 #define BAMBI		11
 #define YOLANDA		12
 #define MONA		13
 #define LOLA		14
 #define BLUNT		15
 #define BETH		16
+
+#define NEUTRAL		17
 
 //------------------------------------------------------------------------------------
 
@@ -41,7 +45,8 @@ void Cmd_Spec_f (edict_t *self)
 	if (self->client->pers.spectator == SPECTATING)
 		return;
 
-	if (self->solid != SOLID_NOT) DropCash(self);
+	if (self->solid != SOLID_NOT)
+		DropCash(self);
 
 	if (teamplay->value && self->client->pers.team)
 		gi.bprintf (PRINT_HIGH, "%s left %s\n", self->client->pers.netname, team_names[self->client->pers.team]);
@@ -50,7 +55,7 @@ void Cmd_Spec_f (edict_t *self)
 
 	self->client->pers.team = 0;
 	self->client->pers.spectator = SPECTATING;
-	if (self->solid != SOLID_NOT)
+	if (self->solid != SOLID_NOT || self->deadflag)
 	{
 		// send effect
 		gi.WriteByte (svc_muzzleflash);
@@ -59,8 +64,9 @@ void Cmd_Spec_f (edict_t *self)
 		gi.multicast (self->s.origin, MULTICAST_PVS);
 
 		ClientBeginDeathmatch( self );
-		if (!self->client->showscores) Cmd_Score_f(self);
-		self->client->resp.scoreboard_frame = 0;
+		if (!self->client->showscores)
+			Cmd_Score_f(self);
+		self->client->resp.scoreboard_time = 0;
 	}
 }
 
@@ -70,66 +76,64 @@ void Cmd_Join_f (edict_t *self, char *teamcmd)
 	int	i;
 	char str1[MAX_QPATH], varteam[MAX_QPATH];
 
-	self->client->resp.check_idle = level.framenum;
+	self->client->pers.idle = 0;
 
 	if (!teamplay->value)
 	{
 		if (self->client->pers.spectator != SPECTATING)
 			return;
-		if (self->client->resp.switch_teams_frame && level.framenum < (self->client->resp.switch_teams_frame + 20))
+		if (level.time < self->client->resp.switch_teams_time)
 		{
-			cprintf(self, PRINT_HIGH, "Overflow protection: Unable to rejoin yet\n");
+			gi.cprintf(self, PRINT_HIGH, "Overflow protection: Unable to rejoin yet\n");
 			return;
 		}
-		self->client->resp.switch_teams_frame = level.framenum;
+		self->client->resp.switch_teams_time = level.time + 2;
 		self->client->pers.spectator = PLAYING;
 		ClientBeginDeathmatch( self );
 		return;
 	}
 
-	strcpy( varteam, teamcmd );
-
 	// search for the team-name
-
-	if (varteam[0])
+	if (teamcmd[0] && strlen(teamcmd) < sizeof(varteam))
 	{
+		strcpy(varteam, teamcmd);
+		kp_strlwr(varteam);
 		for (i=1; team_names[i]; i++)
 		{
 			strcpy(str1, team_names[i]);
 			kp_strlwr(str1);
-			kp_strlwr(varteam);
 
 			if (strstr( str1, varteam ) == str1)
 			{	// found a match
 
 				if (self->client->pers.team == i)
 				{
-					cprintf( self, PRINT_HIGH, "Already a member of %s\n", team_names[i] );
+					gi.cprintf( self, PRINT_HIGH, "Already a member of %s\n", team_names[i] );
 				}
 				else
 				{
-					if (self->client->resp.switch_teams_frame && level.framenum < (self->client->resp.switch_teams_frame + 20))
+					if (level.time < self->client->resp.switch_teams_time)
 					{
-						cprintf(self, PRINT_HIGH, "Overflow protection: Unable to change team yet\n");
+						gi.cprintf(self, PRINT_HIGH, "Overflow protection: Unable to change team yet\n");
 						return;
 					}
-					self->client->resp.switch_teams_frame = level.framenum;
+					self->client->resp.switch_teams_time = level.time + 2;
 
 					if (self->client->pers.team)
 						Cmd_Spec_f (self);
 
 					if (!Teamplay_ValidateJoinTeam( self, i ))
 					{
-						cprintf( self, PRINT_HIGH, "Unable to join %s\n", team_names[i] );
+						gi.cprintf( self, PRINT_HIGH, "Unable to join %s\n", team_names[i] );
 					}
 				}
 
 				return;
 			}
 		}
-
-		cprintf( self, PRINT_HIGH, "Un-matched team: %s\n", varteam );
 	}
+
+	gi.cprintf(self, PRINT_HIGH, "Unknown team\n");
 }
 
 //--------------------------------------------------------
@@ -139,7 +143,7 @@ void Cmd_GearUp_f (edict_t *self)
 
 	if (!self->vehicle_index)
 	{
-		cprintf( self, PRINT_HIGH, "You aren't in a vehicle, can't change gears.\n");
+		gi.cprintf( self, PRINT_HIGH, "You aren't in a vehicle, can't change gears.\n");
 		return;
 	}
 
@@ -157,7 +161,7 @@ void Cmd_GearDown_f (edict_t *self)
 
 	if (!self->vehicle_index)
 	{
-		cprintf( self, PRINT_HIGH, "You aren't in a vehicle, can't change gears.\n");
+		gi.cprintf( self, PRINT_HIGH, "You aren't in a vehicle, can't change gears.\n");
 		return;
 	}
 
@@ -183,42 +187,178 @@ edict_t	*GetKeyEnt( edict_t *ent )
 	VectorCopy( ent->s.origin, start );
 	start[2] += ent->viewheight;
 
-	if (deathmatch_value)
-		VectorMA( start, 4000, dir, end );
-	else
-		VectorMA( start, 384, dir, end );
+	VectorMA( start, 1200, dir, end );
 
 	tr = gi.trace( start, NULL, NULL, end, ent, MASK_SHOT );
 
-	if ((tr.fraction < 1) && ((deathmatch_value && tr.ent->client) || (tr.ent->svflags & SVF_MONSTER)))
-	{
+	if ((tr.fraction < 1) && tr.ent->client)
 		return tr.ent;
-	}
 
 	return NULL;
 }
 // END JOSEPH
 
-void Cmd_Wave_f (edict_t *ent, edict_t *other, int who);
-
 void Cmd_Key_f (edict_t *ent, int who)
 {
 	edict_t *key_ent;
+	voice_table_t *voice_table;
+	int num_entries = 0;
 
-	if (disable_curse) return;
-
-	if (ent->client->pers.spectator == SPECTATING) return;
-	
-	if (level.speaktime > level.time)
+	if (disable_curse)
 		return;
-	
-	if (unlimited_curse) key_ent = NULL;
-	else if (!(key_ent = GetKeyEnt(ent))) return;
 
-	Cmd_Wave_f( ent, key_ent, who );
+	if (ent->client->pers.spectator == SPECTATING || ent->deadflag)
+		return;
 
-	if (unlimited_curse)
-		level.speaktime = level.time + 7;
+	// can't wave when ducked
+	if (ent->client->ps.pmove.pm_flags & PMF_DUCKED)
+		return;
+
+	// nor when under water
+	if (ent->waterlevel == 3)
+		return;
+
+	// nor when moving
+	if (ent->velocity[0] || ent->velocity[1])
+		return;
+
+	if (ent->last_talk_time > (level.time - 5))
+		return;
+
+	key_ent = ent->solid ? GetKeyEnt(ent) : NULL;
+	if (!key_ent && (!unlimited_curse || (!ent->solid && level.last_talk_time > level.time - 3)))
+		return;
+
+	// neutral chat with teammates
+	if (!who && ent->client->team && key_ent && key_ent->client->team == ent->client->team)
+		who = NEUTRAL;
+
+	// say something
+	{
+		if (ent->gender == GENDER_MALE)
+		{
+			switch(who)
+			{
+				case 0:
+					voice_table = player_profanity_level2;
+					num_entries = NUM_PLAYER_PROFANITY_LEVEL2;
+					break;
+				case NEUTRAL:
+					if (rand() & 1)
+					{
+						voice_table = neutral_talk_player;
+						num_entries = NUM_NEUTRAL_TALK_PLAYER;
+					}
+					else
+					{
+						voice_table = neutral_talk;
+						num_entries = NUM_NEUTRAL_TALK;
+					}
+					break;
+				case KINGPIN:
+					voice_table = kingpin_random;
+					num_entries = NUM_KINGPIN_RANDOM;
+					break;
+				case LEROY:
+					voice_table = leroy_random;
+					num_entries = NUM_LEROY_RANDOM;
+					break;
+				case MJ:
+					voice_table = mj_random;
+					num_entries = NUM_MJ_RANDOM;
+					break;
+				case MOMO:
+					voice_table = momo_random;
+					num_entries = NUM_MOMO_RANDOM;
+					break;
+				case LAMONT:
+					voice_table = lamont_random;
+					num_entries = NUM_LAMONT_RANDOM;
+					break;
+				case JESUS:
+					voice_table = jesus_random;
+					num_entries = NUM_JESUS_RANDOM;
+					break;
+				case TYRONE:
+					voice_table = tyrone_random;
+					num_entries = NUM_TYRONE_RANDOM;
+					break;
+				case WILLY:
+					voice_table = willy_random;
+					num_entries = NUM_WILLY_RANDOM;
+					break;
+				case MOKER:
+					voice_table = moker_random;
+					num_entries = NUM_MOKER_RANDOM;
+					break;
+				case HEILMAN:
+					voice_table = heilman_random;
+					num_entries = NUM_HEILMAN_RANDOM;
+					break;
+			}
+		}
+		else if (ent->gender == GENDER_FEMALE)
+		{
+			switch (who)
+			{
+				case 0:
+					voice_table = f_profanity_level2;
+					num_entries = F_NUM_PROFANITY_LEVEL2;
+					break;
+				case NEUTRAL:
+					voice_table = f_neutral_talk;
+					num_entries = F_NUM_NEUTRAL_TALK;
+					break;
+				case BAMBI:
+					voice_table = bambi_random;
+					num_entries = F_NUM_BAMBI_RANDOM;
+					break;
+				case YOLANDA:
+					voice_table = yolanda_random;
+					num_entries = F_NUM_YOLANDA_RANDOM;
+					break;
+				case MONA:
+					voice_table = mona_random;
+					num_entries = F_NUM_MONA_RANDOM;
+					break;
+				case LOLA:
+					voice_table = lola_random;
+					num_entries = F_NUM_LOLA_RANDOM;
+					break;
+				case BLUNT:
+					voice_table = blunt_random;
+					num_entries = F_NUM_BLUNT_RANDOM;
+					break;
+				case BETH:
+					voice_table = beth_random;
+					num_entries = F_NUM_BETH_RANDOM;
+					break;
+			}
+		}
+		if (num_entries)
+		{
+			int n;
+			if (who > 0 && gi.argc() > 1)
+			{
+				n = atoi(gi.argv(1));
+				if (n < 1 || n > num_entries)
+				{
+					gi.cprintf(ent, PRINT_HIGH, "Invalid %s taunt number, valid range: 1 - %d\n", gi.argv(0), num_entries);
+					return;
+				}
+				n--;
+			}
+			else
+			{
+random:
+				n = rand() % num_entries;
+			}
+			Voice_Specific(ent, key_ent, voice_table, n);
+		}
+	}
+
+	if (!cl_taunt_anim_fix || cl_taunt_anim_fix->value)
+		ent->client->taunted = true;
 }
 
 //-------------------------------------------------------------------------
@@ -307,13 +447,12 @@ void SelectNextItem (edict_t *ent, int itflags)
 
 	if (ent->client->showscores == SCORE_MAP_VOTE)
 	{
-		if (level.framenum >= (ent->client->resp.scoreboard_frame + 2))
-		{
-			ent->client->mapvote++;
-			if (ent->client->mapvote == num_vote_set+1)
-				ent->client->mapvote = 1;
-			ent->client->resp.scoreboard_frame = 0;
-		}
+		if (vote_winner)
+			return;
+		ent->client->mapvote++;
+		if (ent->client->mapvote == num_vote_set + 1)
+			ent->client->mapvote = 1;
+		ent->client->resp.scoreboard_time = 0;
 		return;
 	}
 
@@ -342,13 +481,12 @@ void SelectPrevItem (edict_t *ent, int itflags)
 
 	if (ent->client->showscores == SCORE_MAP_VOTE)
 	{
-		if (level.framenum >= (ent->client->resp.scoreboard_frame + 2))
-		{
-			ent->client->mapvote--;
-			if (ent->client->mapvote < 1)
-				ent->client->mapvote = num_vote_set;
-			ent->client->resp.scoreboard_frame = 0;
-		}
+		if (vote_winner)
+			return;
+		ent->client->mapvote--;
+		if (ent->client->mapvote < 1)
+			ent->client->mapvote = num_vote_set;
+		ent->client->resp.scoreboard_time = 0;
 		return;
 	}
 
@@ -372,7 +510,7 @@ void ValidateSelectedItem (edict_t *ent)
 	if (cl->pers.inventory[cl->pers.selected_item])
 		return;		// valid
 
-	SelectNextItem (ent, -1);
+//	SelectNextItem (ent, -1);
 }
 
 /*
@@ -396,7 +534,7 @@ void Cmd_Give_f (edict_t *ent)
 
 	if (deathmatch_value && !sv_cheats->value)
 	{
-		cprintf (ent, PRINT_HIGH, "You must run the server with '+set cheats 1' to enable this command.\n");
+		gi.cprintf (ent, PRINT_HIGH, "You must run the server with '+set cheats 1' to enable this command.\n");
 		return;
 	}
 
@@ -527,14 +665,14 @@ void Cmd_Give_f (edict_t *ent)
 		it = FindItem (name);
 		if (!it)
 		{
-			cprintf (ent, PRINT_HIGH, "not a valid item\n");
+			gi.cprintf (ent, PRINT_HIGH, "not a valid item\n");
 			return;
 		}
 	}
 
 	if (!it->pickup)
 	{
-		cprintf (ent, PRINT_HIGH, "non-pickup item\n");
+		gi.cprintf (ent, PRINT_HIGH, "non-pickup item\n");
 		return;
 	}
 
@@ -580,7 +718,7 @@ void Cmd_God_f (edict_t *ent)
 
 	if (deathmatch_value && !sv_cheats->value)
 	{
-		cprintf (ent, PRINT_HIGH, "You must run the server with '+set cheats 1' to enable this command.\n");
+		gi.cprintf (ent, PRINT_HIGH, "You must run the server with '+set cheats 1' to enable this command.\n");
 		return;
 	}
 
@@ -590,7 +728,7 @@ void Cmd_God_f (edict_t *ent)
 	else
 		msg = "Immortal ON\n";
 
-	cprintf (ent, PRINT_HIGH, msg);
+	gi.cprintf (ent, PRINT_HIGH, msg);
 }
 
 
@@ -612,7 +750,7 @@ void Cmd_Notarget_f (edict_t *ent)
 
 	if (deathmatch_value && !sv_cheats->value)
 	{
-		cprintf (ent, PRINT_HIGH, "You must run the server with '+set cheats 1' to enable this command.\n");
+		gi.cprintf (ent, PRINT_HIGH, "You must run the server with '+set cheats 1' to enable this command.\n");
 		return;
 	}
 
@@ -622,7 +760,7 @@ void Cmd_Notarget_f (edict_t *ent)
 	else
 		msg = "notarget ON\n";
 
-	cprintf (ent, PRINT_HIGH, msg);
+	gi.cprintf (ent, PRINT_HIGH, msg);
 }
 
 
@@ -642,7 +780,7 @@ void Cmd_Noclip_f (edict_t *ent)
 
 	if (deathmatch_value && !sv_cheats->value)
 	{
-		cprintf (ent, PRINT_HIGH, "You must run the server with '+set cheats 1' to enable this command.\n");
+		gi.cprintf (ent, PRINT_HIGH, "You must run the server with '+set cheats 1' to enable this command.\n");
 		return;
 	}
 
@@ -657,7 +795,7 @@ void Cmd_Noclip_f (edict_t *ent)
 		msg = "noclip ON\n";
 	}
 
-	cprintf (ent, PRINT_HIGH, msg);
+	gi.cprintf (ent, PRINT_HIGH, msg);
 }
 
 
@@ -709,36 +847,37 @@ void Cmd_Use_f (edict_t *ent)
 		return;
 	}
 
-    if (ent->client->showscores == SCORE_MAP_VOTE)  // next map vote menu
+	if (ent->client->showscores == SCORE_MAP_VOTE)  // next map vote menu
 	{
-		if (s && level.framenum >= (ent->client->resp.scoreboard_frame + 2))
+		int vote;
+		if (vote_winner || !s)
+			return;
+		if (!strcmp(s, "pipe"))
+			vote = 1;
+		else if (!strcmp(s, "pistol"))
+			vote = 2;
+		else if (!strcmp(s, "shotgun"))
+			vote = 3;
+		else if (!strcmp(s, "tommygun"))
+			vote = 4;
+		else if (!strcmp(s, "heavy machinegun"))
+			vote = 5;
+		else if (!strcmp(s, "grenade launcher"))
+			vote = 6;
+		else if (!strcmp(s, "bazooka"))
+			vote = 7;
+		else if (!strcmp(s, "flamethrower"))
+			vote = 8;
+		else
+			return;
+		if (vote <= num_vote_set && ent->client->mapvote != vote)
 		{
-			int vote=0;
-			if (!strcmp(s, "pipe"))
-				vote = 1;
-			if (!strcmp(s, "pistol"))
-				vote = 2;
-			if (!strcmp(s, "shotgun"))
-				vote = 3;
-			if (!strcmp(s, "tommygun"))
-				vote = 4;
-			if (!strcmp(s, "heavy machinegun"))
-				vote = 5;
-			if (!strcmp(s, "grenade launcher"))
-				vote = 6;
-			if (!strcmp(s, "bazooka"))
-				vote = 7;
-			if (!strcmp(s, "flamethrower"))
-				vote = 8;
-			if (vote > 0 && vote <= num_vote_set)
-			{
-				ent->client->mapvote = vote;
-				ent->client->resp.scoreboard_frame = 0;
-			}
+			ent->client->mapvote = vote;
+			ent->client->resp.scoreboard_time = 0;
 		}
 		return;
 	}
-			
+
 	if (ent->client->showscores == SCORE_REJOIN) // restores players frags, time, etc after they disconnect
 	{
 		if (s)
@@ -755,13 +894,9 @@ void Cmd_Use_f (edict_t *ent)
 		if (s)
 		{
 			if (!strcmp(s, "pipe"))
-			{	// Kings
 				Cmd_Join_f( ent, team_names[1] );
-			}
 			else if (!strcmp(s, "pistol"))
-			{	// Pins
 				Cmd_Join_f( ent, team_names[2] );
-			}
 		}
 		return;
 	}
@@ -772,17 +907,25 @@ void Cmd_Use_f (edict_t *ent)
 		return;
 	}
 
-	if (ent->solid == SOLID_NOT) return;
+	if (ent->solid == SOLID_NOT || ent->deadflag)
+		return;
+
+	if (dm_realmode->value == 2 || dm_realmode->value == 3)
+	{
+		if (!strcmp(s, "pistol") || !strcmp(s, "shotgun") || !strcmp(s, "tommygun") || !strcmp(s, "heavy machinegun")
+			|| !strcmp(s, "grenade launcher") || !strcmp(s, "flamethrower"))
+			s = "bazooka";
+	}
 
 	it = FindItem (s);
 	if (!it)
 	{
-		cprintf (ent, PRINT_HIGH, "not a valid item: %s\n", s);
+		gi.cprintf (ent, PRINT_HIGH, "not a valid item: %s\n", s);
 		return;
 	}
 	if (!it->use)
 	{
-		cprintf (ent, PRINT_HIGH, "Item is not usable.\n");
+		gi.cprintf (ent, PRINT_HIGH, "Item is not usable.\n");
 		return;
 	}
 
@@ -790,25 +933,35 @@ void Cmd_Use_f (edict_t *ent)
 	if (!ent->client->pers.inventory[index])
 	{
 		
-		if (strcmp (it->pickup_name, "Pistol") == 0)
+		if (strcmp (it->pickup_name, "Pipe") == 0)
+		{
+			it = FindItem ("Crowbar");
+			index = ITEM_INDEX(it);
+			if (!ent->client->pers.inventory[index])
+			{
+				gi.cprintf (ent, PRINT_HIGH, "Out of item: %s\n", s);
+				return;
+			}
+		}
+		else if (strcmp (it->pickup_name, "Pistol") == 0)
 		{
 		//	gi.dprintf ("silencer_shots: %d\n", ent->client->pers.silencer_shots);
 			if (!ent->client->pers.silencer_shots)
 			{
-				cprintf (ent, PRINT_HIGH, "Out of item: %s\n", s);
+				gi.cprintf (ent, PRINT_HIGH, "Out of item: %s\n", s);
 				return;
 			}
 			it = FindItem ("SPistol");
 			index = ITEM_INDEX (it);
 			if (!ent->client->pers.inventory[index])
 			{
-				cprintf (ent, PRINT_HIGH, "Out of item: %s\n", s);
+				gi.cprintf (ent, PRINT_HIGH, "Out of item: %s\n", s);
 				return;
 			}
 		}
 		else 
 		{
-			cprintf (ent, PRINT_HIGH, "Out of item: %s\n", s);
+			gi.cprintf (ent, PRINT_HIGH, "Out of item: %s\n", s);
 			return;
 		}
 	}
@@ -835,18 +988,31 @@ void Cmd_Drop_f (edict_t *ent)
 	gitem_t		*it;
 	char		*s;
 
-	if (ent->solid == SOLID_NOT) return;
+	if (ent->solid == SOLID_NOT || ent->deadflag)
+		return;
 
 	s = gi.args();
+
+	if (!Q_stricmp (s, "cash"))
+	{
+		if (((int)(dmflags->value) & DF_DROP_CASH) && ent->client->pers.currentcash)
+		{
+			edict_t *cash = Drop_Item(ent, FindItemByClassname ((bm_cash_models && bm_cash_models->value) ? KPX_CashItemName (ent->client->pers.currentcash) : "item_cashroll"));
+			cash->currentcash = ent->client->pers.currentcash;
+			ent->client->pers.currentcash = 0;
+		}
+		return;
+	}
+
 	it = FindItem (s);
 	if (!it)
 	{
-		cprintf (ent, PRINT_HIGH, "not a valid item: %s\n", s);
+		gi.cprintf (ent, PRINT_HIGH, "not a valid item: %s\n", s);
 		return;
 	}
 	if (!it->drop)
 	{
-		cprintf (ent, PRINT_HIGH, "Item is not dropable.\n");
+		gi.cprintf (ent, PRINT_HIGH, "Item is not dropable.\n");
 		return;
 	}
 
@@ -859,7 +1025,7 @@ void Cmd_Drop_f (edict_t *ent)
 
 			if (!ent->client->pers.silencer_shots)
 			{
-				cprintf (ent, PRINT_HIGH, "Out of item: %s\n", s);
+				gi.cprintf (ent, PRINT_HIGH, "Out of item: %s\n", s);
 				return;
 			}
 			
@@ -867,13 +1033,13 @@ void Cmd_Drop_f (edict_t *ent)
 			index = ITEM_INDEX (it);
 			if (!ent->client->pers.inventory[index])
 			{
-				cprintf (ent, PRINT_HIGH, "Out of item: %s\n", s);
+				gi.cprintf (ent, PRINT_HIGH, "Out of item: %s\n", s);
 				return;
 			}
 		}
 		else 
 		{
-			cprintf (ent, PRINT_HIGH, "Out of item: %s\n", s);
+			gi.cprintf (ent, PRINT_HIGH, "Out of item: %s\n", s);
 			return;
 		}
 	}
@@ -891,6 +1057,9 @@ void Cmd_Inven_f (edict_t *ent)
 {
 	int			i;
 	gclient_t	*cl;
+
+	if (ent->solid == SOLID_NOT || ent->deadflag || dm_realmode->value == 3)
+		return;
 
 	cl = ent->client;
 
@@ -927,18 +1096,21 @@ void Cmd_InvUse_f (edict_t *ent)
 		return;
 	}
 
+	if (ent->solid == SOLID_NOT || ent->deadflag)
+		return;
+
 	ValidateSelectedItem (ent);
 
 	if (ent->client->pers.selected_item == -1)
 	{
-		cprintf (ent, PRINT_HIGH, "No item to use.\n");
+		gi.cprintf (ent, PRINT_HIGH, "No item to use.\n");
 		return;
 	}
 
 	it = &itemlist[ent->client->pers.selected_item];
 	if (!it->use)
 	{
-		cprintf (ent, PRINT_HIGH, "Item is not usable.\n");
+		gi.cprintf (ent, PRINT_HIGH, "Item is not usable.\n");
 		return;
 	}
 	it->use (ent, it);
@@ -953,30 +1125,27 @@ void Cmd_WeapPrev_f (edict_t *ent)
 {
 	gclient_t	*cl;
 	int			i, index;
-	gitem_t		*it;
+	gitem_t		*it, *newweapon;
 	int			selected_weapon;
 
 	cl = ent->client;
-
-	if (cl->pers.spectator == SPECTATING)
-		return;
-
-	if (ent->movetype == MOVETYPE_NOCLIP)
-		return;
 
 	if (!cl->pers.weapon)
 		return;
 
 	// Ridah, if already changing weapons, start from the next weapon, for faster cycling
-	if (ent->client->weaponstate == WEAPON_DROPPING)
+	if (cl->weaponstate == WEAPON_DROPPING)
 		selected_weapon = ITEM_INDEX(cl->newweapon);
 	else
 		selected_weapon = ITEM_INDEX(cl->pers.weapon);
 
-	// scan  for the next valid one
-	for (i=1 ; i<=MAX_ITEMS ; i++)
+	newweapon = cl->newweapon;
+
+	// scan for the next valid one
+	for (i=1 ; i<MAX_ITEMS ; i++)
 	{
-		index = (selected_weapon + i)%MAX_ITEMS;
+		index = (selected_weapon + MAX_ITEMS - i) % MAX_ITEMS;
+
 		if (!cl->pers.inventory[index])
 			continue;
 		it = &itemlist[index];
@@ -984,22 +1153,22 @@ void Cmd_WeapPrev_f (edict_t *ent)
 			continue;
 		if (! (it->flags & IT_WEAPON) )
 			continue;
-		if (selected_weapon == ITEM_INDEX(it) && cl->newweapon)
+
+		it->use (ent, it);
+		if (cl->newweapon != newweapon)
 		{
+			it = cl->newweapon;
 			// Ridah, show the current weapon on the hud, for easy scrolling
-			if (deathmatch_value && !strstr(cl->newweapon->icon, "pipe"))
+			if (!strstr(it->icon, "pipe"))
 			{
-				it = cl->newweapon;
-				ent->client->ps.stats[STAT_PICKUP_ICON] = gi.imageindex(it->icon);
-				ent->client->ps.stats[STAT_PICKUP_STRING] = KPX_CS_ITEMS()+ITEM_INDEX(it);
-				ent->client->pickup_msg_time = level.time + 5.5;
+				cl->ps.stats[STAT_PICKUP_ICON] = gi.imageindex(it->icon);
+				cl->ps.stats[STAT_PICKUP_STRING] = KPX_CS_ITEMS() + ITEM_INDEX(it);
+				cl->pickup_msg_time = level.time + 5.5;
 			}
+			else
+				cl->pickup_msg_time = 0;
 
 			return;	// successful
-		}
-		else
-		{
-			it->use (ent, it);
 		}
 	}
 }
@@ -1025,27 +1194,73 @@ qboolean infront_angle_activate (vec3_t selfang, vec3_t selforg, vec3_t otherorg
 // END JOSEPH
 
 // JOSEPH 21-SEP-98
+static qboolean KPX_IsClosedBidirRotatingDoor (edict_t *target)
+{
+	edict_t	*master, *e;
+
+	if (!target || !target->inuse || !target->classname)
+		return false;
+	if (strcmp (target->classname, "func_door_rotating") != 0)
+		return false;
+	master = ((target->flags & FL_TEAMSLAVE) && target->teammaster) ? target->teammaster : target;
+	if (!master || !master->inuse)
+		return false;
+	if (master->key != 0)
+		return false;
+	if (master->moveinfo.state != STATE_BOTTOM)
+		return false;
+	for (e = master; e; e = e->teamchain)
+	{
+		if (e->classname && strcmp (e->classname, "func_door_rotating") == 0
+			&& e->style == 0 && !(e->spawnflags & DOOR_START_OPEN))
+			return true;
+	}
+	return false;
+}
+
+static qboolean KPX_IsDoorEntity (edict_t *target)
+{
+	if (!target || !target->inuse || !target->classname)
+		return false;
+	return (strcmp (target->classname, "func_door") == 0
+		|| strcmp (target->classname, "func_door_rotating") == 0);
+}
+
+void KPX_ClearDoorHold (edict_t *ent)
+{
+	if (!ent || !ent->client)
+		return;
+	ent->client->kpx_door_hold_ent = NULL;
+	ent->client->kpx_door_hold_start = 0.0f;
+	ent->client->kpx_activate_held = false;
+}
+
+void KPX_UpdateDoorHold (edict_t *ent)
+{
+	/* Legacy hold-to-pull delay removed: pull-open is now activate+back (sv_pull_doors),
+	 * and holding +activate performs silent 4x-slower door opening (sv_stealth_doors). */
+	(void)ent;
+}
+
 void Cmd_Activate_f (edict_t *ent)
 {
 	edict_t		*trav, *best;
 	float		best_dist=9999, this_dist;
 
-	if (ent->client->showscores == SCORE_REJOIN) return;
+	if (ent->client->showscores == SCORE_REJOIN)
+		return;
 
 	if (ent->movetype == MOVETYPE_NOCLIP)
 	{
 		if (ent->client->pers.spectator == SPECTATING && (level.modeset == PUBLIC || level.modeset == MATCH))
 		{
-			if (level.modeset == MATCH && no_spec->value && !ent->client->pers.admin && !ent->client->pers.rconx[0]) return;
+			if (level.modeset == MATCH && no_spec->value && !ent->client->pers.admin && !ent->client->pers.rconx[0])
+				return;
 			if (maxclients->value > 1)
 			{
 				if (!ent->client->chase_target)
 				{
-					ent->client->chasemode = EYECAM_CHASE;  // snap
-					ent->client->chase_frame = level.framenum;
 					ChaseStart(ent);
-					if (ent->client->chase_target)
-						ent->client->showscores = NO_SCOREBOARD;
 				}
 				else	// disable it
 				{
@@ -1110,6 +1325,99 @@ void Cmd_Activate_f (edict_t *ent)
 		}
 	}
 
+	// KPX bm_cash_transfer: activating an alive teammate transfers carried cash up to max carry
+	if (bm_cash_transfer && bm_cash_transfer->value && deathmatch_value && (int)teamplay->value == 1 &&
+		ent->client->pers.team && (ent->client->pers.currentcash > 0 || ent->client->pers.bagcash > 0))
+	{
+		float	xfer_dist = (sv_activate_range && sv_activate_range->value) ? 56.0f : (float)(DREWACTIVATEDISTANCE * 2);
+		vec3_t	eye, fwd, dest;
+		trace_t	tr;
+		edict_t	*mate = NULL;
+
+		VectorCopy (ent->s.origin, eye);
+		eye[2] += ent->viewheight;
+		AngleVectors (ent->client->v_angle, fwd, NULL, NULL);
+		VectorMA (eye, xfer_dist + 16.0f, fwd, dest);
+
+		tr = gi.trace (eye, vec3_origin, vec3_origin, dest, ent, MASK_SHOT);
+		if (tr.ent && tr.ent->inuse && tr.ent->client && tr.ent != ent &&
+			tr.ent->health > 0 && tr.ent->solid != SOLID_NOT &&
+			tr.ent->client->pers.team == ent->client->pers.team)
+		{
+			mate = tr.ent;
+		}
+		else
+		{
+			int		ci;
+			float	best_d = xfer_dist + 24.0f;
+
+			for (ci = 1; ci <= (int)maxclients->value; ci++)
+			{
+				edict_t	*cand = &g_edicts[ci];
+				vec3_t	cpos, cdir;
+				float	cd;
+
+				if (!cand->inuse || cand == ent || !cand->client || cand->health <= 0 || cand->solid == SOLID_NOT)
+					continue;
+				if (cand->client->pers.team != ent->client->pers.team)
+					continue;
+
+				VectorCopy (cand->s.origin, cpos);
+				cpos[2] += cand->viewheight * 0.5f;
+				VectorSubtract (cpos, eye, cdir);
+				cd = VectorNormalize (cdir);
+				if (cd > best_d)
+					continue;
+				if (cd > 24.0f && DotProduct (fwd, cdir) < 0.80f)
+					continue;
+
+				tr = gi.trace (eye, NULL, NULL, cpos, ent, MASK_SOLID);
+				if (tr.fraction < 1.0f && tr.ent != cand)
+					continue;
+
+				best_d = cd;
+				mate = cand;
+			}
+		}
+
+		if (mate)
+		{
+			int	cash_xfer = 0, bag_xfer = 0, total_xfer;
+
+			if (ent->client->pers.currentcash > 0 && mate->client->pers.currentcash < MAX_CASH_PLAYER)
+			{
+				int space = MAX_CASH_PLAYER - mate->client->pers.currentcash;
+				cash_xfer = (ent->client->pers.currentcash < space) ? ent->client->pers.currentcash : space;
+				ent->client->pers.currentcash -= cash_xfer;
+				mate->client->pers.currentcash += cash_xfer;
+			}
+
+			if (ent->client->pers.bagcash > 0 && mate->client->pers.bagcash < MAX_BAGCASH_PLAYER)
+			{
+				int space = MAX_BAGCASH_PLAYER - mate->client->pers.bagcash;
+				bag_xfer = (ent->client->pers.bagcash < space) ? ent->client->pers.bagcash : space;
+				ent->client->pers.bagcash -= bag_xfer;
+				mate->client->pers.bagcash += bag_xfer;
+				if (bag_xfer > 0 && ent->client->kpx_bag_source_team)
+					mate->client->kpx_bag_source_team = ent->client->kpx_bag_source_team;
+				if (ent->client->pers.bagcash <= 0)
+					ent->client->kpx_bag_source_team = 0;
+			}
+
+			total_xfer = cash_xfer + bag_xfer;
+			if (total_xfer > 0)
+			{
+				mate->client->ps.stats[STAT_CASH_PICKUP] = total_xfer;
+				mate->client->bonus_alpha = 0.25f;
+				mate->client->bonus_alpha_color = 2;
+				gi.sound (mate, CHAN_ITEM, gi.soundindex ("world/pickups/cash.wav"), 1, ATTN_NORM, 0);
+				gi.cprintf (ent, PRINT_HIGH, "Gave $%i to %s\n", total_xfer, mate->client->pers.netname);
+				gi.cprintf (mate, PRINT_HIGH, "Received $%i from %s\n", total_xfer, ent->client->pers.netname);
+				return;
+			}
+		}
+	}
+
 	// JOSEPH 11-MAY-99
 	// find a usable brush entity and tag it as such
 	{
@@ -1119,13 +1427,33 @@ void Cmd_Activate_f (edict_t *ent)
 		vec3_t		dir, neworigin, endorg;	
 		float       topdistance;
 		int			directtarget;
+		float		act_dist = (sv_activate_range && sv_activate_range->value)
+						? 56.0f
+						: (float)(DREWACTIVATEDISTANCE * (1 + (deathmatch_value != 0)));
 
 		target = NULL;
 		toptarget = NULL;
 		topdistance = 10000;
 		directtarget = 0;
 
-		while (((target = findradius(target, ent->s.origin, DREWACTIVATEDISTANCE * (1 + (deathmatch_value != 0)))) || toptarget) && !directtarget)
+		/* Direct crosshair trace first so wide/tall double-doors and pull-open while backing up never miss findradius */
+		VectorCopy (ent->s.origin, neworigin);
+		neworigin[2] += ent->viewheight;
+		AngleVectors (ent->client->ps.viewangles, dir, NULL, NULL);
+		VectorMA (neworigin, act_dist, dir, dest);
+		trace = gi.trace (neworigin, vec3_origin, vec3_origin, dest, ent, MASK_SOLID);
+		if (trace.fraction < 1.0f && trace.ent
+			&& (trace.ent->activate_flags & ACTIVATE_GENERAL)
+			&& (!trace.ent->targetname || trace.ent->key == -1))
+		{
+			directtarget = 1;
+			toptarget = trace.ent;
+			if (KPX_IsDoorEntity (toptarget) && toptarget->team && toptarget->teammaster)
+				toptarget = toptarget->teammaster;
+			goto startyourtriggers;
+		}
+
+		while (((target = findradius(target, ent->s.origin, act_dist)) || toptarget) && !directtarget)
 		{
 			if (!target)
 				goto startyourtriggers;
@@ -1138,7 +1466,7 @@ void Cmd_Activate_f (edict_t *ent)
 			neworigin[2] += ent->viewheight;
 			
 			AngleVectors( ent->client->ps.viewangles, dir, NULL, NULL );
-			VectorMA (neworigin, DREWACTIVATEDISTANCE * (1 + (deathmatch_value != 0)), dir, dest);
+			VectorMA (neworigin, act_dist, dir, dest);
 
 			trace = gi.trace (neworigin, vec3_origin, vec3_origin, dest, ent, MASK_SOLID);
 			
@@ -1196,7 +1524,7 @@ void Cmd_Activate_f (edict_t *ent)
 			tr = gi.trace(neworigin, NULL, NULL, endorg, ent, MASK_SOLID);
 
 			// Ridah, added this since it's frustrating hitting the switches in deathmatch
-			if (!deathmatch_value || (!Q_stricmp(target->classname, "func_button") && !Q_stricmp(target->target, "safe2")))
+			if (!deathmatch_value || (!Q_stricmp(target->classname, "func_button") && target->target && !Q_stricmp(target->target, "safe2")))
 			if (tr.ent != target)
 				continue;
 
@@ -1344,6 +1672,28 @@ startyourtriggers:
 			// END JOSEPH			
 
 			// we have a valid one so lets flag it
+			if (KPX_IsDoorEntity (target))
+			{
+				edict_t *master = ((target->flags & FL_TEAMSLAVE) && target->teammaster) ? target->teammaster : target;
+				if ((master->moveinfo.state == STATE_UP || master->moveinfo.state == STATE_DOWN)
+					&& KPX_DoorGrabMidSwing (master, ent))
+				{
+					target = NULL;
+					break;
+				}
+				master->activate_flags &= ~(ACTIVATE_PULL_OPEN | ACTIVATE_STEALTH_OPEN);
+				if (sv_pull_doors && sv_pull_doors->value
+					&& KPX_IsClosedBidirRotatingDoor (master)
+					&& ent->client->kpx_last_forwardmove < 0)
+				{
+					master->activate_flags |= ACTIVATE_PULL_OPEN;
+				}
+				if (sv_stealth_doors && sv_stealth_doors->value)
+					master->activate_flags |= ACTIVATE_STEALTH_OPEN;
+				master->activate_flags |= ACTIVATE_AND_OPEN;
+				target = master;
+				break;
+			}
 			target->activate_flags |= ACTIVATE_AND_OPEN;
 			break;
 		}
@@ -1364,6 +1714,9 @@ void Cmd_Reload_f (edict_t *ent)
 {
 	gclient_t	*cl;
 
+	if (dm_realmode->value == 2 || dm_realmode->value == 3)
+		return;
+
 	cl = ent->client;
 	
 	if (!cl->pers.weapon)
@@ -1379,9 +1732,6 @@ void Cmd_Reload_f (edict_t *ent)
 	if (!ent->client->pers.inventory[ent->client->ammo_index])
 		return;
 
-	if (dm_realmode->value == 2)
-		return;
-
 	ent->client->reload_weapon = true;
 }
 // END 01-11-99
@@ -1389,7 +1739,7 @@ void Cmd_Reload_f (edict_t *ent)
 
 void Cmd_Holster_f (edict_t *ent)
 {
-	cprintf (ent, PRINT_HIGH, "no holstering\n");
+	gi.cprintf (ent, PRINT_HIGH, "no holstering\n");
 }
 
 // JOSEPH 29-DEC-98
@@ -1402,10 +1752,21 @@ void Cmd_Hud_f (edict_t *ent)
 
 void Cmd_Flashlight_f (edict_t *ent)
 {
+	if (ent->solid == SOLID_NOT || ent->deadflag)
+		return;
+
 	if (!ent->client->flashlight && ent->client->pers.inventory[ITEM_INDEX(FindItem("Flashlight"))])
-		ent->client->flashlight = true;
-	else
-		ent->client->flashlight = false;
+	{
+		ent->client->flashlight = G_Spawn();
+		ent->client->flashlight->s.renderfx |= RF_BEAM;
+		ent->client->flashlight->s.effects |= EF_FLASHLIGHT;
+		Think_FlashLight(ent);
+	}
+	else if (ent->client->flashlight)
+	{
+		G_FreeEdict(ent->client->flashlight);
+		ent->client->flashlight = NULL;
+	}
 }
 
 
@@ -1418,34 +1779,26 @@ void Cmd_WeapNext_f (edict_t *ent)
 {
 	gclient_t	*cl;
 	int			i, index;
-	gitem_t		*it;
+	gitem_t		*it, *newweapon;
 	int			selected_weapon;
 
 	cl = ent->client;
-
-	if (cl->pers.spectator == SPECTATING)
-		return;
-
-	if (ent->movetype == MOVETYPE_NOCLIP)
-		return;
 
 	if (!cl->pers.weapon)
 		return;
 
 	// Ridah, if already changing weapons, start from the next weapon, for faster cycling
-	if (ent->client->weaponstate == WEAPON_DROPPING)
-	{
+	if (cl->weaponstate == WEAPON_DROPPING)
 		selected_weapon = ITEM_INDEX(cl->newweapon);
-	}
 	else
-	{
 		selected_weapon = ITEM_INDEX(cl->pers.weapon);
-	}
 
-	// scan  for the next valid one
-	for (i=1 ; i<=MAX_ITEMS ; i++)
+	newweapon = cl->newweapon;
+
+	// scan for the next valid one
+	for (i=1 ; i<MAX_ITEMS ; i++)
 	{
-		index = (selected_weapon + MAX_ITEMS - i)%MAX_ITEMS;
+		index = (selected_weapon + i) % MAX_ITEMS;
 		
 		if (!cl->pers.inventory[index])
 			continue;
@@ -1454,22 +1807,22 @@ void Cmd_WeapNext_f (edict_t *ent)
 			continue;
 		if (! (it->flags & IT_WEAPON) )
 			continue;
-		if (selected_weapon == ITEM_INDEX(it) && cl->newweapon)
+
+		it->use (ent, it);
+		if (cl->newweapon != newweapon)
 		{
+			it = cl->newweapon;
 			// Ridah, show the current weapon on the hud, for easy scrolling
-			if (deathmatch_value && !strstr(cl->newweapon->icon, "pipe"))
+			if (!strstr(it->icon, "pipe"))
 			{
-				it = cl->newweapon;
-				ent->client->ps.stats[STAT_PICKUP_ICON] = gi.imageindex(it->icon);
-				ent->client->ps.stats[STAT_PICKUP_STRING] = KPX_CS_ITEMS()+ITEM_INDEX(it);
-				ent->client->pickup_msg_time = level.time + 5.5;
+				cl->ps.stats[STAT_PICKUP_ICON] = gi.imageindex(it->icon);
+				cl->ps.stats[STAT_PICKUP_STRING] = KPX_CS_ITEMS() + ITEM_INDEX(it);
+				cl->pickup_msg_time = level.time + 5.5;
 			}
+			else
+				cl->pickup_msg_time = 0;
 
 			return;	// successful
-		}
-		else
-		{
-			it->use (ent, it);
 		}
 	}
 }
@@ -1483,18 +1836,14 @@ void Cmd_WeapLast_f (edict_t *ent)
 {
 	gclient_t	*cl;
 	int			index;
-	gitem_t		*it;
+	gitem_t		*it, *newweapon;
 
 	cl = ent->client;
 
-	if (cl->pers.spectator == SPECTATING)
-		return;
-
-	if (ent->movetype == MOVETYPE_NOCLIP)
-		return;
-
 	if (!cl->pers.weapon || !cl->pers.lastweapon)
 		return;
+
+	newweapon = cl->newweapon;
 
 	index = ITEM_INDEX(cl->pers.lastweapon);
 	if (!cl->pers.inventory[index])
@@ -1506,15 +1855,19 @@ void Cmd_WeapLast_f (edict_t *ent)
 		return;
 
 	it->use (ent, it);
-
-	// Ridah, show the current weapon on the hud, for easy scrolling
-	if (deathmatch_value && !strstr(it->icon, "pipe"))
+	if (cl->newweapon != newweapon && cl->newweapon)
 	{
-		ent->client->ps.stats[STAT_PICKUP_ICON] = gi.imageindex(it->icon);
-		ent->client->ps.stats[STAT_PICKUP_STRING] = KPX_CS_ITEMS()+ITEM_INDEX(it);
-		ent->client->pickup_msg_time = level.time + 5.5;
+		it = cl->newweapon;
+		// Ridah, show the current weapon on the hud, for easy scrolling
+		if (!strstr(it->icon, "pipe"))
+		{
+			cl->ps.stats[STAT_PICKUP_ICON] = gi.imageindex(it->icon);
+			cl->ps.stats[STAT_PICKUP_STRING] = KPX_CS_ITEMS() + ITEM_INDEX(it);
+			cl->pickup_msg_time = level.time + 5.5;
+		}
+		else
+			cl->pickup_msg_time = 0;
 	}
-
 }
 
 /*
@@ -1526,29 +1879,29 @@ void Cmd_InvDrop_f (edict_t *ent)
 {
 	gitem_t		*it;
 	int		index;
-	char		*s;
 
-	s = gi.args();
+	if (ent->solid == SOLID_NOT || ent->deadflag)
+		return;
 
 	ValidateSelectedItem (ent);
 
 	if (ent->client->pers.selected_item == -1)
 	{
-		cprintf (ent, PRINT_HIGH, "No item to drop.\n");
+		gi.cprintf (ent, PRINT_HIGH, "No item to drop.\n");
 		return;
 	}
 
 	it = &itemlist[ent->client->pers.selected_item];
 	if (!it->drop)
 	{
-		cprintf (ent, PRINT_HIGH, "Item is not dropable.\n");
+		gi.cprintf (ent, PRINT_HIGH, "Item is not dropable.\n");
 		return;
 	}
 
 	index = ITEM_INDEX(it);
 	if (!ent->client->pers.inventory[index])
 	{
-		cprintf (ent, PRINT_HIGH, "Out of item: %s\n", s);
+		gi.cprintf (ent, PRINT_HIGH, "Out of item: %s\n", it->pickup_name);
 		return;
 	}
 
@@ -1563,7 +1916,7 @@ Cmd_Kill_f
 void Cmd_Kill_f (edict_t *ent)
 {
 	if (ent->solid != SOLID_NOT)
-		cprintf (ent, PRINT_HIGH, "no suiciding!\n");
+		gi.cprintf (ent, PRINT_HIGH, "no suiciding!\n");
 }
 
 /*
@@ -1575,6 +1928,81 @@ void Cmd_PutAway_f (edict_t *ent)
 {
 	ent->client->showscores = NO_SCOREBOARD;
 	ent->client->showinventory = false;
+}
+
+static void FormatPlayerVersion (const edict_t *player_ent, char *out, size_t out_sz)
+{
+	const gclient_t *c;
+	const char *ver_s, *kpx_pos = NULL;
+
+	if (!out || !out_sz)
+		return;
+	out[0] = 0;
+	if (!player_ent || !player_ent->client)
+		return;
+	c = player_ent->client;
+
+	if (JB_IsBot (player_ent)
+		|| (c->pers.netname[0] && (((unsigned char)c->pers.netname[0] & 0x7f) == '+')
+			&& !strcmp (c->pers.ip, "127.0.0.1:0")))
+	{
+		Com_sprintf (out, (int)out_sz, "JB 1.0");
+		return;
+	}
+
+	ver_s = Info_ValueForKey ((char *)c->pers.userinfo, "ver");
+	if (ver_s && ver_s[0])
+	{
+		const char *p;
+		for (p = ver_s; p[0] && p[1] && p[2]; p++)
+		{
+			if ((p[0] == 'k' || p[0] == 'K')
+				&& (p[1] == 'p' || p[1] == 'P')
+				&& (p[2] == 'x' || p[2] == 'X'))
+			{
+				kpx_pos = p + 3;
+				break;
+			}
+		}
+	}
+
+	if (kpx_pos != NULL || c->kpx_client || c->pers.version >= 122)
+	{
+		if (kpx_pos && kpx_pos[0])
+		{
+			char clean[20];
+			size_t n = 0;
+			const char *p = kpx_pos;
+			if (*p == 'v' || *p == 'V' || *p == ' ' || *p == '-' || *p == '_')
+				p++;
+			while (*p && n + 1 < sizeof(clean))
+			{
+				if (p[0] == '-' && (p[1] == 'b' || p[1] == 'B') && (p[2] == 'e' || p[2] == 'E')
+					&& (p[3] == 't' || p[3] == 'T') && (p[4] == 'a' || p[4] == 'A') && p[5] == '.')
+				{
+					clean[n++] = 'b';
+					p += 6;
+					continue;
+				}
+				if ((unsigned char)*p > ' ' && (unsigned char)*p < 127)
+					clean[n++] = *p;
+				p++;
+			}
+			clean[n] = 0;
+			if (clean[0])
+			{
+				Com_sprintf (out, (int)out_sz, "KPX %s", clean);
+				return;
+			}
+		}
+		Com_sprintf (out, (int)out_sz, "KPX");
+		return;
+	}
+
+	if (c->pers.patched > 0)
+		Com_sprintf (out, (int)out_sz, "%.2fp%d", c->pers.version / 100.0, c->pers.patched);
+	else
+		Com_sprintf (out, (int)out_sz, "%.2f", c->pers.version / 100.0);
 }
 
 /*
@@ -1589,127 +2017,23 @@ void Cmd_Players_f (edict_t *ent)
 
 	count = 0;
 
-	cprintf(ent, PRINT_HIGH, "num score ping name            lastmsg country\n"
-		"--- ----- ---- --------------- ------- ---------------------\n");
+	gi.cprintf(ent, PRINT_HIGH, "num score ping name            version     country\n"
+		"--- ----- ---- --------------- ----------- ---------------------\n");
 	for (a=1; a<=maxclients->value; a++)
 	{
 		gclient_t *c = g_edicts[a].client;
-		if (c && (g_edicts[a].inuse || (c->pers.connected && (kpded2 || curtime-c->pers.lastpacket < 120000))))
+		if (g_edicts[a].inuse || (c->pers.connected && (kpded2 || c->pers.nocontact < 120)))
 		{
-			char buf[16];
-			sprintf(buf, g_edicts[a].inuse ? "%d" : "CNCT", c->ping);
-			cprintf(ent, PRINT_HIGH, "%3d %5d %4s %-15s %7d %s\n",
-				a-1, c->resp.score, buf, c->pers.netname, curtime-c->pers.lastpacket, c->pers.country ? c->pers.country : "");
+			char ping[16], ver[24];
+			sprintf(ping, g_edicts[a].inuse ? "%d" : "CNCT", c->ping);
+			FormatPlayerVersion(&g_edicts[a], ver, sizeof(ver));
+			gi.cprintf(ent, PRINT_HIGH, "%3d %5d %4s %-15s %-11s %s\n",
+				a - 1, c->resp.score, ping, c->pers.netname, ver, c->pers.country);
 			count++;
 		}
 	}
 
-	cprintf (ent, PRINT_HIGH, "\n%i players\n", count);
-}
-
-/*
-=================
-Cmd_Wave_f
-=================
-*/
-void Cmd_Wave_f (edict_t *ent, edict_t *other, int who)
-{
-	char *cmd;
-
-	cmd = gi.argv(0);
-
-
-	if (other!=NULL)
-	{
-		if (!other->client)
-			return;
-
-		if (!ent->solid)
-			return;
-	}
-
-	// can't wave when ducked
-	if (ent->client->ps.pmove.pm_flags & PMF_DUCKED)
-		return;
-
-	if (ent->client->last_wave > (level.time - 2.5) && (ent->client->last_wave <= level.time))
-		return;
-
-	ent->client->last_wave = level.time;
-
-	// say something
-	{
-		if (ent->gender == GENDER_MALE)
-		{
-			switch(who)
-			{
-				case 0: //random
-					Voice_Random(ent, other, player_profanity_level2, NUM_PLAYER_PROFANITY_LEVEL2);
-					break;
-				case KINGPIN:
-					Voice_Random(ent, other, kingpin_random, NUM_KINGPIN_RANDOM);
-					break;
-				case LEROY:
-					Voice_Random(ent, other, leroy_random, NUM_LEROY_RANDOM);
-					break;
-				case MJ:
-					Voice_Random(ent, other, mj_random, NUM_MJ_RANDOM);
-					break;
-				case MOMO:
-					Voice_Random(ent, other, momo_random, NUM_MOMO_RANDOM);
-					break;
-				case LAMONT:
-					Voice_Random(ent, other, lamont_random, NUM_LAMONT_RANDOM);
-					break;
-				case JESUS:
-					Voice_Random(ent, other, jesus_random, NUM_JESUS_RANDOM);
-					break;
-				case TYRONE:
-					Voice_Random(ent, other, tyrone_random, NUM_TYRONE_RANDOM);
-					break;
-				case WILLY:
-					Voice_Random(ent, other, willy_random, NUM_WILLY_RANDOM);
-					break;
-				case MOKER:
-					Voice_Random(ent, other, moker_random, NUM_MOKER_RANDOM);
-					break;
-				case HEILMAN:
-					Voice_Random(ent, other, heilman_random, NUM_HEILMAN_RANDOM);
-					break;
-				default:
-					Voice_Random(ent, other, player_profanity_level2, NUM_PLAYER_PROFANITY_LEVEL2);
-			}
-		}
-		else if (ent->gender == GENDER_FEMALE)
-		{
-			switch(who)
-			{
-				case 0: //random
-					Voice_Random(ent, other, f_profanity_level2, F_NUM_PROFANITY_LEVEL2);
-					break;
-				case BAMBI:
-					Voice_Random(ent, other, bambi_random, F_NUM_BAMBI_RANDOM);
-					break;
-				case YOLANDA:
-					Voice_Random(ent, other, yolanda_random, F_NUM_YOLANDA_RANDOM);
-					break;
-				case MONA:
-					Voice_Random(ent, other, mona_random, F_NUM_MONA_RANDOM);
-					break;
-				case LOLA:
-					Voice_Random(ent, other, lola_random, F_NUM_LOLA_RANDOM);
-					break;
-				case BLUNT:
-					Voice_Random(ent, other, blunt_random, F_NUM_BLUNT_RANDOM);
-					break;
-				case BETH:
-					Voice_Random(ent, other, beth_random, F_NUM_BETH_RANDOM);
-					break;
-				default:
-					Voice_Random(ent, other, f_profanity_level2, F_NUM_PROFANITY_LEVEL2);
-			}
-		}
-	}
+	gi.cprintf (ent, PRINT_HIGH, "\n%i players\n", count);
 }
 
 /*
@@ -1725,9 +2049,10 @@ void Cmd_Say_f (edict_t *ent, qboolean team, qboolean arg0)
 	char	text[2048];
 	gclient_t *cl;
 
-	ent->client->resp.check_idle = level.framenum;
+	ent->client->pers.idle = 0;
 
-	if (ent->client->pers.mute) return;
+	if (ent->client->pers.mute)
+		return;
 	if (gi.argc () < 2 && !arg0)
 		return;
 	if (!arg0 && !*gi.argv(1)) //dont print empty chat
@@ -1737,12 +2062,15 @@ void Cmd_Say_f (edict_t *ent, qboolean team, qboolean arg0)
 		&& ent->client->pers.spectator != SPECTATING)
 		team = false;
 
-	if (team && ((ent->client->pers.admin > NOT_ADMIN) || (ent->client->pers.rconx[0])))
-		Com_sprintf (text, sizeof(text), ">(%s)<: ", ent->client->pers.netname);
-	else if ((ent->client->pers.admin > NOT_ADMIN) || (ent->client->pers.rconx[0]))
-		Com_sprintf (text, sizeof(text), ">|%s|<: ", ent->client->pers.netname);
+	if (ent->client->pers.admin > NOT_ADMIN && level.modeset >= MATCHSETUP && (ent->client->pers.spectator == SPECTATING || level.modeset == MATCHSETUP))
+	{
+		if (team)
+			Com_sprintf (text, sizeof(text), ">(admin:%s): ", ent->client->pers.netname);
+		else
+			Com_sprintf (text, sizeof(text), ">admin:%s: ", ent->client->pers.netname);
+	}
 	else if (team)
-		Com_sprintf (text, sizeof(text), ">%s<: ", ent->client->pers.netname);
+		Com_sprintf (text, sizeof(text), ">(%s): ", ent->client->pers.netname);
 	else
 		Com_sprintf (text, sizeof(text), ":%s: ", ent->client->pers.netname);
 
@@ -1764,13 +2092,9 @@ void Cmd_Say_f (edict_t *ent, qboolean team, qboolean arg0)
 		strcat(text, p);
 	}
 
-	if (disable_anon_text && strchr(text, '\r'))
+	if (strchr(text, '\r'))
 	{
-		if (!ent->client->pers.anonwarn)
-		{
-			gi.cprintf(ent, PRINT_HIGH, "anonymous text is not allowed on this server\n");
-			ent->client->pers.anonwarn++;
-		}
+		gi.cprintf(ent, PRINT_CHAT, "Anonymous text is not allowed on this server\n");
 		return;
 	}
 
@@ -1786,7 +2110,7 @@ void Cmd_Say_f (edict_t *ent, qboolean team, qboolean arg0)
 
 		if (level.time < cl->flood_locktill)
 		{
-			cprintf(ent, PRINT_HIGH, "You can't talk for %d more seconds\n",
+			gi.cprintf(ent, PRINT_HIGH, "You can't talk for %d more seconds\n",
 				(int)(cl->flood_locktill - level.time));
 			return;
 		}
@@ -1797,7 +2121,7 @@ void Cmd_Say_f (edict_t *ent, qboolean team, qboolean arg0)
 			level.time - cl->flood_when[i] < flood_persecond->value)
 		{
 			cl->flood_locktill = level.time + flood_waitdelay->value;
-			gi.cprintf(ent, PRINT_HIGH, "Flood protection: You can't talk for %d seconds\n",
+			gi.cprintf(ent, PRINT_CHAT, "Flood protection: You can't talk for %d seconds\n",
 				(int)flood_waitdelay->value);
 			return;
 		}
@@ -1807,7 +2131,7 @@ void Cmd_Say_f (edict_t *ent, qboolean team, qboolean arg0)
 			!strcmp( ent->client->flood_lastmsg, text ))
 		{
 			cl->flood_locktill = level.time + flood_waitdelay->value;
-			gi.cprintf(ent, PRINT_HIGH, "Flood protection: You can't talk for %d seconds\n",
+			gi.cprintf(ent, PRINT_CHAT, "Flood protection: You can't talk for %d seconds\n",
 				(int)flood_waitdelay->value);
 			return;
 		}
@@ -1834,31 +2158,12 @@ void Cmd_Say_f (edict_t *ent, qboolean team, qboolean arg0)
 		other = &g_edicts[j];
 		if (!(other->inuse))
 			continue;
-		if (!(other->client))
-			continue;
 		if (team && (ent->client->pers.spectator != SPECTATING || other->client->pers.spectator != SPECTATING))
 		{
 			if (!OnSameTeam(ent, other))
 				continue;
 		}
 		gi.cprintf(other, PRINT_CHAT, "%s", text);
-	}
-}
-
-void Cmd_DropCash_f (edict_t *self)
-{
-	edict_t		*cash;
-
-	if (self->solid == SOLID_NOT) return;
-
-	if ((int)(dmflags->value) & DF_DROP_CASH)
-	{
-		if (self->client->pers.currentcash)
-		{
-			cash = SpawnTheWeapon( self, "item_cashroll" );
-			cash->currentcash = self->client->pers.currentcash;
-			self->client->pers.currentcash = 0;
-		}
 	}
 }
 
@@ -1872,46 +2177,46 @@ void Cmd_DropCash_f (edict_t *self)
 
 void Cmd_PrintSettings_f (edict_t *ent)
 {
-	cprintf(ent, PRINT_HIGH,"\nCurrent Game Settings\n"
+	gi.cprintf(ent, PRINT_HIGH,"\nCurrent Game Settings\n"
 		"=====================\n");
 	switch (level.modeset)
 	{
 		case PREGAME :
 		case PUBLIC :
-			cprintf(ent, PRINT_HIGH, "Server State    : Public\n");
+			gi.cprintf(ent, PRINT_HIGH, "Server State    : Public\n");
 			break;
 		case MATCHSETUP :
-			cprintf(ent, PRINT_HIGH, "Server State    : Match Setup\n");
+			gi.cprintf(ent, PRINT_HIGH, "Server State    : Match Setup\n");
 			break;
 		case MATCHCOUNT :
-			cprintf(ent, PRINT_HIGH, "Server State    : Match Countdown\n");
+			gi.cprintf(ent, PRINT_HIGH, "Server State    : Match Countdown\n");
 			break;
 		case MATCH :
-			cprintf(ent, PRINT_HIGH, "Server State    : Match\n");
+			gi.cprintf(ent, PRINT_HIGH, "Server State    : Match\n");
 			break;
 	}
 	if (level.modeset == MATCHSETUP)
-		cprintf(ent, PRINT_HIGH,"Matchstart score: %d : %d\n", team_startcash[0], team_startcash[1]);
-	cprintf(ent, PRINT_HIGH,"Time limit      : %d\n", (int)timelimit->value);
-	cprintf(ent, PRINT_HIGH,"Frag limit      : %d\n", (int)fraglimit->value);
-	cprintf(ent, PRINT_HIGH,"Cash limit      : %d\n", (int)cashlimit->value);
-	cprintf(ent, PRINT_HIGH,"dmflags         : %d\n", (int)dmflags->value);
-	cprintf(ent, PRINT_HIGH,"dm_realmode     : %d\n", (int)dm_realmode->value);
-	cprintf(ent, PRINT_HIGH,"Teamplay mode   : %d\n", (int)teamplay->value);
+		gi.cprintf(ent, PRINT_HIGH, "Matchstart score: %d : %d\n", team_startcash[0], team_startcash[1]);
+	gi.cprintf(ent, PRINT_HIGH, "Time limit      : %d\n", (int)timelimit->value);
+	gi.cprintf(ent, PRINT_HIGH, "Frag limit      : %d\n", (int)fraglimit->value);
+	gi.cprintf(ent, PRINT_HIGH, "Cash limit      : %d\n", (int)cashlimit->value);
+	gi.cprintf(ent, PRINT_HIGH, "dmflags         : %d\n", (int)dmflags->value);
+	gi.cprintf(ent, PRINT_HIGH, "dm_realmode     : %s\n", dm_realmode->string); // can't use dm_realmode->value because it's changed in random mode
+	gi.cprintf(ent, PRINT_HIGH, "Teamplay mode   : %d\n", (int)teamplay->value);
 	if (!teamplay->value)
-		cprintf(ent, PRINT_HIGH,"Bonus hit       : %d\n", (int)bonus->value);
-	cprintf(ent, PRINT_HIGH,"Bunny-hopping   : %s\n", (int)dmflags->value&DF_NO_BUNNY ? "off" : "on");
-	cprintf(ent, PRINT_HIGH,"Anti-spawncamp  : %s\n", anti_spawncamp->value? "on" : "off");
-	cprintf(ent, PRINT_HIGH,"Shadows         : %s\n", no_shadows->value? "off" : "on");
-	cprintf(ent, PRINT_HIGH,"FOV zooming     : %s\n", no_zoom->value? "off" : "on");
+		gi.cprintf(ent, PRINT_HIGH, "Bonus hit       : %d\n", (int)bonus->value);
+	gi.cprintf(ent, PRINT_HIGH, "Bunny-hopping   : %s\n", (int)dmflags->value & DF_NO_BUNNY ? "off" : "on");
+	gi.cprintf(ent, PRINT_HIGH, "Anti-spawncamp  : %s\n", anti_spawncamp->value ? "on" : "off");
+	gi.cprintf(ent, PRINT_HIGH, "Shadows         : %s\n", no_shadows->value ? "off" : "on");
+	gi.cprintf(ent, PRINT_HIGH, "FOV zooming     : %s\n", no_zoom->value ? "off" : "on");
 	if (level.modeset >= MATCHSETUP && level.modeset <= MATCH)
-		cprintf(ent, PRINT_HIGH,"Spectating      : %s\n", no_spec->value? "off" : "on");
+		gi.cprintf(ent, PRINT_HIGH, "Spectating      : %s\n", no_spec->value ? "off" : "on");
 	if (password->string[0])
-		cprintf(ent, PRINT_HIGH,"Server password : %s\n", password->string);
+		gi.cprintf(ent, PRINT_HIGH, "Server password : %s\n", password->string);
 	{
 		edict_t *admin = GetAdmin();
 		if (admin)
-			cprintf(ent, PRINT_HIGH, "Current admin   : %s\n", admin->client->pers.netname);
+			gi.cprintf(ent, PRINT_HIGH, "Current admin   : %s\n", admin->client->pers.netname);
 	}
 }
 
@@ -1919,34 +2224,33 @@ void Cmd_CurseList_f (edict_t *ent)
 {
 	if (disable_curse)
 	{
-		cprintf(ent, PRINT_HIGH,"Player taunts are disabled\n");
+		gi.cprintf(ent, PRINT_HIGH,"Player taunts are disabled\n");
 		return;
 	}
-	cprintf(ent, PRINT_HIGH,"\nList of Curse Commands\n"
-		"=============================\n"
-		"MALE       FEMALE      RANDOM\n"
-		"=============================\n"
-		"KINGPIN    BAMBI       CURSE\n"
-		"LEROY      YOLANDA     TAUNT\n"
-		"MJ         MONA\n"
-		"MOMO       LOLA\n"
-		"LAMONT     BLUNT\n"
-		"JESUS      BETH\n"
-		"TYRONE\n"
-		"WILLY\n"
-		"MOKER\n"
-		"HEILMAN\n");
+	gi.cprintf(ent, PRINT_HIGH, "Curse commands:\n"
+		"  Male:       Female:\n"
+		"  kingpin     bambi\n"
+		"  leroy       yolanda\n"
+		"  mj          mona\n"
+		"  momo        lola\n"
+		"  lamont      blunt\n"
+		"  jesus       beth\n"
+		"  tyrone\n"
+		"  willy       Random:\n"
+		"  moker       curse\n"
+		"  heilman     taunt\n");
 }
 
 void Cmd_CommandList_f (edict_t *ent)
 {
 	char buf[1000];
 
-	cprintf(ent, PRINT_HIGH, "\nCurrent Console Commands\n"
-		"========================\n");
-	strcpy(buf, "commands, motd, settings, players, curselist, maplist, changemap");
-	if (antilag->value)
-		strcat(buf, ", antilag");
+	gi.cprintf(ent, PRINT_HIGH, "Available commands:\n");
+	strcpy(buf, "commands, motd, settings, players, curselist, maplist, changemap, votemap");
+	if (dm_realmode->value == 3 && !teamplay->value)
+		strcat(buf, ", lasercolor");
+	if (kpded2)
+		strcat(buf, ", lag, packetdup");
 	if (admincode[0] || ent->client->pers.rconx[0])
 		strcat(buf, ", admin");
 	if (ent->client->pers.admin > NOT_ADMIN)
@@ -1972,46 +2276,95 @@ void Cmd_CommandList_f (edict_t *ent)
 			strcat(buf, ", setdm_realmode, setteamplay");
 	} else if (ent->client->pers.rconx[0])
 		strcat(buf, ", resetserver, clientlist, mute");
-	cprintf(ent, PRINT_HIGH, "%s\n", buf);
+	gi.cprintf(ent, PRINT_HIGH, "%s\n", buf);
 	if (ent->client->pers.admin > NOT_ADMIN && !fixed_gametype)
-		cprintf(ent, PRINT_HIGH,
-			"   The dm_realmode settings are:\n"
-			"      0 : Standard\n"
-			"      1 : Realmode\n"
-			"      2 : Rocketmode\n"
-			"   The teamplay settings are:\n"
-			"      0 : Standard DM\n"
-			"      1 : Bagman\n"
-			"      4 : Team DM\n");
+		gi.cprintf(ent, PRINT_HIGH,
+			"dm_realmode settings:\n"
+			"  0 = Standard\n"
+			"  1 = Realmode\n"
+			"  2 = Rockets\n"
+			"  3 = Instagib\n"
+			" -1 = Random\n"
+			"teamplay settings:\n"
+			"  0 = Standard DM\n"
+			"  1 = Bagman\n"
+			"  4 = Team DM\n");
+}
+
+static void MM_ChangeMapByName (edict_t *ent, const char *maparg, qboolean vote);
+
+static qboolean MM_IsVoteSpectator (const edict_t *ent)
+{
+	if (!ent || !ent->client || JB_IsBot(ent))
+		return true;
+	if (ent->client->pers.spectator == SPECTATING)
+		return true;
+	if (teamplay && teamplay->value && ent->client->pers.team != 1 && ent->client->pers.team != 2)
+		return true;
+	return false;
+}
+
+static int MM_CountVoteEligible (qboolean *out_active_only)
+{
+	edict_t	*dude;
+	int		i, active = 0, total = 0;
+
+	for_each_player(dude, i)
+	{
+		if (JB_IsBot(dude))
+			continue;
+		if (!dude->client->resp.vote && dude->client->pers.idle > 120) // ignore idle players
+			continue;
+		total++;
+		if (!MM_IsVoteSpectator(dude))
+			active++;
+	}
+	if (out_active_only)
+		*out_active_only = (active > 0) ? true : false;
+	return (active > 0) ? active : total;
 }
 
 void Cmd_Yes_f (edict_t *ent)
 {
 	edict_t		*dude;
-	int			i, nop, novy;
-	char		command [256];
+	int			i, total, yes;
+	qboolean	active_only = false;
 
 	if (level.voteset == NO_VOTES)
-		cprintf(ent, PRINT_HIGH, "There is nothing to vote on at this time\n");
+		gi.cprintf(ent, PRINT_HIGH, "There is nothing to vote on at this time\n");
 	else if (ent->client->resp.vote != HASNT_VOTED)
-		cprintf(ent, PRINT_HIGH, "You have already voted\n");
+		gi.cprintf(ent, PRINT_HIGH, "You have already voted\n");
 	else
 	{
+		ent->client->pers.idle = 0;
+		MM_CountVoteEligible(&active_only);
+		if (active_only && MM_IsVoteSpectator(ent))
+		{
+			gi.cprintf(ent, PRINT_HIGH, "Spectators are excluded from active-game votes\n");
+			return;
+		}
 		ent->client->resp.vote = YES;
-		nop=0;
-		novy=0;
-		for_each_player(dude,i)
+		total = 0;
+		yes = 0;
+		for_each_player(dude, i)
 		{
 			if (JB_IsBot(dude))
 				continue;
-			if ((dude->client->resp.vote == YES) || (dude->client->resp.vote == CALLED_VOTE))
-				novy ++;
-			nop++;
+			if (active_only && MM_IsVoteSpectator(dude))
+				continue;
+			if (dude->client->resp.vote == YES || dude->client->resp.vote == CALLED_VOTE)
+				yes++;
+			else if (!dude->client->resp.vote && dude->client->pers.idle > 120) // ignore idle players
+				continue;
+			total++;
 		}
-		gi.bprintf (PRINT_HIGH, "%d out of %d have voted YES\n", novy, nop);
-		if ((novy *2) > nop)
+		if (total < 1)
+			total = 1;
+		if (yes * 2 > total)
 		{
-			switch (level.voteset) // Papa - if you wanted to add different types of votes, you could do it here
+			if (level.voteset != VOTE_ON_BOTS)
+				gi.bprintf(PRINT_HIGH, "The vote passed\n");
+			switch (level.voteset)
 			{
 				case VOTE_ON_ADMIN:
 					for_each_player (dude,i)
@@ -2019,76 +2372,69 @@ void Cmd_Yes_f (edict_t *ent)
 						if (dude->client->resp.vote == CALLED_VOTE)
 						{
 							dude->client->pers.admin = ELECTED;
-							gi.bprintf (PRINT_HIGH, "%s has been elected admin\n", dude->client->pers.netname);
+							gi.bprintf (PRINT_HIGH, "%s is now admin\n", dude->client->pers.netname);
 							Cmd_CommandList_f(dude);
 							break;
 						}
 					}
 					break;
 				case VOTE_ON_MAP:
-					gi.bprintf (PRINT_HIGH, "The map change vote has passed\n");
-					if (teamplay->latched_string || dm_realmode->latched_string)
-						Com_sprintf (command, sizeof(command), "map \"%s\"\n", votemap);
-					else
-						Com_sprintf (command, sizeof(command), "gamemap \"%s\"\n", votemap);
-					gi.AddCommandString (command);
+					level.changemap = votemap;
+					ExitLevel();
 					break;
 				case VOTE_ON_BOTS:
 					JB_VoteApplyPassed();
 					break;
 			}
-			for_each_player (dude,i)
-			{
-				if (dude->client->resp.vote == CALLED_VOTE)
-					dude->client->resp.vote = HASNT_VOTED;
-			}
 			level.voteset = NO_VOTES;
 		}
+		else
+			gi.bprintf (PRINT_HIGH, "%d have voted YES (%d more needed)\n", yes, total / 2 + 1 - yes);
 	}
 }
 
 void Cmd_No_f (edict_t *ent)
 {
 	edict_t		*dude;
-	int			i, nop, novn;
+	int			i, total, nos;
+	qboolean	active_only = false;
 
 	if (level.voteset == NO_VOTES)
-		cprintf(ent, PRINT_HIGH, "There is nothing to vote on at this time\n");
+		gi.cprintf(ent, PRINT_HIGH, "There is nothing to vote on at this time\n");
 	else if (ent->client->resp.vote != HASNT_VOTED)
-		cprintf(ent, PRINT_HIGH, "You have already voted\n");
+		gi.cprintf(ent, PRINT_HIGH, "You have already voted\n");
 	else
 	{
+		ent->client->pers.idle = 0;
+		MM_CountVoteEligible(&active_only);
+		if (active_only && MM_IsVoteSpectator(ent))
+		{
+			gi.cprintf(ent, PRINT_HIGH, "Spectators are excluded from active-game votes\n");
+			return;
+		}
 		ent->client->resp.vote = NO;
-		nop = 0;
-		novn = 0;
-		for_each_player(dude,i)
+		total = 0;
+		nos = 0;
+		for_each_player(dude, i)
 		{
 			if (JB_IsBot(dude))
 				continue;
+			if (active_only && MM_IsVoteSpectator(dude))
+				continue;
 			if (dude->client->resp.vote == NO)
-				novn ++;
-			nop++;
+				nos++;
+			else if (!dude->client->resp.vote && dude->client->pers.idle > 120) // ignore idle players
+				continue;
+			total++;
 		}
-		if ((novn *2) >= nop)
+		if (total < 1)
+			total = 1;
+		if (nos * 2 >= total)
 		{
-			switch (level.voteset) // Papa - if you wanted to add different types of votes, you could do it here
-			{
-				case VOTE_ON_ADMIN:
-					gi.bprintf(PRINT_HIGH, "The request for admin has been voted down\n");
-					break;
-				case VOTE_ON_MAP:
-					gi.bprintf(PRINT_HIGH, "The map change request has been voted down\n");
-					break;
-				case VOTE_ON_BOTS:
-					JB_VoteAnnounceFailed(false);
-					break;
-			}
-			for_each_player (dude,i)
-			{
-				if (dude->client->resp.vote == CALLED_VOTE)
-					dude->client->resp.vote = HASNT_VOTED;
-			}
-
+			if (level.voteset == VOTE_ON_BOTS)
+				JB_VoteAnnounceFailed(false);
+			else
+				gi.bprintf(PRINT_HIGH, "The vote failed\n");
 			level.voteset = NO_VOTES;
 		}
 	}
@@ -2100,8 +2446,17 @@ void Cmd_Vote_f (edict_t *ent, char *vote)
 		Cmd_Yes_f (ent);
 	else if (Q_stricmp (vote, "no") == 0)
 		Cmd_No_f (ent);
+	else if (Q_stricmp (vote, "map") == 0)
+	{
+		if (gi.argc() < 3)
+		{
+			gi.cprintf(ent, PRINT_HIGH, "Usage: vote map <mapname>\n");
+			return;
+		}
+		MM_ChangeMapByName (ent, gi.argv(2), true);
+	}
 	else if (!JB_VoteStart (ent, vote, gi.argv(2)))
-		cprintf(ent, PRINT_HIGH, "Vote YES or NO (or: bots, nobots, levelbots, botskill, botchat, morebots, lessbots, botcount, addbot)\n");
+		gi.cprintf(ent, PRINT_HIGH, "Vote YES or NO (or: map <name>, bots, nobots, levelbots, botskill, botchat, morebots, lessbots, botcount, addbot)\n");
 }
 
 void Cmd_Elect_f (edict_t *ent)
@@ -2112,7 +2467,7 @@ void Cmd_Elect_f (edict_t *ent)
 
 	if (disable_admin_voting)
 	{
-		cprintf(ent, PRINT_HIGH, "Electable admins has been disabled on this server\n");
+		gi.cprintf(ent, PRINT_HIGH, "Electable admins has been disabled on this server\n");
 		return;
 	}
 
@@ -2120,59 +2475,96 @@ void Cmd_Elect_f (edict_t *ent)
 	if (dude)
 	{
 		if (dude == ent)
-			cprintf(ent, PRINT_HIGH, "You already have admin\n");
+			gi.cprintf(ent, PRINT_HIGH, "You already have admin\n");
 		else
-			cprintf(ent, PRINT_HIGH, "%s already has admin\n", dude->client->pers.netname);
+			gi.cprintf(ent, PRINT_HIGH, "%s already has admin\n", dude->client->pers.netname);
 		return;
 	}
 
 	if (level.voteset == NO_VOTES)
 	{
+		qboolean active_only = false;
+		ent->client->pers.idle = 0;
 		for_each_player(dude,i)
 		{
 			if (JB_IsBot(dude))
 				continue;
 			dude->client->resp.vote = 0;
-			count++;
 		}
-		if (count <= 1)
+		count = MM_CountVoteEligible(&active_only);
+		if (count <= 1 && (!active_only || !MM_IsVoteSpectator(ent)))
 		{
 			ent->client->pers.admin = ELECTED;
-			gi.bprintf (PRINT_HIGH, "%s has been elected admin\n", ent->client->pers.netname);
+			gi.bprintf (PRINT_HIGH, "%s is now admin\n", ent->client->pers.netname);
 			Cmd_CommandList_f(ent);
 			return;
 		}
-		gi.bprintf(PRINT_CHAT, "%s has requested admin privilages. Please vote YES or NO\n", ent->client->pers.netname);
+		gi.bprintf(PRINT_CHAT, "%s has requested admin rights. Please vote YES or NO\n", ChatName(ent->client->pers.netname));
 		ent->client->resp.vote = CALLED_VOTE;
-		level.voteframe = level.framenum;
-		level.voteset= VOTE_ON_ADMIN;
+		level.voteframe = 0;
+		level.voteset = VOTE_ON_ADMIN;
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "A vote is already in progress\n");
+		gi.cprintf(ent, PRINT_HIGH, "A vote is already in progress\n");
 }
 
 void Cmd_MapList_f (edict_t *ent)
 {
 	int		i;
+	char	chunk[512];
+	char	line[96];
+	int		clen = 0;
 
 	if (!num_maps)
 	{
-		cprintf(ent, PRINT_HIGH, "Any map on this server may be loaded\n");
+		gi.cprintf(ent, PRINT_HIGH, "Any map on this server may be loaded\n");
 		return;
 	}
 
-	cprintf(ent, PRINT_HIGH, "Valid maps for this server:\n");
+	gi.cprintf(ent, PRINT_HIGH, "Valid maps for this server:\n");
+	chunk[0] = 0;
 	i = 0;
 	if (num_maps > 20)
+	{
 		for (; i<num_maps-1; i+=2)
-			cprintf(ent, PRINT_HIGH, "   %-24s   %s\n", maplist[i], maplist[i+1]);
+		{
+			int llen;
+			Com_sprintf(line, sizeof(line), "   %-24s   %s\n", maplist[i], maplist[i+1]);
+			llen = (int)strlen(line);
+			if (clen + llen >= (int)sizeof(chunk) - 1)
+			{
+				gi.cprintf(ent, PRINT_HIGH, "%s", chunk);
+				clen = 0;
+				chunk[0] = 0;
+			}
+			memcpy(chunk + clen, line, (size_t)llen + 1);
+			clen += llen;
+		}
+	}
 	for (; i<num_maps; i++)
-		cprintf(ent, PRINT_HIGH, "   %s\n", maplist[i]);
+	{
+		int llen;
+		Com_sprintf(line, sizeof(line), "   %s\n", maplist[i]);
+		llen = (int)strlen(line);
+		if (clen + llen >= (int)sizeof(chunk) - 1)
+		{
+			gi.cprintf(ent, PRINT_HIGH, "%s", chunk);
+			clen = 0;
+			chunk[0] = 0;
+		}
+		memcpy(chunk + clen, line, (size_t)llen + 1);
+		clen += llen;
+	}
+	if (clen > 0)
+		gi.cprintf(ent, PRINT_HIGH, "%s", chunk);
 }
 
 qboolean ValidMap (char *mapname)
 {
 	int		i;
+
+	if (MM_IsKpq2Disallowed (mapname))
+		return false;
 
 	if (num_maps && fixed_gametype)
 	{
@@ -2182,77 +2574,81 @@ qboolean ValidMap (char *mapname)
 	}
 	else
 	{
-		char filename[MAX_QPATH];
-		Com_sprintf(filename, sizeof(filename), "maps/%s.bsp", mapname);
-		if (file_exist(filename))
+		if (CheckFileExists(va("maps/%s.bsp", mapname)))
 			return true;
 		if (kpded2)
 		{
 			// check for an "override" file
-			Com_sprintf(filename, sizeof(filename), "maps/%s.bsp.override", mapname);
-			if (file_exist(filename))
+			if (CheckFileExists(va("maps/%s.bsp.override", mapname)))
 				return true;
 		}
 	}
 	return false;
 }
 
-void Cmd_ChangeMap_f (edict_t *ent)
+static void MM_ChangeMapByName (edict_t *ent, const char *maparg, qboolean vote)
 {
+	static char	changemap_buf[64];
 	char		*s;
-	char		command [256];
 
-	if (gi.argc() < 2)
-	{
-		cprintf(ent, PRINT_HIGH, "Usage: changemap <mapname>\n");
-		return;
-	}
-
-	s = gi.args();
+	strncpy (changemap_buf, maparg, sizeof(changemap_buf) - 1);
+	changemap_buf[sizeof(changemap_buf) - 1] = 0;
+	s = changemap_buf;
 	kp_strlwr(s);
 	if (!ValidMap (s)) // Always make sure the map is on the server before switching
 	{
-		cprintf(ent, PRINT_HIGH, "%s is not a valid map\n", s);
+		gi.cprintf(ent, PRINT_HIGH, "%s is not a valid map\n", s);
 		return;
 	}
 
-	if (!ent->client->pers.admin)
+	if (!ent->client->pers.admin || vote)
 	{
-		if (level.voteset == NO_VOTES)  
+		if (level.voteset == NO_VOTES)
 		{
 			edict_t		*dude;
 			int			count=0;
 			int			i;
+			qboolean	active_only = false;
 
+			ent->client->pers.idle = 0;
 			for_each_player(dude,i)
 			{
 				if (JB_IsBot(dude))
 					continue;
 				dude->client->resp.vote = 0;
-				count++;
 			}
-			if (count > 1)
+			count = MM_CountVoteEligible(&active_only);
+			if (count > 1 || (active_only && MM_IsVoteSpectator(ent)))
 			{
 				strncpy(votemap, s, sizeof(votemap)-1);
-				gi.bprintf(PRINT_CHAT, "%s has requested a map change to %s. Please vote YES or NO\n", ent->client->pers.netname, votemap);
+				votemap[sizeof(votemap)-1] = 0;
+				gi.bprintf(PRINT_CHAT, "%s has requested a map change to %s. Please vote YES or NO\n", ChatName(ent->client->pers.netname), votemap);
 				ent->client->resp.vote = CALLED_VOTE;
-				level.voteframe = level.framenum;
-				level.voteset= VOTE_ON_MAP;
+				level.voteframe = 0;
+				level.voteset = VOTE_ON_MAP;
 				return;
 			}
 		}
 		else
 		{
-			cprintf(ent, PRINT_HIGH, "You do not have admin and a vote is already in progress\n");
+			gi.cprintf(ent, PRINT_HIGH, vote ? "A vote is already in progress\n" : "You do not have admin and a vote is already in progress\n");
 			return;
 		}
 	}
 
-	if (teamplay->latched_string || dm_realmode->latched_string)
-		Com_sprintf (command, sizeof(command), "map \"%s\"\n", s);
-	else
-		Com_sprintf (command, sizeof(command), "gamemap \"%s\"\n", s);
-	gi.AddCommandString (command);
+	level.changemap = s;
+	ExitLevel();
+}
+
+void Cmd_ChangeMap_f (edict_t *ent, qboolean vote)
+{
+	if (gi.argc() < 2)
+	{
+		gi.cprintf(ent, PRINT_HIGH, "Usage: %s <mapname>\n", gi.argv(0));
+		return;
+	}
+
+	MM_ChangeMapByName (ent, gi.args(), vote);
 }
 
 void Cmd_MatchSetup_f (edict_t *ent)
@@ -2263,7 +2659,7 @@ void Cmd_MatchSetup_f (edict_t *ent)
 		Cmd_PrintSettings_f (ent);
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have admin\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have admin\n");
 }
 
 void Cmd_MatchStart_f (edict_t *ent)
@@ -2271,7 +2667,7 @@ void Cmd_MatchStart_f (edict_t *ent)
 	if (ent->client->pers.admin > NOT_ADMIN)
 		MatchStart ();
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have admin\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have admin\n");
 }
 
 void Cmd_MatchEnd_f (edict_t *ent)
@@ -2279,12 +2675,12 @@ void Cmd_MatchEnd_f (edict_t *ent)
 	if (ent->client->pers.admin > NOT_ADMIN)
 	{
 		if (level.modeset != MATCH)
-			cprintf(ent, PRINT_HIGH, "A match has not been started\n");
+			gi.cprintf(ent, PRINT_HIGH, "A match has not been started\n");
 		else
 			MatchEnd ();
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have admin\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have admin\n");
 }
 
 /*void Cmd_PauseMatch_f(edict_t *ent)
@@ -2312,19 +2708,19 @@ void Cmd_MatchScore_f (edict_t *ent)
 		int t0, t1;
 		if (level.modeset != MATCHSETUP)
 		{
-			cprintf(ent, PRINT_HIGH, "Can only set the scores when in matchsetup mode\n");
+			gi.cprintf(ent, PRINT_HIGH, "Can only set the scores when in matchsetup mode\n");
 			return;
 		}
 		if (gi.argc() != 3)
 		{
-			cprintf(ent, PRINT_HIGH, "Usage: matchscore <drags> <nicks>\n");
+			gi.cprintf(ent, PRINT_HIGH, "Usage: matchscore <team1> <team2>\n");
 			return;
 		}
 		t0 = atoi(gi.argv(1));
 		t1 = atoi(gi.argv(2));
 		if (t0 > 9999 || t1 > 9999)
 		{
-			cprintf(ent, PRINT_HIGH, "You can not set scores that high\n");
+			gi.cprintf(ent, PRINT_HIGH, "You can not set scores that high\n");
 			return;
 		}
 		team_startcash[0] = t0;
@@ -2332,7 +2728,7 @@ void Cmd_MatchScore_f (edict_t *ent)
 		gi.bprintf(PRINT_HIGH, "The match score will start at %d (%s) to %d (%s)\n", team_startcash[0], team_names[1], team_startcash[1], team_names[2]);
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have admin\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have admin\n");
 }
 
 void Cmd_SetTimeLimit_f (edict_t *ent, char *value)
@@ -2342,15 +2738,15 @@ void Cmd_SetTimeLimit_f (edict_t *ent, char *value)
 		int		i = atoi (value);
 		if ((i < 0) || (i > 60))
 		{
-			cprintf(ent, PRINT_HIGH, "Please choose a timelimit between 0 and 60\n");
+			gi.cprintf(ent, PRINT_HIGH, "Please choose a timelimit between 0 and 60\n");
 			return;
 		}
 		gi.cvar_set("timelimit", value);
-		gi.bprintf(PRINT_HIGH, "The timelimit has been changed to %d\n", i);
+		gi.bprintf(PRINT_HIGH, "The timelimit has been set to %d\n", i);
 		UpdateTime();
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have admin\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have admin\n");
 }
 
 void Cmd_SetClientIdle_f (edict_t *ent, char *value)
@@ -2358,16 +2754,16 @@ void Cmd_SetClientIdle_f (edict_t *ent, char *value)
 	if (ent->client->pers.admin > NOT_ADMIN)
 	{
 		int		i = atoi (value);
-		if (i < 60)
+		if (i < 30)
 		{
-			cprintf(ent, PRINT_HIGH, "Please choose an idle time of at least 60\n");
+			gi.cprintf(ent, PRINT_HIGH, "Please choose an idle time of at least 30\n");
 			return;
 		}
 		gi.cvar_set("idle_client", value);
-		gi.bprintf(PRINT_HIGH, "The idle time has been changed to %d seconds\n", i);
+		gi.bprintf(PRINT_HIGH, "The idle time has been set to %d seconds\n", i);
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have admin\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have admin\n");
 }
 
 void Cmd_SetFragLimit_f (edict_t *ent, char *value)
@@ -2377,14 +2773,14 @@ void Cmd_SetFragLimit_f (edict_t *ent, char *value)
 		int		i = atoi (value);
 		if (i < 0) 
 		{
-			cprintf(ent, PRINT_HIGH, "Please choose a positive fraglimit\n");
+			gi.cprintf(ent, PRINT_HIGH, "Please choose a positive fraglimit\n");
 			return;
 		}
 		gi.cvar_set("fraglimit", value);
-		gi.bprintf(PRINT_HIGH, "The fraglimit has been changed to %d\n", i);
+		gi.bprintf(PRINT_HIGH, "The fraglimit has been set to %d\n", i);
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have admin\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have admin\n");
 }
 
 void Cmd_SetCashLimit_f (edict_t *ent, char *value)
@@ -2394,14 +2790,14 @@ void Cmd_SetCashLimit_f (edict_t *ent, char *value)
 		int		i = atoi (value);
 		if (i < 0 ) 
 		{
-			cprintf(ent, PRINT_HIGH, "Please choose a positive cashlimit\n");
+			gi.cprintf(ent, PRINT_HIGH, "Please choose a positive cashlimit\n");
 			return;
 		}
 		gi.cvar_set("cashlimit", value);
-		gi.bprintf(PRINT_HIGH, "The cashlimit has been changed to %d\n",i);
+		gi.bprintf(PRINT_HIGH, "The cashlimit has been set to %d\n",i);
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have admin\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have admin\n");
 }
 
 void Cmd_SetDmFlags_f (edict_t *ent, char *value)
@@ -2409,44 +2805,39 @@ void Cmd_SetDmFlags_f (edict_t *ent, char *value)
 	if (ent->client->pers.admin > NOT_ADMIN)
 	{
 		int i;
-		if (value[0]=='+')
-			i = (int)dmflags->value | atoi(value+1);
-		else if (value[0]=='-')
-			i = (int)dmflags->value & ~atoi(value+1);
+		if (value[0] == '+')
+			i = (int)dmflags->value | atoi(value + 1);
+		else if (value[0] == '-')
+			i = (int)dmflags->value & ~atoi(value + 1);
 		else
 			i = atoi(value);
 		gi.cvar_set("dmflags", va("%i", i));
-		gi.bprintf(PRINT_HIGH, "dmflags has been changed to %d\n", i);
+		gi.bprintf(PRINT_HIGH, "dmflags has been set to %d\n", i);
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have admin\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have admin\n");
 }
-
-/*void Cmd_Clear_f (edict_t *ent)
-{
-	ent->client->pers.bagcash = 0;
-	ent->client->resp.deposited = 0;
-	ent->client->resp.score = 0;
-	ent->client->pers.currentcash = 0;
-	ent->client->resp.acchit = ent->client->resp.accshot = 0;
-	memset(ent->client->resp.fav,0,8*sizeof(int));
-	gi.bprintf(PRINT_HIGH,"%s cleared its score\n",ent->client->pers.netname);
-}*/
 
 void Cmd_SetRealMode_f (edict_t *ent, char *value)
 {
 	if (ent->client->pers.admin > NOT_ADMIN)
 	{
+		int		i = atoi(value);
 		if (fixed_gametype)
 		{
-			cprintf(ent, PRINT_HIGH, "This server's game type may not be changed\n");
+			gi.cprintf(ent, PRINT_HIGH, "This server's game type may not be changed\n");
 			return;
 		}
-		gi.cvar_set("dm_realmode", value);
-		cprintf(ent, PRINT_HIGH, "This setting will take effect with a map change\n");
+		if (gi.argc() >= 2 && i >= -1 && i <= 3)
+		{
+			gi.cvar_set("dm_realmode", value);
+			gi.bprintf(PRINT_HIGH, "dm_realmode has been set to %d for the next map\n", i);
+		}
+		else
+			gi.cprintf(ent, PRINT_HIGH, "Usage: setdm_realmode <mode>\n0 = standard, 1 = realmode, 2 = rockets, 3 = instagib, -1 = random\n");
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have admin\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have admin\n");
 }
 
 void Cmd_SetPassword_f (edict_t *ent, char *value)
@@ -2456,10 +2847,10 @@ void Cmd_SetPassword_f (edict_t *ent, char *value)
 		if (enable_password)
 			gi.cvar_set("password", value);
 		else
-			cprintf(ent, PRINT_HIGH, "The password option is disabled\n");
+			gi.cprintf(ent, PRINT_HIGH, "The password option is disabled\n");
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have admin\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have admin\n");
 }
 
 void Cmd_SetTeamplay_f (edict_t *ent, char *value)
@@ -2469,19 +2860,19 @@ void Cmd_SetTeamplay_f (edict_t *ent, char *value)
 		int		i = atoi (value);
 		if (fixed_gametype)
 		{
-			cprintf(ent, PRINT_HIGH, "This server's game type may not be changed\n");
+			gi.cprintf(ent, PRINT_HIGH, "This server's game type may not be changed\n");
 			return;
 		}
-		if (value[0] && (i == 0) || (i == 1) || (i == 4))
+		if (gi.argc() >= 2 && (i == 0 || i == 1 || i == 4))
 		{
 			gi.cvar_set("teamplay", value);
-			cprintf(ent, PRINT_HIGH, "This setting will take effect with a map change\n");
+			gi.bprintf(PRINT_HIGH, "teamplay has been set to %d for the next map\n", i);
 		}
 		else
-			cprintf(ent, PRINT_HIGH, "Teamplay settings are as follows:\n 0: Standard DM\n 1: Bagman\n 4: Team DM\n");
+			gi.cprintf(ent, PRINT_HIGH, "Usage: setteamplay <mode>\n0 = standard DM, 1 = bagman, 4 = team DM\n");
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have admin\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have admin\n");
 }
 
 void Cmd_SetBonus_f (edict_t *ent, char *value)
@@ -2491,14 +2882,14 @@ void Cmd_SetBonus_f (edict_t *ent, char *value)
 		int		i = atoi (value);
 		if (i < 0) 
 		{
-			cprintf(ent, PRINT_HIGH, "Please choose a positive bonus hit deficit\n");
+			gi.cprintf(ent, PRINT_HIGH, "Please choose a positive bonus hit deficit\n");
 			return;
 		}
 		gi.cvar_set("bonus", value);
-		gi.bprintf(PRINT_HIGH, "The bonus hit deficit has been changed to %d\n", i);
+		gi.bprintf(PRINT_HIGH, "The bonus hit deficit has been set to %d\n", i);
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have admin\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have admin\n");
 }
 
 void Cmd_ResetServer_f (edict_t *ent)
@@ -2506,7 +2897,7 @@ void Cmd_ResetServer_f (edict_t *ent)
 	if (ent->client->pers.admin > NOT_ADMIN || ent->client->pers.rconx[0]) 
 		ResetServer(false);
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have permission\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have permission\n");
 }
 
 void Cmd_Toggle_ASC_f (edict_t *ent)
@@ -2525,7 +2916,7 @@ void Cmd_Toggle_ASC_f (edict_t *ent)
 		}
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have admin\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have admin\n");
 }
 
 void Cmd_Toggle_Bunny_f (edict_t *ent)
@@ -2539,7 +2930,7 @@ void Cmd_Toggle_Bunny_f (edict_t *ent)
 			gi.bprintf(PRINT_HIGH, "Bunny-hopping is now enabled\n");
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have admin\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have admin\n");
 }
 
 void Cmd_Toggle_Spec_f(edict_t *ent)
@@ -2548,7 +2939,7 @@ void Cmd_Toggle_Spec_f(edict_t *ent)
 	{
 		if (level.modeset < MATCHSETUP || level.modeset > MATCH)
 		{
-			cprintf(ent, PRINT_HIGH, "Spectating can only be disabled in match mode\n");
+			gi.cprintf(ent, PRINT_HIGH, "Spectating can only be disabled in match mode\n");
 			return;
 		}
 		if (no_spec->value)
@@ -2577,7 +2968,7 @@ void Cmd_Toggle_Spec_f(edict_t *ent)
 		}
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have admin\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have admin\n");
 }
 
 void Cmd_Toggle_Shadows_f(edict_t *ent)
@@ -2596,7 +2987,7 @@ void Cmd_Toggle_Shadows_f(edict_t *ent)
 		}
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have admin\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have admin\n");
 }
 
 void Cmd_Toggle_Zoom_f(edict_t *ent)
@@ -2615,21 +3006,53 @@ void Cmd_Toggle_Zoom_f(edict_t *ent)
 		}
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have admin\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have admin\n");
 }
 
-void Cmd_AntiLag_f(edict_t *ent, char *value)
+void Cmd_LaserColor_f(edict_t *ent, char *value)
 {
-	if (!value[0])
+	if (dm_realmode->value != 3 || teamplay->value)
 	{
-		cprintf(ent, PRINT_HIGH, "Usage: antilag <0/1>\n0 = off, 1 = on (if enabled by server)\n");
+		gi.cprintf(ent, PRINT_HIGH, "The lasercolor option is only available in instagib deathmatch\n");
 		return;
 	}
-	ent->client->pers.noantilag = !atoi(value);
-	// put it in a client variable (survives server resets)
-	gi.WriteByte(svc_stufftext);
-	gi.WriteString(va("set antilag \"%s\"\n", value));
-	gi.unicast(ent, true);
+	if (!value[0])
+		gi.cprintf(ent, PRINT_HIGH, "Usage: lasercolor <n>\n0 = red, 1 = yellow, 2 = green, 3 = blue, 4 = purple\n");
+	else
+		ent->client->pers.lasercolor = atoi(value);
+	if (ent->client->pers.patched < 4 && ent->client->pers.version < 122)
+		gi.cprintf(ent, PRINT_HIGH, "You need the latest patch from www.kingpin.info to see different color lasers\n");
+}
+
+void Cmd_SetPos_f(edict_t *ent)
+{
+	if (ent->movetype == MOVETYPE_NOCLIP)
+	{
+		int a;
+		if (gi.argc() == 2)
+		{
+			edict_t	*spot = NULL;
+			for (a = atoi(gi.argv(1)); a; a--)
+			{
+				spot = G_Find(spot, FOFS(classname), "info_player_deathmatch");
+				if (!spot)
+					break;
+			}
+			if (!spot)
+				return;
+			VectorCopy(spot->s.origin, ent->s.origin);
+			for (a = 0; a < 3; a++)
+			{
+				ent->client->ps.viewangles[a] = spot->s.angles[a];
+				ent->client->ps.pmove.delta_angles[a] = ANGLE2SHORT(ent->client->ps.viewangles[a] - ent->client->resp.cmd_angles[a]);
+			}
+		}
+		else if (gi.argc() == 4)
+		{
+			for (a = 0; a < 3; a++)
+				ent->s.origin[a] = atof(gi.argv(1 + a));
+		}
+	}
 }
 
 void Cmd_Status_f(edict_t *ent)
@@ -2638,23 +3061,24 @@ void Cmd_Status_f(edict_t *ent)
 	{
 		int a;
 
-		cprintf(ent, PRINT_HIGH, "map : %s\n", level.mapname);
-		cprintf(ent, PRINT_HIGH, "num score ping name            lastmsg address               ver\n"
-			"--- ----- ---- --------------- ------- --------------------- ----\n");
+		gi.cprintf(ent, PRINT_HIGH, "map : %s\n", level.mapname);
+		gi.cprintf(ent, PRINT_HIGH, "num score ping name            lastmsg address               version\n"
+			"--- ----- ---- --------------- ------- --------------------- -----------\n");
 		for (a=1; a<=maxclients->value; a++)
 		{
 			gclient_t *c = g_edicts[a].client;
-			if (c && (g_edicts[a].inuse || (c->pers.connected && (kpded2 || curtime-c->pers.lastpacket < 120000))))
+			if (g_edicts[a].inuse || (c->pers.connected && (kpded2 || c->pers.nocontact < 120)))
 			{
-				char buf[16];
+				char buf[16], ver[24];
 				sprintf(buf, g_edicts[a].inuse ? "%d" : "CNCT", c->ping);
-				cprintf(ent, PRINT_HIGH, "%3d %5d %4s %-15s %7d %-21s %.2f\n",
-					a-1, c->resp.score, buf, c->pers.netname, curtime-c->pers.lastpacket, c->pers.ip, c->pers.version/100.0);
+				FormatPlayerVersion(&g_edicts[a], ver, sizeof(ver));
+				gi.cprintf(ent, PRINT_HIGH, "%3d %5d %4s %-15s %7d %-21s %s\n",
+					a - 1, c->resp.score, buf, c->pers.netname, (int)(c->pers.nocontact * 1000), c->pers.ip, ver);
 			}
 		}
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have permission\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have permission\n");
 }
 
 void Cmd_SetTeamName_f (edict_t *ent, int team, char *name)
@@ -2669,25 +3093,30 @@ void Cmd_SetTeamName_f (edict_t *ent, int team, char *name)
 			UpdateTeams();
 		}
 		else
-			cprintf(ent, PRINT_HIGH, "Team name can't be longer than 15 letters or start with whitespace\n");
+			gi.cprintf(ent, PRINT_HIGH, "Team name can't be longer than 15 letters or start with whitespace\n");
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have admin\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have admin\n");
 }
 
 void Cmd_Admin_f (edict_t *ent, char *value)
 {
-	if (!admincode[0] && !ent->client->pers.rconx[0])
-	{
-		cprintf(ent, PRINT_HIGH, "The admin option is disabled\n");
-		return;
-	}
+	cvar_t *rcon_password;
+
 	if (ent->client->pers.admin == ADMIN)
 	{
-		cprintf(ent, PRINT_HIGH, "You already have admin\n");
+		gi.cprintf(ent, PRINT_HIGH, "You already have admin\n");
 		return;
 	}
-	if (!Q_stricmp(admincode, value) || ent->client->pers.rconx[0])
+	if (level.time < ent->client->resp.login_time)
+	{
+		gi.cprintf(ent, PRINT_HIGH, "Only 1 attempt allowed per second\n");
+		return;
+	}
+	ent->client->resp.login_time = level.time + 1;
+
+	rcon_password = gi.cvar("rcon_password", "", 0);
+	if (ent->client->pers.rconx[0] || (admincode[0] && !strcmp(admincode, value)) || (rcon_password->string[0] && !strcmp(rcon_password->string, value)))
 	{
 		if (!ent->client->pers.admin)
 		{
@@ -2696,7 +3125,7 @@ void Cmd_Admin_f (edict_t *ent, char *value)
 			{
 				if (admin->client->pers.admin == ADMIN)
 				{
-					cprintf(ent, PRINT_HIGH, "%s already has admin\n", admin->client->pers.netname);
+					gi.cprintf(ent, PRINT_HIGH, "%s already has admin\n", admin->client->pers.netname);
 					return;
 				}
 				else
@@ -2713,7 +3142,7 @@ void Cmd_Admin_f (edict_t *ent, char *value)
 			level.voteset = NO_VOTES;
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "Incorrect admin code\n");
+		gi.cprintf(ent, PRINT_HIGH, "Incorrect admin code\n");
 }
 
 void Cmd_Resign_f (edict_t *ent)
@@ -2724,7 +3153,7 @@ void Cmd_Resign_f (edict_t *ent)
 		gi.bprintf(PRINT_HIGH, "%s is no longer admin\n", ent->client->pers.netname);
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have admin\n"); 
+		gi.cprintf(ent, PRINT_HIGH, "You do not have admin\n"); 
 }
 
 void Cmd_BanDicks_f(edict_t *ent, int type)	
@@ -2763,10 +3192,10 @@ void Cmd_BanDicks_f(edict_t *ent, int type)
 				}
 				fprintf(list,"%s\n", value);
 				fclose(list);
-				if (num_ips < 100)
+				if (num_ban_ips < 100)
 				{
-					strncpy(ip[num_ips].value, value, 16);
-					num_ips++;
+					strncpy(ban_ip[num_ban_ips].value, value, 16);
+					num_ban_ips++;
 				}
 			}
 			else
@@ -2785,10 +3214,10 @@ void Cmd_BanDicks_f(edict_t *ent, int type)
 				}
 				fprintf(list,"%s\n", value);
 				fclose(list);
-				if (num_netnames < 100)
+				if (num_ban_names < 100)
 				{
-					strncpy(netname[num_netnames].value, value, 16);
-					num_netnames++;
+					strncpy(ban_name[num_ban_names].value, value, 16);
+					num_ban_names++;
 				}
 			}
 			else
@@ -2796,7 +3225,7 @@ void Cmd_BanDicks_f(edict_t *ent, int type)
 		}
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have permission\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have permission\n");
 }
 
 void Cmd_ListBans_f(edict_t *ent)
@@ -2809,8 +3238,8 @@ void Cmd_ListBans_f(edict_t *ent)
 		if (ban_ip_filename[0]) 
 		{
 			gi.cprintf(ent, PRINT_HIGH, "List of banned IP addresses\n===========================\n");         
-			for (a=0; a<num_ips; a++)
-				gi.cprintf(ent, PRINT_HIGH, "%s\n", ip[a].value);
+			for (a=0; a<num_ban_ips; a++)
+				gi.cprintf(ent, PRINT_HIGH, "%s\n", ban_ip[a].value);
 			gi.cprintf(ent, PRINT_HIGH, "\n"); // cosmetic stuff
 		}
 		else
@@ -2819,65 +3248,77 @@ void Cmd_ListBans_f(edict_t *ent)
 		if (ban_name_filename[0]) 
 		{
 			gi.cprintf(ent, PRINT_HIGH, "List of banned names\n====================\n");
-			for (a=0; a<num_netnames; a++)
-				gi.cprintf(ent, PRINT_HIGH, "%s\n", netname[a].value);
+			for (a=0; a<num_ban_names; a++)
+				gi.cprintf(ent, PRINT_HIGH, "%s\n", ban_name[a].value);
 			gi.cprintf(ent, PRINT_HIGH, "\n"); // cosmetic stuff
 		}
 		else
 			gi.cprintf(ent, PRINT_HIGH, "Name banning is disabled\n");
 	}
 	else 
-		cprintf(ent, PRINT_HIGH, "You do not have permission\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have permission\n");
 }
 
-void checkkick(edict_t *ent, char *cmd, char *action)
+edict_t *GetClient(edict_t *ent, char *name)
 {
 	int a;
-	char *name;
 
-	if (gi.argc() < 3 || gi.argc() > 4)
-	{
-		cprintf(ent, PRINT_HIGH, "Usage: %s <userid> <reason>\nNOTE: <reason> is optional\n", cmd);
-		return;
-	}
+	if (!name[0])
+		return NULL;
 
-	name = gi.argv(2);
-	a = atoi(name);
-	if (!strcmp(name,"0") || (a > 0 && a < maxclients->value))
+	for (a = 0; name[a]; a++)
+		if (name[a] < '0' || name[a] > '9')
+			break;
+
+	if (name[a])
 	{
-		a++;
-		if (g_edicts[a].inuse && g_edicts[a].client)
+		for (a = 1; a <= maxclients->value; a++)
+			if (g_edicts[a].inuse && !Q_strcasecmp(g_edicts[a].client->pers.netname, name))
+				break;
+		if (a > maxclients->value)
 		{
-			if (gi.argc() == 4)
-    			gi.bprintf(PRINT_HIGH, "%s is being %s by %s because %s\n", g_edicts[a].client->pers.netname, action, ent->client->pers.netname, gi.argv(3));
-			else
-				gi.bprintf(PRINT_HIGH, "%s is being %s by %s\n", g_edicts[a].client->pers.netname, action, ent->client->pers.netname);
+			gi.cprintf(ent, PRINT_HIGH, "Userid %s is not on the server\n", name);
+			return NULL;
 		}
-		else
-			cprintf(ent, PRINT_HIGH, "Client %s is not active\n", name);
 	}
 	else
 	{
-		for (a=1; a<=maxclients->value; a++)
-			if (g_edicts[a].inuse && g_edicts[a].client
-				&& !Q_strcasecmp(g_edicts[a].client->pers.netname, name)) break;
-		if (a > maxclients->value)
-			cprintf(ent,PRINT_HIGH,"Userid %s is not on the server\n",name);
-		else
+		a = atoi(name) + 1;
+		if (a < 1 || a > maxclients->value || !g_edicts[a].inuse)
 		{
-			if (gi.argc() == 4)
-    			gi.bprintf(PRINT_HIGH, "%s is being %s by %s because %s\n", g_edicts[a].client->pers.netname, action, ent->client->pers.netname, gi.argv(3));
-			else
-				gi.bprintf(PRINT_HIGH, "%s is being %s by %s\n", g_edicts[a].client->pers.netname, action, ent->client->pers.netname);
+			gi.cprintf(ent, PRINT_HIGH, "Client %i is not active\n", a - 1);
+			return NULL;
 		}
 	}
+	return g_edicts + a;
 }
 
-void dumpuser(edict_t *ent, edict_t *target)
+qboolean CheckKick(edict_t *ent, char *cmd, char *action)
+{
+	edict_t *other;
+
+	if (gi.argc() < 3 || gi.argc() > 4)
+	{
+		gi.cprintf(ent, PRINT_HIGH, "Usage: %s <userid> [reason]\n", cmd);
+		return false;
+	}
+
+	other = GetClient(ent, gi.argv(2));
+	if (!other)
+		return false;
+
+	if (gi.argc() == 4)
+		gi.bprintf(PRINT_HIGH, "%s is being %s by %s because %s\n", other->client->pers.netname, action, ent->client->pers.netname, gi.argv(3));
+	else
+		gi.bprintf(PRINT_HIGH, "%s is being %s by %s\n", other->client->pers.netname, action, ent->client->pers.netname);
+	return true;
+}
+
+void DumpUser(edict_t *ent, edict_t *target)
 {
 	char *info = target->client->pers.userinfo, *s, buf[64];
 
-	cprintf(ent, PRINT_HIGH, "userinfo\n--------\n");
+	gi.cprintf(ent, PRINT_HIGH, "userinfo\n--------\n");
 	while (*info == '\\')
 	{
 		s = ++info;
@@ -2890,7 +3331,7 @@ void dumpuser(edict_t *ent, edict_t *target)
 		buf[s - info] = 0;
 		info = ++s;
 		while (*s && *s != '\\') s++;
-		cprintf(ent, PRINT_HIGH, "%-19s %.*s\n", buf, s - info, info);
+		gi.cprintf(ent, PRINT_HIGH, "%-20s%.*s\n", buf, s - info, info);
 		info = s;
 	}
 }
@@ -2900,28 +3341,21 @@ void Cmd_Mute_f (edict_t *ent, char *value)
 	if (ent == NULL  // via sv rcon
 		|| ent->client->pers.admin > ELECTED || ent->client->pers.rconx[0]) 
 	{
-		int		i = atoi (value);
-		if (!*value || (i < 0 || (i+1) > maxclients->value) || !(g_edicts[i+1].inuse && g_edicts[i+1].client))
+		edict_t *other;
+		if (!*value)
 		{
-			if (*value) gi.cprintf (ent, PRINT_HIGH, "Unable to find client id match\n");
-			gi.cprintf (ent, PRINT_HIGH, "Usage: mute <userid>\n");
-			return; 
-		}  
-		if (g_edicts[i+1].client->pers.mute == 0)
-		{
-			gi.cprintf(ent, PRINT_HIGH, "Enabled mute on %s\n", g_edicts[i+1].client->pers.netname);
-			cprintf(&g_edicts[i+1], PRINT_HIGH, "Admin has muted you\n");
-			g_edicts[i+1].client->pers.mute = 1; 
+			gi.cprintf(ent, PRINT_HIGH, "Usage: mute <userid>\n");
+			return;
 		}
-		else
+		other = GetClient(ent, value);
+		if (other)
 		{
-			gi.cprintf(ent, PRINT_HIGH, "Disabled mute on %s\n", g_edicts[i+1].client->pers.netname);
-			cprintf(&g_edicts[i+1], PRINT_HIGH, "Admin has unmuted you\n");
-			g_edicts[i+1].client->pers.mute = 0; 
+			other->client->pers.mute ^= 1;
+			gi.bprintf(PRINT_CHAT, other->client->pers.mute ? "%s has been muted\n" : "%s has been unmuted\n", other->client->pers.netname);
 		}
 	}
 	else
-		cprintf(ent, PRINT_HIGH, "You do not have permission\n");
+		gi.cprintf(ent, PRINT_HIGH, "You do not have permission\n");
 }
 
 void Cmd_Rcon_f (edict_t *ent)
@@ -2931,28 +3365,29 @@ void Cmd_Rcon_f (edict_t *ent)
 
 	if (!num_rconx_pass)
 	{
-		cprintf(ent, PRINT_HIGH, "The rconx options are disabled\n");
+		gi.cprintf(ent, PRINT_HIGH, "The rconx options are disabled\n");
 		return;
 	}
 
 	if (!ent->client->pers.rconx[0])
 	{
-		cprintf(ent, PRINT_HIGH, "You must login with \"rconx_login\" before using \"rconx\"\n");
+		gi.cprintf(ent, PRINT_HIGH, "You must login with \"rconx_login\" before using \"rconx\"\n");
 		return;
 	}
 
-	if (gi.argc() < 2) return;
+	if (gi.argc() < 2)
+		return;
 	cmd = gi.argv(1);
-	if (!Q_strncasecmp(cmd, "rcon", 4)) return;
+	if (!Q_strncasecmp(cmd, "rcon", 4))
+		return;
 
 	strcpy(cmdline, cmd);
-	for (a=2; a<gi.argc(); a++)
+	for (a = 2; a < gi.argc(); a++)
 	{
 		// reason hack
-		if ((!Q_stricmp(cmd, "kick") || !Q_stricmp(cmd, "kickban")) 
-		&& gi.argc() == 4 
-		&& a == 3) break;
-    
+		if ((!Q_stricmp(cmd, "kick") || !Q_stricmp(cmd, "kickban")) && gi.argc() == 4 && a == 3)
+			break;
+
 		strcat(cmdline, " \"");
 		strcat(cmdline, gi.argv(a));
 		strcat(cmdline, "\"");
@@ -2967,44 +3402,27 @@ void Cmd_Rcon_f (edict_t *ent)
 	else if (!Q_stricmp(cmd, "serverinfo"))
 	{
 		cvar_t *v = gi.cvar(TIMENAME, "", 0);
-		cprintf(ent, PRINT_HIGH, "Server info settings:\n");
-		cprintf(ent, PRINT_HIGH, "mapname              %s\n", level.mapname);
+		gi.cprintf(ent, PRINT_HIGH, "Server info settings:\n");
+		gi.cprintf(ent, PRINT_HIGH, "mapname             %s\n", level.mapname);
 		while (v)
 		{
 			if ((v->flags & CVAR_SERVERINFO) && v->string[0])
-				cprintf(ent, PRINT_HIGH, "%-21s%s\n", v->name, v->string);
+				gi.cprintf(ent, PRINT_HIGH, "%-20s%s\n", v->name, v->string);
 			v = v->next;
 		}
 		return;
 	}
 	else if (!Q_stricmp(cmd, "dumpuser"))
 	{
-		char *name;
+		edict_t *other;
 		if (gi.argc() != 3)
 		{
-			cprintf(ent, PRINT_HIGH, "Usage: %s <userid>\n", cmd);
+			gi.cprintf(ent, PRINT_HIGH, "Usage: %s <userid>\n", cmd);
 			return;
 		}
-		name = gi.argv(2);
-		a = atoi(name);
-		if (!strcmp(name, "0") || (a > 0 && a < maxclients->value))
-		{
-			a++;
-			if (g_edicts[a].inuse && g_edicts[a].client)
-				dumpuser(ent, g_edicts + a);
-			else
-				cprintf(ent, PRINT_HIGH, "Client %s is not active\n", name);
-		}
-		else
-		{
-			for (a=1; a<=maxclients->value; a++)
-				if (g_edicts[a].inuse && g_edicts[a].client
-					&& !Q_strcasecmp(g_edicts[a].client->pers.netname, name)) break;
-			if (a>maxclients->value)
-				cprintf(ent, PRINT_HIGH, "Userid %s is not on the server\n", name);
-			else
-				dumpuser(ent, g_edicts + a);
-		}
+		other = GetClient(ent, gi.argv(2));
+		if (other)
+			DumpUser(ent, other);
 		return;
 	}
 	else if (!Q_stricmp(cmd, "nopassword"))
@@ -3012,14 +3430,16 @@ void Cmd_Rcon_f (edict_t *ent)
 		gi.cvar_set("password", "");
 		return;
 	}
-    // add reason code here
+	// add reason code here
 	else if (!Q_stricmp(cmd, "kick")) 
 	{
-		checkkick(ent, cmd, "kicked");
+		if (!CheckKick(ent, cmd, "kicked"))
+			return;
 	}
 	else if (!Q_stricmp(cmd, "kickban")) 
 	{
-		checkkick(ent, cmd, "kicked & banned");
+		if (!CheckKick(ent, cmd, "kicked & banned"))
+			return;
 	}
 	else if (!Q_stricmp(cmd, "banip")) 
 	{
@@ -3038,10 +3458,10 @@ void Cmd_Rcon_f (edict_t *ent)
 	}
 	else if (gi.argc() == 2)
 	{
-		char *val=gi.cvar(cmd, "", 0)->string;
-		if (val[0])
+		cvar_t *cvar = gi.cvar(cmd, NULL, 0);
+		if (cvar)
 		{
-			cprintf(ent, PRINT_HIGH, "\"%s\" is \"%s\"\n", cmd, val);
+			gi.cprintf(ent, PRINT_HIGH, "\"%s\" is \"%s\"\n", cmd, cvar->string);
 			return;
 		}
 	}
@@ -3052,32 +3472,38 @@ void Cmd_Rcon_f (edict_t *ent)
 void Cmd_Rcon_login_f (edict_t *ent, char *pass)
 {
 	int a;
-	time_t t;
 
 	if (!num_rconx_pass)
 	{
-		cprintf(ent, PRINT_HIGH, "The rconx options are disabled\n");
+		gi.cprintf(ent, PRINT_HIGH, "The rconx options are disabled\n");
 		return;
 	}
 
-	for (a=0; a<num_rconx_pass; a++)
-		if (!Q_stricmp(pass, rconx_pass[a].value)) break;
+	if (level.time < ent->client->resp.login_time)
+	{
+		gi.cprintf(ent, PRINT_HIGH, "Only 1 attempt allowed per second\n");
+		return;
+	}
+	ent->client->resp.login_time = level.time + 1;
+
+	for (a = 0; a < num_rconx_pass; a++)
+		if (!strcmp(pass, rconx_pass[a].value))
+			break;
 	if (a == num_rconx_pass)
 	{
 		ent->client->pers.rconx[0] = 0;
-		cprintf(ent, PRINT_HIGH, "Invalid rconx login\n");
+		gi.cprintf(ent, PRINT_HIGH, "Invalid rconx login\n");
 		return;
 	}
 	strcpy(ent->client->pers.rconx, pass);
-	time(&t);
-	gi.dprintf("rconx_login (%s:%s) ip: %s time: %s", ent->client->pers.netname, ent->client->pers.rconx, ent->client->pers.ip, ctime(&t));
-	cprintf(ent, PRINT_HIGH, "Successfully logged in\n");
+	gi.dprintf("rconx_login (%s:%s) ip: %s\n", ent->client->pers.netname, ent->client->pers.rconx, ent->client->pers.ip);
+	gi.cprintf(ent, PRINT_HIGH, "Successfully logged in\n");
 }
 
 void Cmd_MOTD_f (edict_t *ent)
 {
 	ent->client->showscores = SCORE_MOTD;
-	ent->client->resp.scoreboard_frame = 0;
+	ent->client->resp.scoreboard_time = 0;
 }
 
 void Cmd_JBMenu_f (edict_t *ent)
@@ -3127,74 +3553,99 @@ void ClientCommand (edict_t *ent)
 	char	*cmd;
 //gi.dprintf("cmd: %s [%s]\n",gi.argv(0), gi.args());
 
-	if (!ent->client)
+	if (!ent->inuse)
 		return;		// not fully in game yet
 
-	ent->client->pers.lastpacket = curtime;
-
-	if (!ent->inuse)
-		return;
+	ent->client->pers.nocontact = 0;
 
 	cmd = gi.argv(0);
 
-	if (!strncmp(cmd, cmd_check, 7))
+	if (!strncmp(cmd, cmd_check, 3))
 	{
-		switch (cmd[7])
+		char stuff[64];
+		int c;
+		if (gi.argc() != 6)
 		{
-			case 'A':
-				if (gi.argc() != 4 || atof(gi.argv(1)) != 0 || atof(gi.argv(2)) < 16)
+			ClientKick(ent, "for invalid info");
+			return;
+		}
+		if (0.022f - fabs(atof(gi.argv(1))) > 0.0001f)
+		{
+			ClientKick(ent, "for using a mouse cheat!");
+			return;
+		}
+		stuff[0] = 0;
+		c = atoi(cmd + 3);
+		if (c != ent->client->resp.checknum) // a delayed or repeated packet?
+			return;
+		if (c & 1)
+		{
+			// $m_pitch $vid_gamma $gl_picmip $intensity $gl_maxtexsize
+			if (atof(gi.argv(2)) < 0.2999f || atof(gi.argv(3)) != 0 || atof(gi.argv(4)) > 2 || atof(gi.argv(5)) < 16)
+			{
+				if (level.framenum - ent->client->resp.enterframe < 10 * framerate)
 				{
-					KICKENT(ent, "%s is being kicked for using a texture cheat!\n");
+					if (atof(gi.argv(2)) < 0.2999f)
+						strcat(stuff, "set vid_gamma 0.3;");
+					if (atof(gi.argv(4)) > 2)
+						strcat(stuff, "set intensity 2;");
+				}
+				if (!stuff[0])
+				{
+					if (atof(gi.argv(2)) < 0.2999f)
+						ClientKick(ent, "for using a lighting cheat!");
+					else
+						ClientKick(ent, "for using a texture cheat!");
+					return;
+				}
+				strcat(stuff, "vid_restart");
+			}
+		}
+		else
+		{
+			// $m_pitch $gl_clear $r_showbbox $gl_polyblend $r_debug_lighting
+			if (atof(gi.argv(3)) != 0)
+			{
+				ClientKick(ent, "for using a cheat!");
+				return;
+			}
+			if (atof(gi.argv(2)) != 0)
+			{
+				ClientKick(ent, "for using a see-thru cheat!");
+				return;
+			}
+			if (atof(gi.argv(5)) != 0)
+			{
+				ClientKick(ent, "for using a lighting cheat!");
+				return;
+			}
+			{
+				float v = atof(gi.argv(4));
+				if (v == 0)
+				{
+					if (kick_flamehack->value || (ent->client->pers.spectator == SPECTATING && no_spec->value))
+					{
+						if (ent->client->pers.polyblender) // they have reset gl_polyblend to 0
+						{
+							ClientKick(ent, "for using a flame hack!");
+							return;
+						}
+						strcat(stuff, "gl_polyblend 2");
+						ent->client->pers.polyblender = 1;
+					}
 				}
 				else
-				{
-					float v = atof(gi.argv(3));
-					if (v == 0)
-					{
-						if (kick_flamehack->value || (ent->client->pers.spectator == SPECTATING && no_spec->value))
-						{
-							if (ent->client->pers.polyblender) // they have reset gl_polyblend to 0
-							{
-								KICKENT(ent, "%s is being kicked for having a flame hack!\n");
-							}
-							else
-							{
-								gi.WriteByte(svc_stufftext);
-								gi.WriteString("gl_polyblend 2\n");
-								gi.unicast(ent, true);
-								ent->client->pers.polyblender = 1;
-							}
-						}
-					}
-					else if (v == 2)
-						ent->client->pers.polyblender = 1;
-					else
-						ent->client->pers.polyblender = 0;
-				}
-				break;
-
-			case 'B':
-				if (gi.argc() != 3 || atof(gi.argv(1)) != 0 || atof(gi.argv(2)) != 1/* || atof(gi.argv(3)) != 1*/)
-					KICKENT(ent, "%s is being kicked for using a see-thru cheat!\n");
-				break;
-
-			case 'C':
-				{
-					float v = atof(gi.argv(1));
-					if (fabs(fabs(v) - 0.022f) > 0.0001f)
-					{
-						gi.WriteByte(svc_stufftext);
-						if (v < 0)
-							gi.WriteString("m_yaw 0.022\nm_pitch -0.022\n");
-						else
-							gi.WriteString("m_yaw 0.022\nm_pitch 0.022\n");
-						gi.unicast(ent, true);
-					}
-					if (gi.argc() == 3)
-						ent->client->pers.noantilag = !atoi(gi.argv(2));
-				}
-				break;
+					ent->client->pers.polyblender = (v == 2);
+			}
 		}
+		if (stuff[0])
+		{
+			strcat(stuff, "\r\n");
+			gi.WriteByte(svc_stufftext);
+			gi.WriteString(stuff);
+			gi.unicast(ent, true);
+		}
+		ent->client->resp.checknum += 100;
 		return;
 	}
 
@@ -3266,10 +3717,6 @@ void ClientCommand (edict_t *ent)
 		return;
 	}
 
-/*
-	if (level.intermissiontime)
-		return;
-*/
 	// JOSEPH 6-FEB-99
 	if (Q_stricmp (cmd, "leftarrow") == 0)
 		;
@@ -3278,12 +3725,14 @@ void ClientCommand (edict_t *ent)
 	else if (Q_stricmp (cmd, "uparrow") == 0)
 		;
 	else if (Q_stricmp (cmd, "downarrow") == 0)
-		;		
+		;
+	else if (Q_stricmp (cmd, "hook") == 0) // ignore hook/hitmen binds
+		;
+	else if (Q_stricmp (cmd, "showprops") == 0 || Q_stricmp(cmd, "hideprops") == 0) // ignore client props setting change
+		;
 	else if (Q_stricmp (cmd, "use") == 0)
 		Cmd_Use_f (ent);
 	// END JOSEPH
-	else if ((Q_stricmp (cmd, "drop") == 0) && (Q_stricmp (gi.argv (1), "cash") == 0))
-		Cmd_DropCash_f (ent);
 	else if (Q_stricmp (cmd, "drop") == 0)
 		Cmd_Drop_f (ent);
 	else if (Q_stricmp (cmd, "give") == 0)
@@ -3297,14 +3746,6 @@ void ClientCommand (edict_t *ent)
 	else if (Q_stricmp (cmd, "inven") == 0)
 		Cmd_Inven_f (ent);
 	
-	else if (Q_stricmp (cmd, "invnextw") == 0)
-		SelectNextItem (ent, IT_WEAPON);
-	else if (Q_stricmp (cmd, "invprevw") == 0)
-		SelectPrevItem (ent, IT_WEAPON);
-	else if (Q_stricmp (cmd, "invnextp") == 0)
-		SelectNextItem (ent, IT_POWERUP);
-	else if (Q_stricmp (cmd, "invprevp") == 0)
-		SelectPrevItem (ent, IT_POWERUP);
 	else if (Q_stricmp (cmd, "invuse") == 0)
 		Cmd_InvUse_f (ent);
 	else if (Q_stricmp (cmd, "invdrop") == 0)
@@ -3315,13 +3756,21 @@ void ClientCommand (edict_t *ent)
 		Cmd_WeapNext_f (ent);
 	// JOSEPH 29-DEC-98
 	else if (Q_stricmp (cmd, "+activate") == 0)
+	{
+		if (ent->client && !ent->deadflag && ent->health > 0 && !ent->client->kpx_seen_btn_activate)
+			ent->client->kpx_activate_held = true;
 		Cmd_Activate_f (ent);
+	}
+	else if (Q_stricmp (cmd, "-activate") == 0)
+	{
+		if (ent->client)
+			ent->client->kpx_activate_held = false;
+		return;
+	}
 	else if (Q_stricmp (cmd, "holster") == 0)
 		Cmd_Holster_f (ent);
 	else if (Q_stricmp (cmd, "hud") == 0)
 		Cmd_Hud_f (ent);
-/*	else if (Q_stricmp (cmd, "clearme") == 0)
-		Cmd_Clear_f (ent);*/
 	// END JOSEPH
 	
 	// RAFAEL
@@ -3339,8 +3788,8 @@ void ClientCommand (edict_t *ent)
 		Cmd_PutAway_f (ent);
 
 	// Ridah, new 3 key command system
-	else if (strstr (cmd, "key") == cmd)
-		Cmd_Key_f (ent,0);
+	else if (Q_strncasecmp (cmd, "key", 3) == 0)
+		Cmd_Key_f (ent, 0);
 
 	// Ridah, Chasecam
 	else if (Q_stricmp (cmd, "togglecam") == 0)
@@ -3366,7 +3815,9 @@ void ClientCommand (edict_t *ent)
 		Cmd_Resign_f (ent);
 
 	else if (Q_stricmp (cmd, "changemap") == 0)
-		Cmd_ChangeMap_f (ent);
+		Cmd_ChangeMap_f (ent, false);
+	else if (Q_stricmp (cmd, "votemap") == 0)
+		Cmd_ChangeMap_f (ent, true);
 	else if (Q_stricmp (cmd, "maplist") == 0)
 		Cmd_MapList_f (ent);
 	else if (Q_stricmp (cmd, "commands") == 0)
@@ -3416,50 +3867,50 @@ void ClientCommand (edict_t *ent)
 
 	else if (Q_stricmp (cmd, "motd") == 0)
 		Cmd_MOTD_f(ent);
-	else if (Q_stricmp (cmd, "menu") == 0)
+	else if (Q_stricmp (cmd, "menu") == 0 || Q_stricmp (cmd, "botmenu") == 0 || Q_stricmp (cmd, "jb_menu") == 0)
 		Cmd_JBMenu_f(ent);
 	else if (JB_ClientCommand(ent, cmd))
 		return;
 
 	//taunt commands
 	else if (Q_stricmp (cmd, "kingpin") == 0) 
-		Cmd_Key_f(ent,KINGPIN); 
+		Cmd_Key_f(ent, KINGPIN); 
 	else if (Q_stricmp (cmd, "leroy") == 0) 
-		Cmd_Key_f(ent,LEROY); 
+		Cmd_Key_f(ent, LEROY); 
 	else if (Q_stricmp (cmd, "mj") == 0) 
-		Cmd_Key_f(ent,MJ); 
+		Cmd_Key_f(ent, MJ); 
 	else if (Q_stricmp (cmd, "momo") == 0) 
-		Cmd_Key_f(ent,MOMO); 
+		Cmd_Key_f(ent, MOMO); 
 	else if (Q_stricmp (cmd, "lamont") == 0) 
-		Cmd_Key_f(ent,LAMONT); 
+		Cmd_Key_f(ent, LAMONT); 
 	else if (Q_stricmp (cmd, "jesus") == 0) 
-		Cmd_Key_f(ent,JESUS); 
+		Cmd_Key_f(ent, JESUS); 
 	else if (Q_stricmp (cmd, "tyrone") == 0) 
-		Cmd_Key_f(ent,TYRONE); 
+		Cmd_Key_f(ent, TYRONE); 
 	else if (Q_stricmp (cmd, "willy") == 0) 
-		Cmd_Key_f(ent,WILLY); 
+		Cmd_Key_f(ent, WILLY); 
 	else if (Q_stricmp (cmd, "moker") == 0) 
-		Cmd_Key_f(ent,MOKER); 
+		Cmd_Key_f(ent, MOKER); 
 	else if (Q_stricmp (cmd, "heilman") == 0) 
-		Cmd_Key_f(ent,HEILMAN); 
+		Cmd_Key_f(ent, HEILMAN); 
 	else if (Q_stricmp (cmd, "bambi") == 0) 
-		Cmd_Key_f(ent,BAMBI); 
+		Cmd_Key_f(ent, BAMBI); 
 	else if (Q_stricmp (cmd, "yolanda") == 0) 
-		Cmd_Key_f(ent,YOLANDA); 
+		Cmd_Key_f(ent, YOLANDA); 
 	else if (Q_stricmp (cmd, "lola") == 0) 
-		Cmd_Key_f(ent,LOLA); 
+		Cmd_Key_f(ent, LOLA); 
 	else if (Q_stricmp (cmd, "mona") == 0) 
-		Cmd_Key_f(ent,MONA); 
+		Cmd_Key_f(ent, MONA); 
 	else if (Q_stricmp (cmd, "blunt") == 0) 
-		Cmd_Key_f(ent,BLUNT); 
+		Cmd_Key_f(ent, BLUNT); 
 	else if (Q_stricmp (cmd, "beth") == 0) 
-		Cmd_Key_f(ent,BETH); 
+		Cmd_Key_f(ent, BETH); 
 	else if (Q_stricmp (cmd, "curselist") == 0) 
 		Cmd_CurseList_f(ent); 
 	else if (strstr (cmd, "curse") == cmd)
-		Cmd_Key_f (ent,0);
+		Cmd_Key_f (ent, 0);
 	else if (strstr (cmd, "taunt") == cmd)
-		Cmd_Key_f (ent,0);
+		Cmd_Key_f (ent, 0);
 	//end -taunts tical
 
 	else if (Q_stricmp (cmd, "toggle_asc") == 0) 
@@ -3472,8 +3923,10 @@ void ClientCommand (edict_t *ent)
 		Cmd_Toggle_Shadows_f(ent);
 	else if (Q_stricmp (cmd, "toggle_zoom") == 0) 
 		Cmd_Toggle_Zoom_f(ent);
-	else if (Q_stricmp (cmd, "antilag") == 0) 
-		Cmd_AntiLag_f(ent, gi.argv(1));
+	else if (Q_stricmp (cmd, "lasercolor") == 0) 
+		Cmd_LaserColor_f(ent, gi.argv(1));
+	else if (Q_stricmp (cmd, "setpos") == 0) 
+		Cmd_SetPos_f(ent);
 
 	else if (teamplay->value)
 	{

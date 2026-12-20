@@ -22,15 +22,9 @@
 #include "g_ai.h"
 #include "voice.h"
 
-// kpded2 options that can be enabled via the "g_features" cvar
-#define GMF_CLIENTPOV		1	// server is able to read pov field from gclient_s struct and hide appropriate entity from client
-#define GMF_WANT_ALL_DISCONNECTS 8	// inform game DLL of disconnects (via ClientDisconnect) between level changes
-#define GMF_CLIENTTEAM		0x100	// server is able to read team field from gclient_s struct to include in Gamespy status request replies
-#define GMF_CLIENTNOENTS	0x200	// server is able to read noents field from gclient_s struct to send no entities to client
-
 // Papa 10.6.99 
 
-#define for_each_player(JOE_BLOGGS,INDEX) for(INDEX=1;INDEX<=maxclients->value;INDEX++)if((JOE_BLOGGS=&g_edicts[INDEX]) && JOE_BLOGGS->inuse && JOE_BLOGGS->client && JOE_BLOGGS->client->pers.connected)
+#define for_each_player(JOE_BLOGGS,INDEX) for(INDEX=1;INDEX<=maxclients->value;INDEX++)if((JOE_BLOGGS=&g_edicts[INDEX]) && JOE_BLOGGS->inuse && JOE_BLOGGS->client->pers.connected)
 
 // Theses are the various mode a server can be in
 
@@ -54,8 +48,8 @@
 #define FALSE				0
 
 #define NO_VOTES			0
-#define VOTE_ON_MAP			23
-#define	VOTE_ON_ADMIN		24
+#define VOTE_ON_MAP			1
+#define	VOTE_ON_ADMIN		2
 #define VOTE_ON_BOTS		25
 
 // vote types
@@ -72,20 +66,20 @@
 #define	SCOREBOARD			2
 #define	SCOREBOARD2			3
 #define	SPECTATORS			4
-#define SCORE_REJOIN		5
-#define SCORE_MAP_VOTE		6
+#define SCORE_MAP_VOTE		5
+#define SCORE_REJOIN		6
 #define SCORE_JB_MENU		7
 
 // spectating types
-#define LOCKED_CHASE		0
-#define FREE_CHASE			1
-#define EYECAM_CHASE		2
+#define EYECAM_CHASE		0
+#define LOCKED_CHASE		1
+#define FREE_CHASE			2
 
 // playing types
 #define SPECTATING			1
 #define PLAYING				0
 
-#define	GAMEVERSION	"Monkey Mod v2.0"
+#define	GAMEVERSION	"Monkey Mod v2.1 beta"
 #define KPX_FALLBACK_VERSION "0.4.26"
 const char *KPX_GetServerVersion (void);
 
@@ -154,7 +148,18 @@ const char *KPX_GetServerVersion (void);
 #define FL_RESPAWN				0x80000000	// used for item respawning
 
 
-#define	FRAMETIME		0.1
+extern int framerate;
+extern float frametime;
+#define	FRAMETIME		frametime
+
+// check whether the current frame (within G_RunFrame) will be sent to all clients
+#define IsKeyFrame() !((level.framenum * 10) % framerate)
+// check whether the current frame (within G_RunFrame) will be sent to a client
+#define IsDroppedFrame(e) ((level.framenum * (e)->client->framerate) % framerate)
+
+// KPX (ver 122kpx...) and 1.22+ clients automatically get MH Patch v12+ features
+#define CLIENT_HAS_PATCH(cl, n) ((cl)->pers.patched >= (n) || (cl)->pers.version >= 122)
+
 
 // memory tags to allow dynamic memory to be cleaned up
 #define	TAG_GAME	765		// clear when unloading the dll
@@ -393,7 +398,6 @@ typedef struct
 	// intermission state
 	float		intermissiontime;		// time the intermission was started
 	char		*changemap;
-	int			exitintermission;
 	vec3_t		intermission_origin;
 	vec3_t		intermission_angle;
 
@@ -422,22 +426,52 @@ typedef struct
 	int		num_light_sources;
 	// END 11-05-98
 
-	float		speaktime;
-
 // Papa 
 	int		modeset;   // what mode is the server in (see #defines)
+	int		modeframe; // framenum of the current mode 
 	int		voteset;   // was going to use this for multiple vote (map, admin, etc)
-	int		startframe; // startframe of the current mode 
-	int		voteframe;  // startframe of the vote
-	int		is_spawn;  
+	int		voteframe;  // framenum of the vote
 	int		player_num; 
 
-	// actual time this server frame started
-	int			frameStartTime;
+	int			pregameframes;
+	int			framestarttime;
+	float		lastactive;
+	float		last_talk_time;
 
-	int		lastactive;
+	char		playerskins[MAX_CLIENTS][MAX_QPATH]; // player skin configstrings
 
-	char playerskins[MAX_CLIENTS][MAX_QPATH]; // player skin configstrings
+	// KPX gameplay/mapper extensions
+	float		map_respawn_time;
+
+	// KPX DM cutscene state (ported from retail SDK, upgraded for multiplayer)
+	float		cut_scene_time;
+	float		cut_scene_start_time;
+	vec3_t		cut_scene_origin;
+	vec3_t		cut_scene_angle;
+	vec3_t		cut_scene_camera_origin;
+	vec3_t		cut_scene_camera_angle;
+	float		cut_scene_end_count;
+	int			fadeendtime;
+	float		totalfade;
+	float		inversefade;
+	edict_t		*cut_scene_trigger;
+
+	// KPX Bagman intermission winner metadata (for late-joiner sync)
+	qboolean	bm_winner_valid;
+	int			bm_win_team;
+	int			bm_t1_score;
+	int			bm_t2_score;
+	int			bm_mvp_team;
+	char		bm_mvp_name[64];
+	char		bm_win_team_name[64];
+
+	// Map vote fallback placeholder pic name (resolved in SpawnEntities)
+	char		vote_nopic_name[32];
+
+#define EXTENDED_HUD	// enable extended per client HUD
+#ifdef EXTENDED_HUD
+	int			cs_statusbarex; // configstring index for CS_STATUSBAR extension
+#endif
 } level_locals_t;
 
 
@@ -449,6 +483,8 @@ typedef struct
 	// world vars
 	char		*sky;
 	char		*nextmap;
+	char		*music;
+	float		respawn_time;
 
 	int			lip;
 	int			distance;
@@ -622,16 +658,6 @@ extern	spawn_temp_t	st;
 extern	int	sm_meat_index;
 extern	int	snd_fry;
 
-
-
-
-
-/*
-extern	int	jacket_armor_index;
-extern	int	combat_armor_index;
-extern	int	body_armor_index;
-*/
-
 // Ridah, in-game effects
 //extern	int	sp_blood1;
 
@@ -688,6 +714,8 @@ extern	int	body_armor_index;
 #define MOD_SAFECAMPER			48
 #define MOD_ELECTRIC			49
 
+#define MOD_FLAMETHROWER_CASH	50
+#define MOD_ELECTRIC_CASH		51
 
 #define MOD_FRIENDLY_FIRE	0x8000000
 
@@ -758,10 +786,56 @@ extern	cvar_t	*g_vehicle_test;
 extern	cvar_t	*dm_locational_damage;
 extern	cvar_t	*dm_ragdoll_corpses;
 extern	cvar_t	*dm_gore;
+extern	cvar_t	*dm_lightramp;
+extern	cvar_t	*dm_cast_bum;
+extern	cvar_t	*dm_jumppad_lock;
+extern	cvar_t	*dm_modern_entities;
+
+// KPX General & Bagman gameplay/mapper cvars
+extern	cvar_t	*sv_no_weapon_rng;
+extern	cvar_t	*sv_melee_balance;
+#ifdef KPX_ENABLE_VISUAL_ARMOR
+extern	cvar_t	*sv_visual_armor;
+#endif
+extern	cvar_t	*sv_killer_armor;
+extern	cvar_t	*sv_killer_health;
+extern	cvar_t	*sv_respawn_time;
+extern	cvar_t	*sv_item_timers;
+extern	cvar_t	*sv_respawn_armor;
+extern	cvar_t	*sv_respawn_health;
+extern	cvar_t	*sv_respawn_mods;
+extern	cvar_t	*sv_respawn_weapons;
+extern	cvar_t	*sv_respawn_ammo;
+extern	cvar_t	*sv_respawn_powerups;
+extern	cvar_t	*sv_activate_range;
+extern	cvar_t	*sv_stealth_doors;
+extern	cvar_t	*sv_pull_doors;
+extern	cvar_t	*sv_auto_balance;
+extern	cvar_t	*g_weapon_cancel;
+extern	cvar_t	*sv_reload_cancel;
+extern	cvar_t	*sv_melee_cone;
+extern	cvar_t	*sv_flame_hit;
+extern	cvar_t	*sv_magmod_drop_invuln;
+extern	cvar_t	*sv_persist_pistol_mods;
+extern	cvar_t	*g_props_model;
+extern	cvar_t	*g_entity_scale;
+extern	cvar_t	*sv_allow_dm_entities;
+extern	cvar_t	*g_unrestricted_keys;
+extern	cvar_t	*sv_dm_cutscenes;
+extern	cvar_t	*sv_dm_spawn_fix;
+extern	cvar_t	*cl_taunt_anim_fix;
+extern	cvar_t	*sv_fall_impact;
+extern	cvar_t	*bm_cash_transfer;
+extern	cvar_t	*bm_cash_models;
+extern	cvar_t	*bm_team_grenades;
+extern	cvar_t	*bm_cash_particles;
+extern	cvar_t	*bm_bag_return_near;
+extern	cvar_t	*bm_bag_return_auto;
+extern	cvar_t	*cl_bm_winner;
+extern	cvar_t	*bm_team_softcoll;
+extern	cvar_t	*sv_team_outline;
 
 extern	cvar_t	*showlights;
-
-extern	cvar_t	*timescale;
 
 extern	cvar_t	*teamplay;
 extern	cvar_t	*g_cashspawndelay;
@@ -771,19 +845,15 @@ extern	cvar_t	*dm_realmode;
 extern	cvar_t	*g_mapcycle_file;
 // Ridah, done.
 
-extern	cvar_t	*antilag;
 extern	cvar_t	*props;
-
+extern	cvar_t	*shadows;
 extern	cvar_t	*bonus;
+extern	cvar_t	*instajump;
 
-extern	int		starttime;
+extern cvar_t	*sv_antilag;
 
 extern	qboolean	kpded2;
-
-extern void (*_GeoIP_delete)(void* gi);
-extern const char *(*_GeoIP_country_name_by_addr)(void* gi, const char *addr);
-extern void *geoip;
-extern int disable_geoip;
+extern	int			patched;
 
 #define world	(&g_edicts[0])
 
@@ -899,6 +969,7 @@ qboolean SurfaceSpriteEffect(	byte surf_sfx, byte width, byte height,
 qboolean SurfaceSpriteEffectRipple(	byte surf_sfx, byte width, byte height,
 								edict_t *impact_ent, vec3_t pos, vec3_t normal );
 
+trace_t AlphaTrace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *passent, int contentmask);
 
 // done.
 
@@ -1051,7 +1122,7 @@ void fire_rat (edict_t *self, vec3_t start, vec3_t forward, int damage);
 // END JOSEPH
 
 //
-// g_client.c
+// p_client.c
 //
 void respawn (edict_t *ent);
 void BeginIntermission (edict_t *targ);
@@ -1060,8 +1131,11 @@ void InitClientPersistant (gclient_t *client);
 void InitClientResp (gclient_t *client);
 void InitBodyQue (void);
 void ClientBeginServerFrame (edict_t *ent);
+void LookAtKiller(edict_t *self, edict_t *inflictor, edict_t *attacker);
 
+char *ChatName(char *name);
 void ClientRejoin(edict_t *ent, qboolean rejoin);
+void ClientKick(edict_t *ent, const char *reason);
 void DropCash(edict_t *self);
 
 // RAFAEL
@@ -1171,8 +1245,7 @@ void CheckAllPlayersSpawned ();
 void CheckIdleMatchSetup ();
 void CheckEndMatch ();
 void CheckVote();
-void CheckEndVoteTime ();
-void CheckEndTime();
+qboolean CheckExitLevel();
 void MatchEnd();
 qboolean ResetServer (qboolean ifneeded);
 int CheckNameBan (char *name);
@@ -1182,24 +1255,6 @@ void UpdateTeams();
 void UpdateScore();
 void UpdateTime();
 edict_t *GetAdmin();
-
-//
-// unlagged.c
-//
-void G_ResetHistory( edict_t *ent );
-void G_StoreHistory( edict_t *ent );
-void G_DoTimeShiftFor( edict_t *ent );
-void G_UndoTimeShiftFor( edict_t *ent );
-void G_UnTimeShiftClient( edict_t *ent );
-
-#define NUM_CLIENT_HISTORY 6
-
-// everything we need to know to backward reconcile
-typedef struct {
-	vec3_t		mins, maxs;
-	vec3_t		origin;
-	int			time;
-} clientHistory_t;
 
 
 
@@ -1224,10 +1279,9 @@ typedef struct
 	char		userinfo[MAX_INFO_STRING];
 	char		netname[16];
 	int			hand;
-	int			version;		// collected from Userinfo, used to determine
+	int			screenwidth;
 
-	int			connected;			// a loadgame will leave valid entities that
-									// just don't have a connection yet
+	int			connected;
 
 	// values saved and restored from edicts when changing levels
 	int			health;
@@ -1271,7 +1325,10 @@ typedef struct
 	float		timeatsafe;		// record how long we've been standing at the safe
 	int			friendly_vulnerable;
 
-// everything above is reset at respawn, everything below isn't ("team" must be 1st)
+// everything above is reset at respawn, everything below isn't ("version" must be 1st)
+
+	int			version;
+	int			patched;		// patch version
 
 	int			team;
 
@@ -1279,15 +1336,14 @@ typedef struct
 	int			spectator;  // is the player a spectator?
 
 	char		ip[32];
+	char		country[32];
 	char		rconx[32];
-	const char*	country;
 
-	int			lastpacket;
+	float		idle;
+	float		nocontact;
 	int			polyblender;
 	int			mute;
-	int			noantilag;
-
-	int			anonwarn;
+	int			lasercolor;
 } client_persistant_t;
 
 // client data that stays across deathmatch respawns
@@ -1307,18 +1363,23 @@ typedef struct
 
 	int			vote;  // stores the player's vote
 
-	int			switch_teams_frame;  // slow down how fast a player can switch teams
-	int			name_change_frame;
-	int			scoreboard_frame;
+	float		switch_teams_time;  // slow down how fast a player can switch teams
+	float		name_change_time;
+	float		scoreboard_time;
+	float		login_time;
 
-	int			check_idle;
-	int			checkdelta, checkpvs, checktime, checktex, checkfoot, checkmouse;
+	float		checktime;
+	int			checknum;
 
 	int			kickdelay;
-	char		*kickmess;
+	const char	*kickreason;
 
-#define TEXTBUFSIZE 2048
-	char		textbuf[TEXTBUFSIZE];
+	int			ready;
+	int			soundplayed;
+
+#ifdef EXTENDED_HUD
+	char		exhud[(CS_SERVER_VERSION - CS_STATUSBAR) * MAX_QPATH]; // extended HUD contents
+#endif
 } client_respawn_t;
 
 // this structure is cleared on each PutClientInServer(),
@@ -1333,6 +1394,7 @@ struct gclient_s
 	int				pov;			// who's eyes we're looking through (eyecam chase)
 	int				team;			// sent to server browsers
 	qboolean		noents;			// remove all entities from view
+	int				framerate;		// client's framerate
 
 	// private to game
 	client_persistant_t	pers;
@@ -1361,8 +1423,6 @@ struct gclient_s
 	int			damage_knockback;	// impact damage
 	vec3_t		damage_from;		// origin for vector calculation
 
-	float		killer_yaw;			// when dead, look at killer
-
 	weaponstate_t	weaponstate;
 	vec3_t		kick_angles;	// weapon kicks
 	vec3_t		kick_origin;
@@ -1375,7 +1435,7 @@ struct gclient_s
 	vec3_t		damage_blend;
 	vec3_t		v_angle;			// aiming direction
 	float		bobtime;			// so off-ground doesn't change it
-	vec3_t		oldviewangles;
+	vec3_t		oldviewangles[8];
 	vec3_t		oldvelocity;
 
 	float		next_drown_time;
@@ -1421,7 +1481,7 @@ struct gclient_s
 
 	float		respawn_time;		// can respawn when time > this
 
-	qboolean	flashlight;
+	edict_t		*flashlight;
 
 	// Ridah	
 	float		jetpack_power;		// recharges at 0.5 per second (while not in use), uses at 1.0 per second, maxes at 5.0 seconds of power
@@ -1431,32 +1491,80 @@ struct gclient_s
 	qboolean	reload_weapon;
 	int			clip_index;
 
-	float		last_wave;
-
 	// chase
 	edict_t		*chase_target;
+	int			chase_mode;
+	float		chase_dist;
+	float		chase_height;
+	float		chase_savedfov;
+	qboolean	chase_keydown;
 
-	// snap, for new chasecam mode(s)
-	int			chasemode;
-	int			chase_frame;
-	player_state_t prechase_ps;
+	qboolean	camera_switch;
 
 	//	Snap, bunnyhop
-	int			land_framenum;
-	int			strafejump_count;
-	int			firstjump_frame;
+	float		land_time;
 
-	int			move_frame;
-	int			fakeThief;
+	// frag/deposit messages
+	float		message_time;
+	char		*message_name;
+	int			message_count;
+	qboolean	message_bonus;
+
+	// deathcam
+	float		killer_yaw;			// when dead, look at killer
+	edict_t		*killer;
+	float		dead_time;
+
+	int			framehold;
+	float		move_time;
+	qboolean	nomove;
+	qboolean	canattack;
+	qboolean	attacked;
+	qboolean	taunted;
+	int			stolen;
 	int			mapvote;
 
-	int			historyHead;	// the head of the history queue
-	clientHistory_t	history[NUM_CLIENT_HISTORY]; // the history queue
-	clientHistory_t	saved;		// the client's saved position
+	int					jumppad;
 
 	/* KPX Layer B 32-bit 29.3 pmove state (must remain at the end of gclient_t for v3 ABI compatibility) */
 	kpx_pmove_coords_t	kpx_pmove;
 	kpx_pmove_coords_t	kpx_old_pmove;
+
+	/* KPX gameplay extensions (appended after kpx_old_pmove to preserve all existing offsets) */
+	qboolean			kpx_pnas;
+	qboolean			kpx_manual_pistol;
+	edict_t				*kpx_last_spawn;
+	vec3_t				kpx_last_death_origin;
+	qboolean			kpx_has_death_origin;
+	float				kpx_fall_min_vz;
+	float				kpx_fall_impact_vz;	// pending landing impact for P_FallingDamage
+	int					kpx_bag_source_team;
+	int					kpx_tommy_shot;
+
+	/* KPX multiplayer cutscene per-client saved state */
+	qboolean			kpx_in_cutscene;
+	vec3_t				kpx_cs_oldpos;
+	vec3_t				kpx_cs_oldangles;
+	float				kpx_cs_oldfov;
+	solid_t				kpx_cs_oldsolid;
+	int					kpx_cs_oldmovetype;
+	int					kpx_cs_oldtakedamage;
+
+	/* KPX bidirectional rotating-door hold-to-pull state (strictly at end of gclient_t) */
+	edict_t				*kpx_door_hold_ent;
+	float				kpx_door_hold_start;
+
+	/* KPX g_weapon_cancel / sv_reload_cancel deferred clip-refill & recoil-lock state (strictly at end of gclient_t) */
+	int					kpx_reload_pending_max;
+	int					kpx_reload_pending_clip;
+	int					kpx_reload_pending_ammo;
+	int					kpx_weapon_fire_lock[16];
+
+	/* KPX stealth/pull door input & client capability state (strictly at end of gclient_t) */
+	qboolean			kpx_client;
+	qboolean			kpx_seen_btn_activate;
+	qboolean			kpx_activate_held;
+	int					kpx_last_forwardmove;
 };
 
 
@@ -1580,6 +1688,8 @@ struct edict_s
 	int			gib_health;
 	int			deadflag;
 	qboolean	show_hostile;
+
+	float		powerarmor_time;
 
 	char		*map;			// target_changelevel
 
@@ -1794,7 +1904,15 @@ struct edict_s
 	int			health_threshold3;
 	char		*health_target3;
 
-	int			launch_delay; // missile launch delay
+	float		launch_delay; // missile launch delay
+
+	/* KPX per-entity extensions (appended at tail; globals.edict_size reports sizeof(edict_t)) */
+	float		kpx_respawn_end;
+	int			kpx_respawn_cat;
+	float		kpx_bag_near_time;
+	int			kpx_bag_team;		// stolen-bag source team (1|2) on dropped cash
+	float		kpx_bag_touch_time;
+	float		kpx_bag_expire;
 
 	/* Joybots sidecar marker (kept strictly at end of edict_s; gclient_s untouched for KPX v4 ABI) */
 	qboolean	jb_is_bot;
@@ -1803,6 +1921,16 @@ struct edict_s
 // RAFAEL
 #define ACTIVATE_GENERAL  1
 #define	ACTIVATE_AND_OPEN 2
+#define ACTIVATE_PULL_OPEN 4
+#define ACTIVATE_PULLED_THIS_SWING 8
+#define ACTIVATE_STEALTH_OPEN 16
+
+void KPX_DoorNoteClientThink (edict_t *ent);
+void KPX_DoorClearOpener (edict_t *ent);
+qboolean KPX_DoorGrabMidSwing (edict_t *door, edict_t *opener);
+
+void KPX_UpdateDoorHold (edict_t *ent);
+void KPX_ClearDoorHold (edict_t *ent);
 
 #define WEAPON_MOD_ROF		1
 #define WEAPON_MOD_RELOAD	2
@@ -1850,11 +1978,35 @@ static __inline void KPX_SetClientPmoveVelocity (gclient_t *cl, const vec3_t vel
 	}
 }
 
+void KPX_SendPatchCmd (edict_t *ent, const char *cmd);
+void KPX_SyncClientState (edict_t *ent);
+char *KPX_CashItemName (int amount);
+void KPX_SetupStolenBag (edict_t *cash, int source_team);
+void KPX_UpdateManualPistol (edict_t *ent, gitem_t *item);
+void KPX_EmitArmorHit (edict_t *targ, vec3_t point, vec3_t normal, int absorbed);
+void BeginCutScene (edict_t *ent);
+void NewCutSceneCamera (edict_t *ent);
+void AdjustCutSceneCamera (edict_t *ent);
+void EndCutScene (edict_t *ent);
+void KPX_CutsceneAttachClient (edict_t *client);
+void KPX_CutsceneDetachClient (edict_t *client);
+qboolean KPX_CutsceneClientThink (edict_t *ent, usercmd_t *ucmd);
+void KPX_CutsceneLevelReset (void);
+void KPX_CutsceneEndFrame (edict_t *ent);
+int KPX_ItemRespawnCategory (edict_t *ent);
+float KPX_ItemRespawnDelay (edict_t *ent, float default_delay);
+void KPX_BagmanIntermission (void);
+void KPX_ApplyEntityScale (edict_t *ent);
+void KPX_MMBal_Init (void);
+void KPX_MMBal_OnDisconnect (edict_t *ent);
+void KPX_MMBal_NoteDeath (edict_t *ent);
+void KPX_MMBal_OnMatchEnd (void);
+int  KPX_MMBal_BetweenMatches (edict_t *swapped_out[], int max_out);
+int  KPX_MMBal_PickJoinTeam (edict_t *self);
+
 
 extern char maplist[1024][32];
-
-extern int vote_set[9];        // stores votes for next map
-extern int num_vote_set;
+extern int mapsize[1024];
 
 extern char admincode[16];		 // the admincode
 extern char default_map[32];
@@ -1868,44 +2020,34 @@ extern char default_dm_realmode[16];
 extern char default_anti_spawncamp[16];
 extern char default_bonus[16];
 extern char map_list_filename[32];
-extern char ban_name_filename[32];
-extern char ban_ip_filename[32];
 extern int allow_map_voting;
+extern int map_voting_size;
 extern int wait_for_players;
 extern int disable_admin_voting;
-extern int scoreboard_first;
-extern int fph_scoreboard;
+extern int pregametime;
 extern int num_maps;
-extern int num_netnames;
-extern int num_ips;
 
 extern int fixed_gametype;
 extern int enable_password;
-extern char rconx_file[32];
-extern int num_rconx_pass;
 extern int keep_admin_status;
 extern int default_random_map;
-extern int disable_anon_text;
 extern int disable_curse;
 extern int unlimited_curse;
+extern int pickup_sounds;
 extern int enable_killerhealth;
 
-typedef struct   // Message of the Day
-{
-	char textline[100];
-} MOTD_t;
-
-extern MOTD_t	MOTD[20];
-extern int		num_MOTD_lines;
+// Message of the Day
+extern char MOTD[20][80];
+extern int num_MOTD_lines;
 
 typedef struct // stores player info if they disconnect
 {
 	char player[MAX_QPATH];
 	int frags;
-	int	deposits, stole;
-	int	team;
-	int	time;
-	int	accshot, acchit, fav[8];
+	int deposits, stole;
+	int team;
+	int time;
+	int accshot, acchit, fav[8];
 } player_t;
 
 extern player_t playerlist[64];
@@ -1915,20 +2057,29 @@ typedef struct  // ban lists
 	char value[32];
 } ban_t;
 
-extern ban_t	netname[100];
-extern ban_t	ip[100];
+extern char ban_name_filename[32];
+extern ban_t ban_name[100];
+extern int num_ban_names;
+extern char ban_ip_filename[32];
+extern ban_t ban_ip[100];
+extern int num_ban_ips;
 
-extern ban_t	rconx_pass[100];
+extern char rconx_file[32];
+extern ban_t rconx_pass[100];
+extern int num_rconx_pass;
+
+extern int vote_set[9];
+extern int num_vote_set;
+extern qboolean vote_nopic[9];
+extern int vote_winner;
+
+extern int next_random_mode;
 
 #define TEAMNAME "teams"
 #define SCORENAME "scores"
 #define TIMENAME "time"
 
 extern char cmd_check[8];
-
-void cprintf(edict_t *ent, int printlevel, char *fmt, ...);
-
-#define KICKENT(ent,mess) {ent->client->resp.kickmess=mess;ent->client->resp.kickdelay=2;}
 
 /*
 	The Kingpin client can download models/skins/maps/textures but its support for
@@ -1939,4 +2090,4 @@ void cprintf(edict_t *ent, int printlevel, char *fmt, ...);
 	the "dlindex" macro) to add any other files to the downloadable list (only files
 	starting with "/pics/" will be added to the image list).
 */
-#define dlindex(file) {if (kpded2) gi.imageindex(file);}
+static __inline void dlindex(char *file) { if (kpded2) gi.imageindex(file); }

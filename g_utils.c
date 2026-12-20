@@ -2,6 +2,7 @@
 // g_utils.c -- misc utility functions for game module
 
 #include "g_local.h"
+#include "bot/jb_bot.h"
 
 
 void G_ProjectSource (vec3_t point, vec3_t distance, vec3_t forward, vec3_t right, vec3_t result)
@@ -424,6 +425,7 @@ void G_InitEdict (edict_t *e)
 	e->active_node_data = level.node_data;
 // END:		Xatrix/Ridah/Navigator/19-mar-1998
 
+	e->s.last_lighting_update_pos[0] = 9999; // trigger directional lighting update
 }
 
 /*
@@ -475,8 +477,8 @@ void G_FreeEdict (edict_t *ed)
 	if (ed->character_index)
 		level.characters[ed->character_index] = NULL;
 
-
-	gi.unlinkentity (ed);		// unlink from world
+	if (ed->area.prev)
+		gi.unlinkentity (ed);		// unlink from world
 
 	if ((ed - g_edicts) <= (maxclients->value + BODY_QUEUE_SIZE))
 	{
@@ -617,6 +619,10 @@ qboolean KillBox (edict_t *ent)
 	trace_t		tr;
 	int			mask = MASK_PLAYERSOLID;
 
+	// make sure it's unlinked
+	if (ent->area.prev)
+		gi.unlinkentity(ent);
+
 	while (1)
 	{
 		tr = gi.trace (ent->s.origin, ent->mins, ent->maxs, ent->s.origin, NULL, mask);
@@ -669,7 +675,14 @@ qboolean	SurfaceSpriteEffect(	byte surf_sfx, byte width, byte height,
 	fwidth = (float) width;
 	fheight = (float) height;
 
-	vectoangles( normal, angles );
+	// randomise sprite rotation on floors/ceilings
+	if (!normal[0] && !normal[1])
+	{
+		angles[PITCH] = (normal[2] > 0 ? -90 : -270);
+		angles[YAW] = rand() % 360;
+	}
+	else
+		vectoangles( normal, angles );
 	AngleVectors( angles, NULL, right, up );
 
 	VectorMA( pos, EXTRUDE_DIST, normal, center_pos );
@@ -688,9 +701,8 @@ qboolean	SurfaceSpriteEffect(	byte surf_sfx, byte width, byte height,
 				VectorMA( this_pos, -EXTRUDE_DIST*2, normal, end_pos );
 
 				// do a trace
-				tr = gi.trace( this_pos, NULL, NULL, end_pos, NULL, CONTENTS_SOLID );
-
-				if ( ! (!tr.startsolid && tr.fraction < 1 && tr.ent == impact_ent))
+				tr = gi.trace( this_pos, NULL, NULL, end_pos, NULL, MASK_SOLID);
+				if (!(!tr.startsolid && tr.fraction < 1 && tr.ent == impact_ent) || (tr.contents & MASK_ALPHA))
 				{	// no good
 					return false;
 				}
@@ -780,4 +792,171 @@ qboolean	SurfaceSpriteEffectRipple(	byte surf_sfx, byte width, byte height,
 		gi.multicast (center_pos, MULTICAST_ALL);
 
 	return true;
+}
+
+/*
+=================
+KPX_SendPatchCmd
+
+Emits a \x7Fp sideband stufftext command. KPX engine and kpded2 filter
+out "\x7Fp " stufftext for legacy clients so this is 100% vanilla-safe.
+=================
+*/
+void KPX_SendPatchCmd (edict_t *ent, const char *cmd)
+{
+	char buf[512];
+
+	if (!cmd || !cmd[0])
+		return;
+
+	Com_sprintf (buf, sizeof(buf), "\x7Fp %s", cmd);
+
+	if (ent)
+	{
+		if (!ent->inuse || !ent->client || JB_IsBot(ent))
+			return;
+		gi.WriteByte (svc_stufftext);
+		gi.WriteString (buf);
+		gi.unicast (ent, true);
+	}
+	else
+	{
+		gi.WriteByte (svc_stufftext);
+		gi.WriteString (buf);
+		gi.multicast (vec3_origin, MULTICAST_ALL_R);
+	}
+}
+
+/*
+=================
+KPX_SyncClientState
+
+Replays active item cooldown wheels, out-of-range scaled point entities,
+and Bagman intermission winner metadata to a newly joining client.
+=================
+*/
+void KPX_SyncClientState (edict_t *ent)
+{
+	int		i;
+	edict_t	*e;
+
+	if (!ent || !ent->inuse || !ent->client || JB_IsBot(ent))
+		return;
+
+	for (i = 1; i < globals.num_edicts; i++)
+	{
+		e = &g_edicts[i];
+		if (!e->inuse)
+			continue;
+
+		if (sv_item_timers && sv_item_timers->value && e->kpx_respawn_end > level.time)
+		{
+			int rem_ms = (int)((e->kpx_respawn_end - level.time) * 1000.0f);
+			if (rem_ms > 50)
+			{
+				extern void KPX_ItemIconBasename (edict_t *ent, char *out, size_t out_sz);
+				char icon[32];
+				KPX_ItemIconBasename (e, icon, sizeof(icon));
+				if (icon[0])
+				{
+					KPX_SendPatchCmd (ent, va("itm %i %.1f %.1f %.1f %i %i %s\n",
+						i, e->s.origin[0], e->s.origin[1], e->s.origin[2],
+						rem_ms, e->kpx_respawn_cat, icon));
+				}
+				else
+				{
+					KPX_SendPatchCmd (ent, va("itm %i %.1f %.1f %.1f %i %i\n",
+						i, e->s.origin[0], e->s.origin[1], e->s.origin[2],
+						rem_ms, e->kpx_respawn_cat));
+				}
+			}
+		}
+
+		if (g_entity_scale && g_entity_scale->value && (e->s.scale > 1.0f || e->s.scale < -0.99f))
+		{
+			KPX_SendPatchCmd (ent, va("escale %i %.4f\n", i, e->s.scale));
+		}
+	}
+
+	if (level.intermissiontime && level.bm_winner_valid && cl_bm_winner && cl_bm_winner->value)
+	{
+		KPX_SendPatchCmd (ent, va("bmwin %i %i %i %i %s|%s\n",
+			level.bm_win_team, level.bm_t1_score, level.bm_t2_score,
+			level.bm_mvp_team, level.bm_mvp_name, level.bm_win_team_name));
+	}
+}
+
+char *KPX_CashItemName (int amount)
+{
+	if (amount >= 100)
+		return "item_cashbaglarge";
+	if (amount >= 30)
+		return "item_cashbagsmall";
+	return "item_cashroll";
+}
+
+void KPX_UpdateManualPistol (edict_t *ent, gitem_t *item)
+{
+	if (!ent || !ent->client || !item || !item->pickup_name)
+		return;
+
+	if (!strcmp (item->pickup_name, "Pistol") || !strcmp (item->pickup_name, "SPistol"))
+		ent->client->kpx_manual_pistol = true;
+	else
+		ent->client->kpx_manual_pistol = false;
+}
+
+// trace through alpha surfaces
+trace_t AlphaTrace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *passent, int contentmask)
+{
+	trace_t tr;
+	vec3_t pos, dir;
+	vec_t dist;
+	edict_t *ignore = 0;
+	solid_t ignore_solid;
+	int i, count = 0;
+	
+	VectorCopy(start, pos);
+
+	while (1)
+	{
+		tr = gi.trace(pos, mins, maxs, end, passent, contentmask);
+		if (ignore)
+			ignore->solid = ignore_solid;
+		if (!(tr.contents & MASK_ALPHA) && !(tr.ent->s.renderfx2 & RF2_SURF_ALPHA))
+			break;
+		VectorSubtract(end, pos, dir);
+		dist = VectorNormalize(dir);
+		if (tr.fraction == 1)
+		{
+			tr.fraction = 0;
+			VectorCopy(pos, tr.endpos);
+		}
+		if ((1 - tr.fraction) * dist <= 0.1)
+		{
+			tr.fraction = 1;
+			VectorCopy(end, tr.endpos);
+			break;
+		}
+		VectorMA(tr.endpos, 0.1, dir, pos);
+		if (tr.ent != g_edicts)
+		{
+			ignore = tr.ent;
+			ignore_solid = ignore->solid;
+			ignore->solid = SOLID_NOT;
+		}
+		count++;
+	}
+
+	if (tr.fraction < 1 && count)
+		for (i = 0; i < 3; i++)
+		{
+			dist = end[i] - start[i];
+			if (dist)
+			{
+				tr.fraction = (tr.endpos[i] - start[i]) / dist;
+				break;
+			}
+		}
+	return tr;
 }

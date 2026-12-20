@@ -121,7 +121,7 @@ void SP_black_box (edict_t *self)
 
 void SP_props_hydrant (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -151,7 +151,7 @@ void SP_props_antenna1a (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -191,7 +191,7 @@ void SP_props_antenna2a (edict_t *self)
 {
 	int i;
 
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -231,7 +231,7 @@ void SP_props_antenna3a (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -271,7 +271,7 @@ void SP_props_antenna1b (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -311,7 +311,7 @@ void SP_props_antenna2b (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -351,7 +351,7 @@ void SP_props_antenna3b (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -391,7 +391,7 @@ void SP_props_antenna1c (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -431,7 +431,7 @@ void SP_props_antenna2c (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -471,7 +471,7 @@ void SP_props_antenna3c (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -518,14 +518,14 @@ void think_fan (edict_t *self)
 		self->s.frame = 0;
 	}
 
-	self->nextthink = level.time + FRAMETIME;
+	self->nextthink = level.time + 0.1;
 }
 
 void radio_die (edict_t *self, edict_t *inflictor, edict_t *attacker, int damage, vec3_t point, int mdx_part, int mdx_subobject);
 
 void SP_props_fan (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -545,7 +545,7 @@ void SP_props_fan (edict_t *self)
 	self->surfacetype = SURF_METAL_L;
 	gi.linkentity (self);
 
-	self->nextthink = level.time + FRAMETIME *2;
+	self->nextthink = level.time + 0.1;
 	self->think = think_fan;
 }
 
@@ -567,12 +567,12 @@ void think_aircon (edict_t *self)
 		self->s.frame = 0;
 	}
 
-	self->nextthink = level.time + FRAMETIME;
+	self->nextthink = level.time + 0.1;
 }
 
 void SP_props_aircon (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -588,7 +588,7 @@ void SP_props_aircon (edict_t *self)
 	self->surfacetype = SURF_METAL_L;
 	gi.linkentity (self);
 	
-	self->nextthink = level.time + FRAMETIME *2;
+	self->nextthink = level.time + 0.1;
 	self->think = think_aircon;
 }
 
@@ -602,7 +602,7 @@ model="models\props\phone\tris.md2"
 
 void SP_props_phone (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -637,7 +637,7 @@ void SP_props_tablesetA (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -659,10 +659,10 @@ void SP_props_tablesetA (edict_t *self)
 	gi.GetObjectBounds("models/props/tablesets/set.mdx", &self->s.model_parts[PART_HEAD]);
 	
 	// JOSEPH 24-JAN-99
-	self->s.renderfx2 |= RF2_DIR_LIGHTS;
+//	self->s.renderfx2 |= RF2_DIR_LIGHTS;
 
 	// JOSEPH 5-FEB-99-B
-	self->s.renderfx2 |= RF2_NOSHADOW;
+	self->s.renderfx2 |= RF2_NOSHADOW; // needed for unpatched client
 	self->surfacetype = SURF_FABRIC;
 	gi.linkentity (self);
 }
@@ -780,7 +780,7 @@ void radio_die (edict_t *self, edict_t *inflictor, edict_t *attacker, int damage
 
 void SP_props_radio (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -1398,8 +1398,8 @@ void crate_touch_32 (edict_t *self, edict_t *other, cplane_t *plane, csurface_t 
 	}
 
 	if (!(self->spawnflags & TYPE_METAL))
-	{	
-	if (self->health <= 0)
+	{
+		if (self->health <= 0)
 			crate_bust_die_32(self, 0, 0, 0, vec3_origin, 0, 0);
 	}
 }
@@ -1408,7 +1408,7 @@ void SP_props_crate_bust_32 (edict_t *self)
 {
 	int i;
 
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -1495,7 +1495,7 @@ void SP_props_crate_bust_32 (edict_t *self)
 	self->think = M_droptofloor;
 	self->nextthink = level.time + 2 * FRAMETIME;
 
-	self->s.renderfx2 |= RF2_DIR_LIGHTS;
+//	self->s.renderfx2 |= RF2_DIR_LIGHTS;
 	self->misstime = 21;
 
 	if (st.item)
@@ -1658,7 +1658,7 @@ void SP_props_crate_bust_48 (edict_t *self)
 {
 	int i;
 
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -1745,7 +1745,7 @@ void SP_props_crate_bust_48 (edict_t *self)
 	self->think = M_droptofloor;
 	self->nextthink = level.time + 2 * FRAMETIME;
 
-	self->s.renderfx2 |= RF2_DIR_LIGHTS;
+//	self->s.renderfx2 |= RF2_DIR_LIGHTS;
 	self->misstime = 21;
 
 	if (st.item)
@@ -1856,7 +1856,7 @@ void SP_props_crate_bust_64 (edict_t *self)
 {
 	int i;
 
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -1922,7 +1922,7 @@ void SP_props_crate_bust_64 (edict_t *self)
 	self->think = M_droptofloor;
 	self->nextthink = level.time + 2 * FRAMETIME;
 
-	self->s.renderfx2 |= RF2_DIR_LIGHTS;
+//	self->s.renderfx2 |= RF2_DIR_LIGHTS;
 	self->misstime = 21;
 
 	if (st.item)
@@ -2076,7 +2076,7 @@ void ammocrate_bust_die (edict_t *self, edict_t *inflictor, edict_t *attacker, i
 
 void SP_props_ammocrate_bust (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -2135,7 +2135,7 @@ void trashcanA_delay (edict_t *self, edict_t *inflictor, edict_t *attacker, int 
 
 void SP_props_trashcanA (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -2250,7 +2250,7 @@ void trashcan_fall_touch (edict_t *self, edict_t *other, cplane_t *plane, csurfa
 
 void SP_props_trashcan_fall (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -2492,7 +2492,7 @@ void think_bum2b (edict_t *self);
 
 void think_bum1a (edict_t *self)
 {
-	self->nextthink = level.time + FRAMETIME;
+	self->nextthink = level.time + 0.1;
  
 	if (self->s.frame < 17)
     {
@@ -2515,7 +2515,7 @@ void think_bum1a (edict_t *self)
 
 void think_bum1b (edict_t *self)
 {
-	self->nextthink = level.time + FRAMETIME;
+	self->nextthink = level.time + 0.1;
  
 	if (self->s.frame < 74)
     {
@@ -2533,11 +2533,11 @@ void think_bum1b (edict_t *self)
 
 void think_bum2a (edict_t *self)
 {
-	self->nextthink = level.time + FRAMETIME;
+	self->nextthink = level.time + 0.1;
  
 	if (self->s.frame < 117)
     {
-	self->s.frame++;
+		self->s.frame++;
 	}
 	else
 	{
@@ -2556,7 +2556,7 @@ void think_bum2a (edict_t *self)
 
 void think_bum2b (edict_t *self)
 {
-	self->nextthink = level.time + FRAMETIME;
+	self->nextthink = level.time + 0.1;
  
 	if (self->s.frame < 218)
 	{
@@ -2577,7 +2577,7 @@ void SP_cast_buma (edict_t *self)
 {
 	int i;
 
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && (!props->value || (dm_cast_bum && !dm_cast_bum->value)) && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{ // auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -2615,14 +2615,14 @@ void SP_cast_buma (edict_t *self)
 	gi.linkentity (self);
 
 	self->think = think_bum1a;
-	self->nextthink = level.time + 2 * FRAMETIME;
+	self->nextthink = level.time + 0.1;
 }
 
 void SP_cast_bumb (edict_t *self)
 {
 	int i;
 
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && (!props->value || (dm_cast_bum && !dm_cast_bum->value)) && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{ // auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -2662,7 +2662,7 @@ void SP_cast_bumb (edict_t *self)
 
 	self->s.frame = 75;
 	self->think = think_bum2b;
-	self->nextthink = level.time + 2 * FRAMETIME;
+	self->nextthink = level.time + 0.1;
 }
 // END JOSEPH
 
@@ -2679,7 +2679,7 @@ void SP_props_chair (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -2772,7 +2772,7 @@ void SP_props2_chair_push (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -2884,7 +2884,7 @@ void exting_delay (edict_t *self, edict_t *inflictor, edict_t *attacker, int dam
 // JOSEPH 3-FEB-99
 void SP_props_extinguisherA (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -2914,7 +2914,7 @@ void SP_props_extinguisherA (edict_t *self)
 
 void SP_props_extinguisherB (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -2957,7 +2957,7 @@ void SP_props_motorcycle (edict_t *self)
 	int i;
 	//edict_t	*box = NULL;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -2981,7 +2981,7 @@ void SP_props_motorcycle (edict_t *self)
 		self->s.model_parts[PART_BODY].skinnum[i] = self->s.skinnum;
 	gi.GetObjectBounds( "models/props/moto/chrome.mdx", &self->s.model_parts[PART_BODY] );
 
-	self->s.renderfx2 |= RF2_DIR_LIGHTS;
+//	self->s.renderfx2 |= RF2_DIR_LIGHTS;
 	self->s.renderfx  |= RF_REFL_MAP;
 
 	self->surfacetype = SURF_METAL;
@@ -3013,7 +3013,7 @@ void SP_props_motorcycle_run (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -3120,7 +3120,7 @@ void SP_props_motorcycle_runaway (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -3178,7 +3178,7 @@ void SP_props_shelf (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -3234,7 +3234,7 @@ A mattress
 
 void SP_props_mattressA (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -3250,8 +3250,8 @@ void SP_props_mattressA (edict_t *self)
 	VectorSet (self->mins, -36, -28, -38);
 	VectorSet (self->maxs, 36, 28, 38);		
 
-	self->s.renderfx2 |= RF2_NOSHADOW;	
-	self->s.renderfx2 |= RF2_DIR_LIGHTS;
+//	self->s.renderfx2 |= RF2_NOSHADOW;	
+//	self->s.renderfx2 |= RF2_DIR_LIGHTS;
 
 	self->surfacetype = SURF_FABRIC;
 	gi.linkentity (self);
@@ -3264,7 +3264,7 @@ model="models/props/mattress/matt2.md2"
 
 void SP_props_mattressB (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -3280,8 +3280,8 @@ void SP_props_mattressB (edict_t *self)
 	VectorSet (self->mins, -8, -34, -38);
 	VectorSet (self->maxs, 8, 34, 38);		
 
-	self->s.renderfx2 |= RF2_NOSHADOW;	
-	self->s.renderfx2 |= RF2_DIR_LIGHTS;
+//	self->s.renderfx2 |= RF2_NOSHADOW;	
+//	self->s.renderfx2 |= RF2_DIR_LIGHTS;
 
 	self->surfacetype = SURF_FABRIC;
 	gi.linkentity (self);
@@ -3294,7 +3294,7 @@ model="models/props/mattress/matt3.md2"
 
 void SP_props_mattressC (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -3310,8 +3310,8 @@ void SP_props_mattressC (edict_t *self)
 	VectorSet (self->mins, -34, -38, -8);
 	VectorSet (self->maxs, 34, 38, 8);		
 
-	self->s.renderfx2 |= RF2_NOSHADOW;	
-	self->s.renderfx2 |= RF2_DIR_LIGHTS;
+//	self->s.renderfx2 |= RF2_NOSHADOW;	
+//	self->s.renderfx2 |= RF2_DIR_LIGHTS;
 
 	self->surfacetype = SURF_FABRIC;
 	gi.linkentity (self);
@@ -3326,7 +3326,7 @@ model="models\props\tv\tv.md2"
 
 void SP_props_tv (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -3342,7 +3342,7 @@ void SP_props_tv (edict_t *self)
 	VectorSet (self->mins, -8, -16, -22);
 	VectorSet (self->maxs, 8, 16, 22);		
 
-	self->s.renderfx2 |= RF2_NOSHADOW;	
+//	self->s.renderfx2 |= RF2_NOSHADOW;	
 	self->surfacetype = SURF_METAL;
 	gi.linkentity (self);
 }
@@ -3402,7 +3402,7 @@ model="models\props\trash\tris.md2"
 
 void SP_props_trash (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -3418,7 +3418,7 @@ void SP_props_trash (edict_t *self)
 	self->model = "models/props/trash/tris.md2";
 	self->s.modelindex = gi.modelindex (self->model);
 
-	self->s.renderfx2 |= RF2_NOSHADOW;	
+	self->s.renderfx2 |= RF2_NOSHADOW; // needed for unpatched client
 
 	if (st.item)
 	{
@@ -3494,7 +3494,7 @@ void SP_props_wall_fall (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -3536,7 +3536,7 @@ model="models\props\trashbottle\tris.md2"
 
 void SP_props_trashbottle (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -3549,7 +3549,7 @@ void SP_props_trashbottle (edict_t *self)
 	self->model = "models/props/trashbottle/tris.md2";
 	self->s.modelindex = gi.modelindex (self->model);
 
-	self->s.renderfx2 |= RF2_NOSHADOW;	
+//	self->s.renderfx2 |= RF2_NOSHADOW;
 
 	gi.linkentity (self);
 }
@@ -3564,7 +3564,7 @@ model="models\props\trashpaper\tris.md2"
 
 void SP_props_trashpaper (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -3592,7 +3592,7 @@ model="models\props\trashwall\tris.md2"
 
 void SP_props_trashwall (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -3620,7 +3620,7 @@ model="models\props\trashcorner\tris.md2"
 
 void SP_props_trashcorner (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -3648,7 +3648,7 @@ model="models\props\trashbottle_vert\tris.md2"
 
 void SP_props_trashbottle_vert (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -3661,7 +3661,7 @@ void SP_props_trashbottle_vert (edict_t *self)
 	self->model = "models/props/trashbottle_vert/tris.md2";
 	self->s.modelindex = gi.modelindex (self->model);
 
-	self->s.renderfx2 |= RF2_NOSHADOW;	
+//	self->s.renderfx2 |= RF2_NOSHADOW;	
 
 	gi.linkentity (self);
 }
@@ -3699,7 +3699,7 @@ void SP_props_shelf_fall (edict_t *self)
 	int i;
 	edict_t	*newent = NULL;	
 
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -3819,6 +3819,11 @@ void SP_props_shelf_fall (edict_t *self)
 
 	newent->s.renderfx2 |= RF2_DIR_LIGHTS;
 	self->s.renderfx2 |= RF2_DIR_LIGHTS;
+	if (!shadows->value)
+	{
+		newent->s.renderfx2 |= RF2_NOSHADOW;
+		self->s.renderfx2 |= RF2_NOSHADOW;
+	}
 	
 	self->die = shelf_fall_die;
 	self->takedamage = DAMAGE_YES;
@@ -3862,7 +3867,7 @@ void SP_props_shelfB_fall (edict_t *self)
 	edict_t	*newent = NULL;	
 	edict_t	*newent2 = NULL;
 
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -4023,6 +4028,12 @@ void SP_props_shelfB_fall (edict_t *self)
 	newent->s.renderfx2 |= RF2_DIR_LIGHTS;
 	newent2->s.renderfx2 |= RF2_DIR_LIGHTS;
 	self->s.renderfx2 |= RF2_DIR_LIGHTS;
+	if (!shadows->value)
+	{
+		newent->s.renderfx2 |= RF2_NOSHADOW;
+		newent2->s.renderfx2 |= RF2_NOSHADOW;
+		self->s.renderfx2 |= RF2_NOSHADOW;
+	}
 	
 	self->die = shelfB_fall_die;
 	self->takedamage = DAMAGE_YES;
@@ -4138,84 +4149,93 @@ void rat_touch (edict_t *self, edict_t *other, cplane_t *plane, csurface_t *surf
 
 void rat_go (edict_t *self)
 {
+	qboolean fullthink = IsKeyFrame();
+
 	if (self->option)
 	{	
 		if (!props->value)
 		{
-			self->nextthink = level.time + (FRAMETIME * 10);
+			self->nextthink = level.time + 1;
 			return;
 		}
 	}
 	
 	if (self->debugprint != 1)
-	M_walkmove (self, self->healspeed, 20 * 5 * FRAMETIME);
+		M_walkmove (self, self->s.angles[1], 20 * 5 * FRAMETIME);
 	
 	if (self->debugprint == 1)
 	{
-		if (self->s.frame < 8 || self->s.frame >= 17)
+		if (fullthink)
 		{
-			self->s.frame = 8;
-		}
-		else
-	{
-			self->s.frame++;
-
-			if (self->s.frame == 17)
+			if (self->s.frame < 8 || self->s.frame >= 17)
 			{
-				self->debugprint = 0;
+				self->s.frame = 8;
+			}
+			else
+			{
+				self->s.frame++;
+
+				if (self->s.frame == 17)
+				{
+					self->debugprint = 0;
+				}
 			}
 		}
 	}
 	else if (!VectorCompare(self->s.origin, self->s.old_origin))
 	{
-		if (self->s.frame <= 3)
+		if (fullthink)
 		{
-			self->s.frame++;
-		}
-		else
-		{
-			self->s.frame = 0;
-	}
+			if (self->s.frame <= 3)
+			{
+				self->s.frame++;
+			}
+			else
+			{
+				self->s.frame = 0;
+			}
 		
-		if (self->fxdensity++ >= self->deadticks)
-	{
-		self->deadticks = rand()&7;
-		self->healspeed += (rand()&31)-16;  
-		if (self->healspeed > 360)
-			self->healspeed = (self->healspeed - 360);
-		if (self->healspeed < 0)
-			self->healspeed = (self->healspeed + 360);
-		self->s.angles[1] = self->healspeed; 
-	}
+			if (self->fxdensity++ >= self->deadticks)
+			{
+				self->deadticks = rand()&7;
+				self->s.angles[1] += (rand() & 31) - 16;
+				if (self->s.angles[1] > 360)
+					self->s.angles[1] = (self->s.angles[1] - 360);
+				if (self->s.angles[1] < 0)
+					self->s.angles[1] = (self->s.angles[1] + 360);
+			}
 
-		if ((rand()&127) == 4)
-		{
-			self->debugprint = 1;
+			if ((rand()&127) == 4)
+			{
+				self->debugprint = 1;
+			}
 		}
 	}
 	else
 	{
-		if (self->s.frame <= 7 && self->s.frame >= 4)
+		if (fullthink)
 		{
-			self->s.frame++;
-		}
-		else
-		{
-			self->s.frame = 4;
+			if (self->s.frame <= 7 && self->s.frame >= 4)
+			{
+				self->s.frame++;
+			}
+			else
+			{
+				self->s.frame = 4;
+			}
 		}
 		
 		if (self->durationflag)
-			self->healspeed += 16;
+			self->s.angles[1] += 16 * 10 * FRAMETIME;
 		else
-			self->healspeed -= 16;
+			self->s.angles[1] -= 16 * 10 * FRAMETIME;
 
-		if (self->healspeed > 360)
-			self->healspeed = (self->healspeed - 360);
-		if (self->healspeed < 0)
-			self->healspeed = (self->healspeed + 360);
-		self->s.angles[1] = self->healspeed; 
+		if (self->s.angles[1] > 360)
+			self->s.angles[1] = (self->s.angles[1] - 360);
+		if (self->s.angles[1] < 0)
+			self->s.angles[1] = (self->s.angles[1] + 360);
 
-		M_walkmove (self, self->healspeed, 20 * 5 * FRAMETIME);	
+		M_walkmove (self, self->s.angles[1], 20 * 5 * FRAMETIME);
 
 		if (!VectorCompare(self->s.origin, self->s.old_origin))
 		{
@@ -4238,7 +4258,7 @@ void SP_props_rat (edict_t *self)
 {
 	int i;
 
-	if (deathmatch_value && props->value<2)
+	if (deathmatch_value && props->value<2 && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -4266,7 +4286,7 @@ void SP_props_rat (edict_t *self)
 	self->monsterprop = 1;
 	self->deadticks = 1;
 	self->fxdensity = 0;
-	self->healspeed = rand()&360;
+	self->s.angles[1] = rand() % 360;
 	self->debugprint = 0;
 	// Born left or right handed
 	self->durationflag = rand()&1;
@@ -4285,6 +4305,8 @@ void SP_props_rat (edict_t *self)
 	self->think = rat_go;
 	self->nextthink = level.time + (FRAMETIME * 2);
 
+	if (!shadows->value)
+		self->s.renderfx2 |= RF2_NOSHADOW;
 	self->surfacetype = SURF_FABRIC;
 	gi.linkentity (self);
 }
@@ -4314,7 +4336,7 @@ void SP_props_rat_trigger (edict_t *self)
 {
 	int i;
 
-	if (deathmatch_value && props->value<2)
+	if (deathmatch_value && props->value<2 && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -4339,7 +4361,7 @@ void SP_props_rat_trigger (edict_t *self)
 	self->monsterprop = 1;
 	self->deadticks = 1;
 	self->fxdensity = 0;
-	self->healspeed = rand()&360;
+	self->s.angles[1] = rand() % 360;
 	self->debugprint = 0;
 	// Born left or right handed
 	self->durationflag = rand()&1;
@@ -4398,7 +4420,7 @@ void rat_spawn_think (edict_t *self)
 		{	
 			if (props->value<2)
 			{
-				self->nextthink = level.time + FRAMETIME * 50;
+				self->nextthink = level.time + 5;
 				return;
 			}
 		}
@@ -4432,7 +4454,7 @@ void rat_spawn_think (edict_t *self)
 					rat->option = self->option;
 					SP_props_rat(rat);
 					self->fxdensity--;
-					self->nextthink = level.time + FRAMETIME * 50;
+					self->nextthink = level.time + 5;
 					return;	
 				}
 
@@ -4441,7 +4463,7 @@ void rat_spawn_think (edict_t *self)
 		}	
 	}
 	
-	self->nextthink = level.time + FRAMETIME * 50;	// Ridah, increased this
+	self->nextthink = level.time + 5;	// Ridah, increased this
 }
 
 void rat_spawn_first_think (edict_t *self)
@@ -4474,7 +4496,7 @@ void rat_spawn_first_think (edict_t *self)
 
 void SP_props_rat_spawner (edict_t *self)
 {
-	if (deathmatch_value && props->value<2)
+	if (deathmatch_value && props->value<2 && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -4513,7 +4535,7 @@ void SP_props_rat_spawner (edict_t *self)
 
 void SP_props_rat_spawner_node (edict_t *self)
 {
-	if (deathmatch_value && props->value<2)
+	if (deathmatch_value && props->value<2 && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -4548,7 +4570,7 @@ void blimp_use  (edict_t *self, edict_t *other, edict_t *activator)
 
 void SP_props_blimp (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -4688,12 +4710,12 @@ void think_roof_vent (edict_t *self)
 		self->s.frame = 0;
 	}
 
-	self->nextthink = level.time + FRAMETIME;
+	self->nextthink = level.time + 0.1;
 }
 
 void SP_props_roof_vent (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -4708,7 +4730,7 @@ void SP_props_roof_vent (edict_t *self)
 	VectorSet (self->maxs, 32, 36, 48);		
 
 	self->surfacetype = SURF_METAL_L;
-	self->s.renderfx2 |= RF2_NOSHADOW;
+//	self->s.renderfx2 |= RF2_NOSHADOW;
 	gi.linkentity (self);
 
 	self->die = vent_die;
@@ -4717,7 +4739,7 @@ void SP_props_roof_vent (edict_t *self)
 	if (!self->health)
 		self->health = 25;
 
-	self->nextthink = level.time + FRAMETIME *2;
+	self->nextthink = level.time + 0.1;
 	self->think = think_roof_vent;
 }
 
@@ -4764,7 +4786,7 @@ void SP_props2_truck_die (edict_t *self)
 	int i;
 	edict_t	*newent = NULL;	
 
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -4884,7 +4906,7 @@ model="models\props\vending_mach\tris.md2"
 
 void SP_props_cola_machine (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -4907,7 +4929,7 @@ void SP_props_cola_machine (edict_t *self)
 		VectorSet (self->maxs, 16, 24, 32);		
 	}	
 
-	self->s.renderfx2 |= RF2_NOSHADOW;
+//	self->s.renderfx2 |= RF2_NOSHADOW;
 	self->surfacetype = SURF_METAL;
 	gi.linkentity (self);
 }
@@ -4923,7 +4945,7 @@ model="models\props\cigmachine\tris.md2"
 
 void SP_props_cig_machine (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -4946,7 +4968,7 @@ void SP_props_cig_machine (edict_t *self)
 		VectorSet (self->maxs, 16, 24, 32);		
 	}	
 
-	self->s.renderfx2 |= RF2_NOSHADOW;
+//	self->s.renderfx2 |= RF2_NOSHADOW;
 	self->surfacetype = SURF_METAL_L;
 	gi.linkentity (self);
 }
@@ -4990,7 +5012,7 @@ void SP_props2_barrels_fallA (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -5065,7 +5087,7 @@ void SP_props2_barrels_fallB (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -5112,7 +5134,7 @@ model="models\props\clubcouch\"
 
 void SP_props2_clubcouch (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -5148,7 +5170,7 @@ model="models\props\clubchair\"
 
 void SP_props2_clubchair (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -5194,7 +5216,7 @@ model="models\props\vase1\"
 
 void SP_props2_vaseA (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -5227,7 +5249,7 @@ model="models\props\vase2\"
 
 void SP_props2_vaseB (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -5260,7 +5282,7 @@ model="models\props\confchair\"
 
 void SP_props2_chair_conf (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -5333,7 +5355,7 @@ void SP_props2_shelf_metal_A_fall (edict_t *self)
 	edict_t	*newent = NULL;	
 	edict_t	*newent2 = NULL;
 
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -5494,6 +5516,12 @@ void SP_props2_shelf_metal_A_fall (edict_t *self)
 	newent->s.renderfx2 |= RF2_DIR_LIGHTS;
 	newent2->s.renderfx2 |= RF2_DIR_LIGHTS;
 	self->s.renderfx2 |= RF2_DIR_LIGHTS;
+	if (!shadows->value)
+	{
+		newent->s.renderfx2 |= RF2_NOSHADOW;
+		newent2->s.renderfx2 |= RF2_NOSHADOW;
+		self->s.renderfx2 |= RF2_NOSHADOW;
+	}
 	
 	self->die = shelfA_fall_die_mb;
 	self->takedamage = DAMAGE_YES;
@@ -5541,7 +5569,7 @@ void SP_props2_shelf_metal_B_fall (edict_t *self)
 	edict_t	*newent = NULL;	
 	edict_t	*newent2 = NULL;
 
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -5702,6 +5730,12 @@ void SP_props2_shelf_metal_B_fall (edict_t *self)
 	newent->s.renderfx2 |= RF2_DIR_LIGHTS;
 	newent2->s.renderfx2 |= RF2_DIR_LIGHTS;
 	self->s.renderfx2 |= RF2_DIR_LIGHTS;
+	if (!shadows->value)
+	{
+		newent->s.renderfx2 |= RF2_NOSHADOW;
+		newent2->s.renderfx2 |= RF2_NOSHADOW;
+		self->s.renderfx2 |= RF2_NOSHADOW;
+	}
 	
 	self->die = shelfB_fall_die_mb;
 	self->takedamage = DAMAGE_YES;
@@ -5742,7 +5776,7 @@ void SP_props2_deadguy (edict_t *self)
 {
 	int i;
 
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -5827,14 +5861,14 @@ void think_deadguy_underwater (edict_t *self)
 		self->s.frame = 0;
 	}
 
-	self->nextthink = level.time + FRAMETIME;
+	self->nextthink = level.time + 0.1;
 }
 
 void SP_props2_deadguy_underwater (edict_t *self)
 {
 	int i;
 
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -5896,7 +5930,7 @@ void SP_props2_deadguy_underwater (edict_t *self)
 
 	self->s.renderfx2 |= RF2_NOSHADOW;
 	self->think = think_deadguy_underwater;
-	self->nextthink = level.time + (FRAMETIME*3);
+	self->nextthink = level.time + 0.1;
 }
 
 /*QUAKED props2_deadgal_headless (0 .5 .8) (-32 -26 -7) (32 26 7)
@@ -5914,7 +5948,7 @@ void SP_props2_deadgal_headless (edict_t *self)
 {
 	int i;
 
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -5994,12 +6028,12 @@ void think_flag (edict_t *self)
 		self->s.frame = 0;
 	}
 
-	self->nextthink = level.time + FRAMETIME;
+	self->nextthink = level.time + 0.1;
 }
 
 void SP_props2_flag (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -6041,7 +6075,7 @@ void SP_props2_flag (edict_t *self)
 	self->surfacetype = SURF_METAL_L;
 	gi.linkentity (self);
 
-	self->nextthink = level.time + FRAMETIME *2;
+	self->nextthink = level.time + 0.1;
 	self->think = think_flag;
 }
 
@@ -6146,98 +6180,103 @@ void fish_touch (edict_t *self, edict_t *other, cplane_t *plane, csurface_t *sur
 
 void fish_go (edict_t *self)
 {
+	qboolean fullthink = IsKeyFrame();
+
 	if (self->option)
 	{	
 		if (props->value<2)
 		{
-			self->nextthink = level.time + (FRAMETIME * 10);
+			self->nextthink = level.time + 1;
 			return;
 		}
 	}
 	
 	self->waterlevel = 3;
-	M_walkmove (self, self->healspeed, 16 * FRAMETIME);
+	M_walkmove (self, self->s.angles[1], 16 * FRAMETIME);
 
 	if (!VectorCompare(self->s.origin, self->s.old_origin))
 	{
-		if (self->s.frame <= 1)
+		if (fullthink)
 		{
-			self->s.frame++;
-		}
-		else
-		{
-			self->s.frame = 0;
-		}
+			if (self->s.frame <= 1)
+			{
+				self->s.frame++;
+			}
+			else
+			{
+				self->s.frame = 0;
+			}
 	
-	if (self->fxdensity++ >= self->deadticks)
-	{
-		vec3_t		point;
-		int			cont;
-		int			cangoup = 0;
-		int			cangodown = 0;
+			if (self->fxdensity++ >= self->deadticks)
+			{
+				vec3_t		point;
+				int			cont;
+				int			cangoup = 0;
+				int			cangodown = 0;
 
-		point[0] = self->s.origin[0];
-		point[1] = self->s.origin[1];
-		point[2] = self->s.origin[2] + self->maxs[2] - 2;	
-		cont = gi.pointcontents (point);
+				point[0] = self->s.origin[0];
+				point[1] = self->s.origin[1];
+				point[2] = self->s.origin[2] + self->maxs[2] - 2;	
+				cont = gi.pointcontents (point);
 
-		if (cont & MASK_WATER)
-			cangoup = 1;
+				if (cont & MASK_WATER)
+					cangoup = 1;
 
-		point[0] = self->s.origin[0];
-		point[1] = self->s.origin[1];
-		point[2] = self->s.origin[2] + self->mins[2] - 4;	
-		cont = gi.pointcontents (point);		
+				point[0] = self->s.origin[0];
+				point[1] = self->s.origin[1];
+				point[2] = self->s.origin[2] + self->mins[2] - 4;	
+				cont = gi.pointcontents (point);		
 
-		if (cont & MASK_WATER)
-			cangodown = 1;
+				if (cont & MASK_WATER)
+					cangodown = 1;
 
-		self->deadticks = rand()&7;
-		self->healspeed += (rand()&7)-4;  
+				self->deadticks = rand()&7;
+				self->s.angles[1] += (rand() & 7) - 4;
 		
-		if (self->deadticks > 3)
-		{
-			if (cangodown)
-				self->s.origin[2] -= 0.5;
+				if (self->deadticks > 3)
+				{
+					if (cangodown)
+						self->s.origin[2] -= 0.5;
+				}
+				else
+				{
+					if (cangoup)
+						self->s.origin[2] += 0.5;
+				}
+		
+				if (self->s.angles[1] > 360)
+					self->s.angles[1] = (self->s.angles[1] - 360);
+				if (self->s.angles[1] < 0)
+					self->s.angles[1] = (self->s.angles[1] + 360);
+			}
 		}
-		else
-		{
-			if (cangoup)
-				self->s.origin[2] += 0.5;
-		}
-		
-		if (self->healspeed > 360)
-			self->healspeed = (self->healspeed - 360);
-		if (self->healspeed < 0)
-			self->healspeed = (self->healspeed + 360);
-		
-		self->s.angles[1] = self->healspeed; 
-	}
 	}
 	else
 	{
-		if (self->s.frame <= 1)
+		if (fullthink)
 		{
-			self->s.frame++;
+			if (self->s.frame <= 1)
+			{
+				self->s.frame++;
+			}
+			else
+			{
+				self->s.frame = 0;
+			}
 		}
-		else
-		{
-			self->s.frame = 0;
-		}
-		
-		if (self->durationflag)
-			self->healspeed += 8;
-		else
-			self->healspeed -= 8;
 
-		if (self->healspeed > 360)
-			self->healspeed = (self->healspeed - 360);
-		if (self->healspeed < 0)
-			self->healspeed = (self->healspeed + 360);
-		self->s.angles[1] = self->healspeed; 
+		if (self->durationflag)
+			self->s.angles[1] += 8 * 10 * FRAMETIME;
+		else
+			self->s.angles[1] -= 8 * 10 * FRAMETIME;
+
+		if (self->s.angles[1] > 360)
+			self->s.angles[1] = (self->s.angles[1] - 360);
+		if (self->s.angles[1] < 0)
+			self->s.angles[1] = (self->s.angles[1] + 360);
 
 		self->waterlevel = 3;
-		M_walkmove (self, self->healspeed, 16 * FRAMETIME);	
+		M_walkmove (self, self->s.angles[1], 16 * FRAMETIME);
 
 		if (!VectorCompare(self->s.origin, self->s.old_origin))
 		{
@@ -6257,7 +6296,7 @@ void SP_props2_fish (edict_t *self)
 {
 	int i;
 
-	if (deathmatch_value && props->value<2)
+	if (deathmatch_value && props->value<2 && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -6281,11 +6320,13 @@ void SP_props2_fish (edict_t *self)
 	gi.GetObjectBounds("models/actors/shrimp/shrimp.mdx", &self->s.model_parts[0]);	
 
 	self->s.renderfx2 |= RF2_DIR_LIGHTS;
+	if (!shadows->value)
+		self->s.renderfx2 |= RF2_NOSHADOW;
 
 	self->monsterprop = 1;
 	self->deadticks = 1;
 	self->fxdensity = 0;
-	self->healspeed = rand()&360;
+	self->s.angles[1] = rand() % 360;
 	self->debugprint = 0;
 	// Born left or right handed
 	self->durationflag = rand()&1;
@@ -6333,7 +6374,7 @@ void SP_props2_fish_trigger (edict_t *self)
 {
 	int i;
 
-	if (deathmatch_value && props->value<2)
+	if (deathmatch_value && props->value<2 && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -6360,7 +6401,7 @@ void SP_props2_fish_trigger (edict_t *self)
 	self->monsterprop = 1;
 	self->deadticks = 1;
 	self->fxdensity = 0;
-	self->healspeed = rand()&360;
+	self->s.angles[1] = rand() % 360;
 	self->debugprint = 0;
 	// Born left or right handed
 	self->durationflag = rand()&1;
@@ -6419,7 +6460,7 @@ void fish_spawn_think (edict_t *self)
 		{	
 			if (!props->value)
 			{
-				self->nextthink = level.time + FRAMETIME * 50;
+				self->nextthink = level.time + 5;
 				return;
 			}
 		}
@@ -6451,7 +6492,7 @@ void fish_spawn_think (edict_t *self)
 					fish->option = self->option;
 					SP_props2_fish(fish);
 					self->fxdensity--;
-					self->nextthink = level.time + FRAMETIME * 50;
+					self->nextthink = level.time + 5;
 					return;	
 				}
 
@@ -6460,7 +6501,7 @@ void fish_spawn_think (edict_t *self)
 		}	
 	}
 	
-	self->nextthink = level.time + FRAMETIME * 10;	
+	self->nextthink = level.time + 1;
 }
 
 void fish_spawn_first_think (edict_t *self)
@@ -6493,7 +6534,7 @@ void fish_spawn_first_think (edict_t *self)
 
 void SP_props2_fish_spawner (edict_t *self)
 {
-	if (deathmatch_value && props->value<2)
+	if (deathmatch_value && props->value<2 && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -6532,7 +6573,7 @@ void SP_props2_fish_spawner (edict_t *self)
 
 void SP_props2_fish_spawner_node (edict_t *self)
 {
-	if (deathmatch_value && props->value<2)
+	if (deathmatch_value && props->value<2 && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -6556,7 +6597,7 @@ model="models\props\fish\tris.md2"
 
 void SP_props2_wall_fish (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -6616,7 +6657,7 @@ void SP_props2_barrels_fall_ST (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -6668,7 +6709,7 @@ model="models\props\sign\sign.mdx;models\props\sign\bar.mdx;models\props\sign\ch
 */
 void think_sign (edict_t *self)
 {
-	self->nextthink = level.time + FRAMETIME;
+	self->nextthink = level.time + 0.1;
  
 	if (self->s.frame < 40)
 	{
@@ -6684,7 +6725,7 @@ void SP_props2_sign (edict_t *self)
 {
 	int i;
 
-    if (deathmatch_value && !props->value)
+    if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{ // auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -6727,7 +6768,7 @@ void SP_props2_sign (edict_t *self)
 	gi.linkentity (self);
 
 	self->think = think_sign;
-	self->nextthink = level.time + 2 * FRAMETIME;
+	self->nextthink = level.time + 0.1;
 }
 
 /*QUAKED props2_lighthouse_beam (0 .5 .8) (-16 -16 -88) (16 16 -40)
@@ -6744,7 +6785,7 @@ void think_lighthouse_beam (edict_t *self)
 {
 	self->nextthink = level.time + FRAMETIME;
  
-	self->s.angles[1] += 3;
+	self->s.angles[1] += 3 * 10 * FRAMETIME;
 
 	if (self->handle)
 	{
@@ -6760,7 +6801,7 @@ void SP_props2_lighthouse_beam (edict_t *self)
 {
 	int i;
 
-    if (deathmatch_value && !props->value)
+    if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{ // auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -6831,7 +6872,7 @@ void SP_props2_boat (edict_t *self)
 	int i;
 	edict_t *newent = NULL;
 
-    if (deathmatch_value && !props->value)
+    if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{ // auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -6909,7 +6950,7 @@ void SP_props2_buoy (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -6956,7 +6997,7 @@ void SP_props2_buoy_side (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -7000,7 +7041,7 @@ model="models\props\buoya\buoy.mdx"
 
 void think_buoya (edict_t *self)
 {
-	self->nextthink = level.time + FRAMETIME;
+	self->nextthink = level.time + 0.1;
  
 	if (self->s.frame < 49)
 	{
@@ -7016,7 +7057,7 @@ void SP_props2_buoy_animate (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -7049,7 +7090,7 @@ void SP_props2_buoy_animate (edict_t *self)
 	gi.linkentity (self);
 
 	self->think = think_buoya;
-	self->nextthink = level.time + 2 * FRAMETIME;
+	self->nextthink = level.time + 0.1;
 
 	//AddLightSource(self);
 }
@@ -7063,7 +7104,7 @@ model="models\props\gargoyle\"
 
 void SP_props2_gargoyle (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -7093,7 +7134,7 @@ model="models\props\clothes\"
 
 void think_clothesline (edict_t *self)
 {
-	self->nextthink = level.time + FRAMETIME;
+	self->nextthink = level.time + 0.1;
  
 	if (self->s.frame < 19)
 	{
@@ -7107,7 +7148,7 @@ void think_clothesline (edict_t *self)
 
 void SP_props2_clothesline (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -7128,7 +7169,7 @@ void SP_props2_clothesline (edict_t *self)
 	if (!(self->spawnflags & DONOTMOVE))
 	{
 		self->think = think_clothesline;
-		self->nextthink = level.time + 2 * FRAMETIME;
+		self->nextthink = level.time + 0.1;
 	}
 }
 
@@ -7142,7 +7183,7 @@ model="models\props\plants\plant_xl.md2"
 
 void SP_props2_plant_XL (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -7176,7 +7217,7 @@ model="models\props\plants\plant_sm.md2"
 
 void SP_props2_plant_SM (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -7210,7 +7251,7 @@ model="models\props\lunch_set\tris.md2"
 
 void SP_props2_lunch (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -7238,7 +7279,7 @@ model="models\props\ashtray_set\tris.md2"
 
 void SP_props2_ashtray (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -7266,7 +7307,7 @@ model="models\props\boatphone\tris.md2"
 
 void SP_props2_boatphone (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -7294,7 +7335,7 @@ model="models\props\bush\tris.md2"
 
 void SP_props2_plant_bush (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -7328,7 +7369,7 @@ model="models\props\boata\boat.mdx"
 
 void think_boat_a (edict_t *self)
 {
-	self->nextthink = level.time + FRAMETIME;
+	self->nextthink = level.time + 0.1;
  
 	if (self->s.frame < 49)
 	{
@@ -7351,7 +7392,7 @@ void SP_props2_boat_animate (edict_t *self)
 	int i;
 	edict_t *newent = NULL;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -7409,7 +7450,7 @@ void SP_props2_boat_animate (edict_t *self)
 	gi.linkentity (self);
 
 	self->think = think_boat_a;
-	self->nextthink = level.time + 2 * FRAMETIME;
+	self->nextthink = level.time + 0.1;
 }
 
 /*QUAKED props2_helicopter_animate (0 .5 .8) (-16 -16 -16) (16 16 16)
@@ -7444,7 +7485,7 @@ void SP_props2_helicopter_animate (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -7539,7 +7580,7 @@ void SP_props2_car_animate (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -7617,7 +7658,7 @@ model="models\props\car\car_up.md2"
 
 void SP_props2_car_topup (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -7656,7 +7697,7 @@ model="models\props\car\car_td.md2"
 
 void SP_props2_car_topdown (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -7693,7 +7734,7 @@ model="models\props\fern\tris.md2"
 
 void SP_props2_plant_fern (edict_t *self)
 {
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -7767,7 +7808,7 @@ void SP_props2_pinball_machine (edict_t *self)
 	int i;
 	edict_t *newent = NULL;
 
-    if (deathmatch_value && !props->value)
+    if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{ // auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -8008,7 +8049,7 @@ void SP_props2_barrels_PV_A (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -8067,7 +8108,7 @@ void SP_props2_barrels_PV_B (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -8126,7 +8167,7 @@ void SP_props2_barrels_PV_C (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -8185,7 +8226,7 @@ void SP_props2_barrels_PV_D (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -8238,7 +8279,7 @@ void SP_props2_barrels_PV_E (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -8291,7 +8332,7 @@ void SP_props2_barrels_PV_F (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -8369,7 +8410,7 @@ void SP_props2_air_train (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -8456,7 +8497,7 @@ void SP_props3_dead_louie (edict_t *self)
 {
 	int i;
 
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -8546,7 +8587,7 @@ void SP_props3_cut_boss_player_animate (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -8618,7 +8659,7 @@ void SP_props3_deco_fixture (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -8680,7 +8721,7 @@ void SP_props3_cut_boss_chick_animate (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -8783,7 +8824,7 @@ void SP_props3_cut_train_run_animate (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -8952,7 +8993,7 @@ void SP_props3_cut_A_animate (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -8999,7 +9040,7 @@ void SP_props3_cut_B_animate (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -9046,7 +9087,7 @@ void SP_props3_cut_C_animate (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -9093,7 +9134,7 @@ void SP_props3_cut_D_animate (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -9163,7 +9204,7 @@ void SP_props3_cash_counter_animate (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -9216,7 +9257,7 @@ void SP_props3_decanter (edict_t *self)
 	int i;
 	edict_t *newent = NULL;
 
-    if (deathmatch_value && !props->value)
+    if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{ // auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -9271,7 +9312,7 @@ void SP_props3_decanter (edict_t *self)
 
 	//self->s.renderfx2 |= RF2_PASSALPHA;
 	//self->s.effects = 32;
-	self->s.renderfx2 |= RF2_NOSHADOW;
+//	self->s.renderfx2 |= RF2_NOSHADOW;
 	self->s.renderfx2 |= RF2_DIR_LIGHTS;
 	self->surfacetype = SURF_METAL;
 	gi.linkentity (self);
@@ -9289,7 +9330,7 @@ void SP_props3_whiskey_glass (edict_t *self)
 	int i;
 	edict_t *newent = NULL;
 
-    if (deathmatch_value && !props->value)
+    if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{ // auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -9344,7 +9385,7 @@ void SP_props3_whiskey_glass (edict_t *self)
 
 	//self->s.renderfx2 |= RF2_PASSALPHA;
 	//self->s.effects = 32;	
-	self->s.renderfx2 |= RF2_NOSHADOW;
+//	self->s.renderfx2 |= RF2_NOSHADOW;
 	self->s.renderfx2 |= RF2_DIR_LIGHTS;
 	self->surfacetype = SURF_METAL;
 	gi.linkentity (self);
@@ -9381,7 +9422,7 @@ void SP_props3_barrels_fall_nikki_A (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -9448,7 +9489,7 @@ void SP_props3_barrels_fall_nikki_B (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -9520,7 +9561,7 @@ void SP_props3_cut_run_to_car_animate (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -9599,7 +9640,7 @@ void SP_props3_cut_final_animate (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -9659,7 +9700,7 @@ void SP_props3_cash (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -9721,7 +9762,7 @@ void SP_props3_cut_truck_driver (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;
@@ -9806,7 +9847,7 @@ void SP_props3_cut_pinball_guy_animate (edict_t *self)
 {
 	int i;
 	
-	if (deathmatch_value && !props->value)
+	if (deathmatch_value && !props->value && !(sv_allow_dm_entities && sv_allow_dm_entities->value))
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;

@@ -117,8 +117,83 @@ gitem_t	*FindItem (char *pickup_name)
 
 //======================================================================
 
+qboolean Pickup_Health (edict_t *ent, edict_t *other);
+qboolean Pickup_Health_Large (edict_t *ent, edict_t *other);
+qboolean Pickup_Health_Small (edict_t *ent, edict_t *other);
+qboolean Pickup_Pistol_Mods (edict_t *ent, edict_t *other);
+qboolean Pickup_Armor (edict_t *ent, edict_t *other);
+
+/*
+=================
+KPX_ItemRespawnCategory
+
+0=armor, 1=health, 2=mods, 3=weapons, 4=ammo, 5=powerups (matches \x7Fp itm <cat>)
+=================
+*/
+int KPX_ItemRespawnCategory (edict_t *ent)
+{
+	gitem_t	*it;
+
+	if (!ent || !ent->item)
+		return 5;
+	it = ent->item;
+
+	if ((it->flags & IT_ARMOR) || it->pickup == Pickup_Armor)
+		return 0;
+	if (it->pickup == Pickup_Health || it->pickup == Pickup_Health_Large || it->pickup == Pickup_Health_Small)
+		return 1;
+	if (it->pickup == Pickup_Pistol_Mods)
+		return 2;
+	if (it->flags & IT_WEAPON)
+		return 3;
+	if (it->flags & IT_AMMO)
+		return 4;
+	return 5;
+}
+
+/*
+=================
+KPX_ItemRespawnDelay
+
+Per-category respawn override (sv_respawn_*), -1 keeps the stock delay.
+=================
+*/
+float KPX_ItemRespawnDelay (edict_t *ent, float default_delay)
+{
+	cvar_t	*cv = NULL;
+	float	v;
+
+	switch (KPX_ItemRespawnCategory (ent))
+	{
+	case 0: cv = sv_respawn_armor; break;
+	case 1: cv = sv_respawn_health; break;
+	case 2: cv = sv_respawn_mods; break;
+	case 3: cv = sv_respawn_weapons; break;
+	case 4: cv = sv_respawn_ammo; break;
+	default: cv = sv_respawn_powerups; break;
+	}
+
+	if (!cv || cv->value < 0)
+		return default_delay;
+
+	v = cv->value;
+	if (v > 600)
+		v = 600;
+	if (v < FRAMETIME)
+		v = FRAMETIME;
+	return v;
+}
+
 void DoRespawn (edict_t *ent)
 {
+	// KPX: clear the item cooldown wheel for the entity that was waiting
+	if (ent->kpx_respawn_end)
+	{
+		ent->kpx_respawn_end = 0;
+		if (sv_item_timers && sv_item_timers->value)
+			KPX_SendPatchCmd (NULL, va("itmc %i\n", (int)(ent - g_edicts)));
+	}
+
 	if (ent->team)
 	{
 		edict_t	*master;
@@ -144,8 +219,75 @@ void DoRespawn (edict_t *ent)
 	ent->s.event = EV_ITEM_RESPAWN;
 }
 
+void KPX_ItemIconBasename (edict_t *ent, char *out, size_t out_sz)
+{
+	const char	*src = NULL;
+	size_t		n = 0;
+
+	if (!out || out_sz == 0)
+		return;
+	out[0] = 0;
+	if (!ent)
+		return;
+
+	if (ent->classname)
+	{
+		if (!Q_stricmp (ent->classname, "item_pistol_mods_rof"))
+			src = "h_pistol_rof";
+		else if (!Q_stricmp (ent->classname, "item_pistol_mods_reload"))
+			src = "h_pistol_rl";
+		else if (!Q_stricmp (ent->classname, "item_pistol_mods_damage"))
+			src = "h_pistol_mag";
+		else if (!Q_stricmp (ent->classname, "item_hmg_cooling"))
+			src = "h_heavymachinegun_cooling";
+	}
+	if (!src && ent->item && ent->item->icon && ent->item->icon[0])
+		src = ent->item->icon;
+	if (!src)
+		return;
+
+	while (*src == '/' || *src == '\\')
+		src++;
+	if (!_strnicmp (src, "pics/", 5) || !_strnicmp (src, "pics\\", 5))
+		src += 5;
+	while (*src && *src != ' ' && *src != '\t' && *src != '\r' && *src != '\n' && n + 1 < out_sz)
+	{
+		char c = *src++;
+		if (c >= 'A' && c <= 'Z')
+			c = (char)(c - 'A' + 'a');
+		if (c == '\\')
+			c = '/';
+		out[n++] = c;
+	}
+	out[n] = 0;
+	if (n > 4 && (!Q_stricmp (out + n - 4, ".tga") || !Q_stricmp (out + n - 4, ".pcx")))
+		out[n - 4] = 0;
+}
+
 void SetRespawn (edict_t *ent, float delay)
 {
+	delay = KPX_ItemRespawnDelay (ent, delay);
+
+	ent->kpx_respawn_cat = KPX_ItemRespawnCategory (ent);
+	ent->kpx_respawn_end = level.time + delay;
+	if (sv_item_timers && sv_item_timers->value)
+	{
+		char icon[32];
+		KPX_ItemIconBasename (ent, icon, sizeof(icon));
+		if (icon[0])
+		{
+			KPX_SendPatchCmd (NULL, va("itm %i %.1f %.1f %.1f %i %i %s\n",
+				(int)(ent - g_edicts), ent->s.origin[0], ent->s.origin[1], ent->s.origin[2],
+				(int)(delay * 1000.0f), ent->kpx_respawn_cat, icon));
+		}
+		else
+		{
+			KPX_SendPatchCmd (NULL, va("itm %i %.1f %.1f %.1f %i %i\n",
+				(int)(ent - g_edicts), ent->s.origin[0], ent->s.origin[1], ent->s.origin[2],
+				(int)(delay * 1000.0f), ent->kpx_respawn_cat));
+		}
+	}
+
 	ent->flags |= FL_RESPAWN;
 	ent->svflags |= SVF_NOCLIENT;
 	ent->solid = SOLID_NOT;
@@ -332,7 +474,7 @@ void Use_Quad (edict_t *ent, gitem_t *item)
 	}
 	else
 	{
-		timeout = 300;
+		timeout = 30 * framerate;
 	}
 
 	if (ent->client->quad_framenum > level.framenum)
@@ -363,7 +505,7 @@ void Use_QuadFire (edict_t *ent, gitem_t *item)
 	}
 	else
 	{
-		timeout = 300;
+		timeout = 30 * framerate;
 	}
 
 	if (ent->client->quadfire_framenum > level.framenum)
@@ -385,9 +527,9 @@ void Use_Breather (edict_t *ent, gitem_t *item)
 	ValidateSelectedItem (ent);
 
 	if (ent->client->breather_framenum > level.framenum)
-		ent->client->breather_framenum += 300;
+		ent->client->breather_framenum += 30 * framerate;
 	else
-		ent->client->breather_framenum = level.framenum + 300;
+		ent->client->breather_framenum = level.framenum + 30 * framerate;
 
 //	gi.sound(ent, CHAN_ITEM, gi.soundindex("items/damage.wav"), 1, ATTN_NORM, 0);
 }
@@ -400,9 +542,9 @@ void Use_Envirosuit (edict_t *ent, gitem_t *item)
 	ValidateSelectedItem (ent);
 
 	if (ent->client->enviro_framenum > level.framenum)
-		ent->client->enviro_framenum += 300;
+		ent->client->enviro_framenum += 30 * framerate;
 	else
-		ent->client->enviro_framenum = level.framenum + 300;
+		ent->client->enviro_framenum = level.framenum + 30 * framerate;
 
 //	gi.sound(ent, CHAN_ITEM, gi.soundindex("items/damage.wav"), 1, ATTN_NORM, 0);
 }
@@ -415,9 +557,9 @@ void	Use_Invulnerability (edict_t *ent, gitem_t *item)
 	ValidateSelectedItem (ent);
 
 	if (ent->client->invincible_framenum > level.framenum)
-		ent->client->invincible_framenum += 300;
+		ent->client->invincible_framenum += 30 * framerate;
 	else
-		ent->client->invincible_framenum = level.framenum + 300;
+		ent->client->invincible_framenum = level.framenum + 30 * framerate;
 
 	// JOSEPH 29-MAR-99 
 	//gi.sound(ent, CHAN_ITEM, gi.soundindex("items/protect.wav"), 1, ATTN_NORM, 0);
@@ -577,7 +719,7 @@ void Drop_Ammo (edict_t *ent, gitem_t *item)
 		item->tag == AMMO_GRENADES &&
 		ent->client->pers.inventory[index] - dropped->count <= 0)
 	{
-		cprintf (ent, PRINT_HIGH, "Can't drop current weapon\n");
+		gi.cprintf (ent, PRINT_HIGH, "Can't drop current weapon\n");
 		G_FreeEdict(dropped);
 		return;
 	}
@@ -594,42 +736,55 @@ qboolean Pickup_Cash (edict_t *ent, edict_t *other)
 	int initial_cash = other->client->pers.currentcash + other->client->pers.bagcash;
 
 	if (!ent->currentcash)
-		cprintf (other, PRINT_HIGH, "Counterfeit money! 0 dollars found\n", ent->currentcash);
+		gi.cprintf (other, PRINT_HIGH, "Counterfeit money! 0 dollars found\n", ent->currentcash);
 
 	if (ent->currentcash > 0)
 	{
-		if (other->client->pers.currentcash==MAX_CASH_PLAYER) return false;
+		if (other->client->pers.currentcash == MAX_CASH_PLAYER)
+			return false;
+
 		other->client->pers.currentcash += ent->currentcash;
+
 		if (other->client->pers.currentcash > MAX_CASH_PLAYER)
 		{
 			edict_t *cash;
-			cash = SpawnTheWeapon( other, "item_cashroll" );
-			cash->currentcash = (other->client->pers.currentcash - MAX_CASH_PLAYER);
+			int over = other->client->pers.currentcash - MAX_CASH_PLAYER;
+			cash = Drop_Item(other, FindItemByClassname((bm_cash_models && bm_cash_models->value) ? KPX_CashItemName (over) : "item_cashroll"));
+			cash->currentcash = over;
 			other->client->pers.currentcash = MAX_CASH_PLAYER;
 		}
 
 	}
 	else	// negative money is bagged money (used in Teamplay)
 	{
+		if (other->client->pers.bagcash == MAX_BAGCASH_PLAYER)
+			return false;
+
 		ent->currentcash = -ent->currentcash;
 		other->client->pers.bagcash += ent->currentcash;
+		if (ent->kpx_bag_team)
+			other->client->kpx_bag_source_team = ent->kpx_bag_team;
 
 		if (other->client->pers.bagcash > MAX_BAGCASH_PLAYER)
 		{
 			edict_t *cash;
-			if ((other->client->pers.bagcash - MAX_BAGCASH_PLAYER) > 100)
-				cash = SpawnTheWeapon( other, "item_cashbaglarge" );
+			int over = other->client->pers.bagcash - MAX_BAGCASH_PLAYER;
+			if (bm_cash_models && bm_cash_models->value)
+				cash = Drop_Item(other, FindItemByClassname(KPX_CashItemName (over)));
+			else if (over > 100)
+				cash = Drop_Item(other, FindItemByClassname("item_cashbaglarge"));
 			else
-				cash = SpawnTheWeapon( other, "item_cashbagsmall" );
-			cash->currentcash = -(other->client->pers.bagcash - MAX_BAGCASH_PLAYER);
+				cash = Drop_Item(other, FindItemByClassname("item_cashbagsmall"));
+			cash->currentcash = -over;
 			other->client->pers.bagcash = MAX_BAGCASH_PLAYER;
+			// overflow keeps the stolen-bag origin so it can still auto-return
+			KPX_SetupStolenBag (cash, ent->kpx_bag_team ? ent->kpx_bag_team : other->client->kpx_bag_source_team);
 		}
 
 	}
 
 	// snap, display to client on the HUD how much they picked up
-	if (initial_cash != other->client->pers.currentcash + other->client->pers.bagcash)
-		other->client->ps.stats[STAT_CASH_PICKUP] = (other->client->pers.currentcash + other->client->pers.bagcash - initial_cash);
+	other->client->ps.stats[STAT_CASH_PICKUP] = (other->client->pers.currentcash + other->client->pers.bagcash - initial_cash);
 
 	// flash the screen green
 	other->client->bonus_alpha_color = 2;	
@@ -657,26 +812,38 @@ void MegaHealth_think (edict_t *self)
 
 qboolean Pickup_Pistol_Mods (edict_t *ent, edict_t *other)
 {
+	qboolean	persist_mod;
+
+	persist_mod = (deathmatch_value && sv_persist_pistol_mods && sv_persist_pistol_mods->value &&
+		((int)(dmflags->value) & DF_WEAPONS_STAY) &&
+		!(ent->spawnflags & (DROPPED_ITEM | DROPPED_PLAYER_ITEM))) ? true : false;
 
 	if (ent->count == 1)
 	{
+		if (other->client->pers.pistol_mods & WEAPON_MOD_ROF)
+			return false;
 		other->client->pers.pistol_mods |= WEAPON_MOD_ROF;
-		//gi.dprintf ("Pistol Mod: Faster ROF\n");
 	}
 	else if (ent->count == 2)
 	{
+		if ((other->client->pers.pistol_mods & WEAPON_MOD_RELOAD) && ((int)(dmflags->value) & DF_WEAPONS_STAY))
+			return false;
 		other->client->pers.pistol_mods |= WEAPON_MOD_RELOAD;
-		//gi.dprintf ("Pistol Mod: Faster Reload\n");
 	}
 	else if (ent->count == 3)
 	{
+		if (other->client->pers.pistol_mods & WEAPON_MOD_DAMAGE)
+			return false;
 		other->client->pers.pistol_mods |= WEAPON_MOD_DAMAGE;
 		//gi.dprintf ("Pistol Mod: Damage x 2\n");
-	
+
+		// KPX: picking up the mag mod ends spawn protection (anti_spawncamp)
+		if (sv_magmod_drop_invuln && sv_magmod_drop_invuln->value)
+			other->client->invincible_framenum = 0;
 	}
 	else if (ent->count == 4)
 	{
-		if(other->client->pers.pistol_mods>=WEAPON_MOD_COOLING_JACKET)
+		if (other->client->pers.pistol_mods & WEAPON_MOD_COOLING_JACKET)
 			return false;
 		other->client->pers.pistol_mods |= WEAPON_MOD_COOLING_JACKET;
 		other->client->pers.hmg_shots = 30;
@@ -689,25 +856,26 @@ qboolean Pickup_Pistol_Mods (edict_t *ent, edict_t *other)
 
 	if (ent->count <= 3)
 	{
-	if (other->client->pers.weapon == FindItem ("SPistol") || other->client->pers.weapon == FindItem("Pistol"))
-	{
-		other->client->newweapon = other->client->pers.weapon;
-		ChangeWeapon (other);
-	}
+		if (other->client->pers.weapon == FindItem ("SPistol") || other->client->pers.weapon == FindItem("Pistol"))
+			other->client->newweapon = other->client->pers.weapon;
 	}
 	else if (ent->count == 4)
 	{
 		if (other->client->pers.weapon == FindItem ("Heavy machinegun") )
-		{
 			other->client->newweapon = other->client->pers.weapon;
-			ChangeWeapon (other);
-		}
 	}
 
 	// ent->item->pickup_sound = "items/pistolmod1.wav";
 
 	if (!(ent->spawnflags & DROPPED_ITEM) && (deathmatch_value))
+	{
+		// KPX sv_persist_pistol_mods + upstream realmode weapon-stay magnum mod:
+		// pistol upgrades stay on the floor when DF_WEAPONS_STAY is on (NOT HMG cooling mod)
+		if ((persist_mod && ent->count <= 3) || (ent->count == 3 && dm_realmode->value && ((int)(dmflags->value) & DF_WEAPONS_STAY)))
+			ent->flags |= FL_RESPAWN;
+		else
 			SetRespawn (ent, 30);
+	}
 
 	return true;
 }
@@ -1067,6 +1235,21 @@ void Touch_Item (edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf
 			else if (ent->count == 4)
 			{
 				ent->item->icon = "/pics/h_heavymachinegun_cooling.tga";
+
+				if (!JB_IsBot(other) && pickup_sounds && other->last_talk_time < level.time - 1)
+				{
+					static const char *sounds[3] = { "mod_hmg1", "mod_hmg2", "weapon7" };
+					int n;
+					if (other->client->resp.soundplayed & 1)
+						n = 2;
+					else
+						n = rand() & 1;
+					gi.WriteByte(svc_stufftext);
+					gi.WriteString(va("play world/pawnomatic/%s\n", sounds[n]));
+					gi.unicast(other, false);
+					other->client->resp.soundplayed |= 1;
+					other->last_talk_time = level.time;
+				}
 			}
 		}
 		// END JOSEPH
@@ -1135,6 +1318,124 @@ static void drop_make_touchable (edict_t *ent)
 
 }
 
+/*
+=================
+KPX stolen-bag auto-return (bm_bag_return_auto / bm_bag_return_near)
+
+A dropped bag of stolen cash remembers the team whose safe it came from
+(kpx_bag_team). While it lies on the floor it is checked every 0.5s:
+  <= 3m (120u) from the home safe  -> returned instantly (bm_bag_return_auto)
+  <= 10m (400u) from the home safe -> returned after 60s, or 15s while in
+                                      water/slime/lava (bm_bag_return_near)
+Otherwise the stock 120s expiry applies.
+=================
+*/
+#define KPX_BAG_THINK		0.5f
+#define KPX_BAG_AUTO_DIST	120.0f
+#define KPX_BAG_NEAR_DIST	400.0f
+
+static void KPX_ReturnStolenBag (edict_t *bag, edict_t *safe)
+{
+	int amount = -bag->currentcash;
+
+	if (amount > 0 && safe && safe->style >= 1 && safe->style <= 2)
+	{
+		team_cash[safe->style] += amount;
+		UpdateScore ();
+		gi.positioned_sound (safe->s.origin, safe, CHAN_ITEM, gi.soundindex ("world/doors/dr1_end.wav"), 1, 1, 0);
+	}
+	G_FreeEdict (bag);
+}
+
+static void KPX_StolenBagThink (edict_t *ent)
+{
+	edict_t	*safe = NULL, *home = NULL;
+	float	dist;
+
+	// first second after the drop: same as drop_make_touchable
+	if (ent->touch != Touch_Item && level.time >= ent->kpx_bag_touch_time)
+	{
+		ent->touch = Touch_Item;
+		ent->nav_data.flags |= ND_STATIC;
+	}
+
+	if (ent->kpx_bag_expire && level.time >= ent->kpx_bag_expire)
+	{
+		G_FreeEdict (ent);
+		return;
+	}
+
+	ent->nextthink = level.time + KPX_BAG_THINK;
+
+	if (!deathmatch_value || (int)teamplay->value != 1 || ent->currentcash >= 0 ||
+		ent->kpx_bag_team < 1 || ent->kpx_bag_team > 2)
+		return;
+
+	while ((safe = G_Find (safe, FOFS(classname), "dm_safebag")) != NULL)
+	{
+		if (safe->style == ent->kpx_bag_team)
+		{
+			home = safe;
+			break;
+		}
+	}
+	if (!home)
+		return;
+
+	dist = VectorDistance (ent->s.origin, home->s.origin);
+
+	if (bm_bag_return_auto && bm_bag_return_auto->value && dist <= KPX_BAG_AUTO_DIST)
+	{
+		KPX_ReturnStolenBag (ent, home);
+		return;
+	}
+
+	if (bm_bag_return_near && bm_bag_return_near->value && dist <= KPX_BAG_NEAR_DIST)
+	{
+		vec3_t	below;
+		int		hazard;
+		float	limit;
+
+		VectorCopy (ent->s.origin, below);
+		below[2] -= 16;
+		hazard = (gi.pointcontents (ent->s.origin) | gi.pointcontents (below)) & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA);
+		limit = hazard ? 15.0f : 60.0f;
+
+		ent->kpx_bag_near_time += KPX_BAG_THINK;
+		if (ent->kpx_bag_near_time >= limit)
+		{
+			KPX_ReturnStolenBag (ent, home);
+			return;
+		}
+	}
+	else
+	{
+		ent->kpx_bag_near_time = 0;
+	}
+}
+
+void KPX_SetupStolenBag (edict_t *cash, int source_team)
+{
+	if (!cash)
+		return;
+
+	cash->kpx_bag_team = source_team;
+	if (source_team < 1 || source_team > 2 || cash->currentcash >= 0)
+		return;
+	if (!deathmatch_value || (int)teamplay->value != 1)
+		return;
+	if (!(bm_bag_return_auto && bm_bag_return_auto->value) && !(bm_bag_return_near && bm_bag_return_near->value))
+		return;
+
+	// replaces drop_make_touchable (Drop_Item schedules it 1s out) but keeps
+	// the same 1s pickup delay and the stock 120s cash bag expiry
+	cash->kpx_bag_near_time = 0;
+	cash->kpx_bag_touch_time = level.time + 1.0f;
+	cash->kpx_bag_expire = level.time + 1.0f + 120.0f;
+	cash->think = KPX_StolenBagThink;
+	cash->nextthink = level.time + KPX_BAG_THINK;
+}
+
 edict_t *Drop_Item (edict_t *ent, gitem_t *item)
 {
 	edict_t	*dropped;
@@ -1149,7 +1450,8 @@ edict_t *Drop_Item (edict_t *ent, gitem_t *item)
 	dropped->s.effects = item->world_model_flags;
 	dropped->s.renderfx = RF_GLOW;
 	// JOSEPH 15-MAR-99	
-	dropped->s.renderfx2 = RF2_NOSHADOW; 	
+	if (!shadows->value)
+		dropped->s.renderfx2 = RF2_NOSHADOW; 	
 	// END JOSEPH
 	VectorSet (dropped->mins, -15, -15, -15);
 	VectorSet (dropped->maxs, 15, 15, 15);
@@ -1179,8 +1481,8 @@ edict_t *Drop_Item (edict_t *ent, gitem_t *item)
 	// JOSEPH 28-APR-99
 	if (!(ent->svflags & SVF_PROP))
 	{
-	VectorScale (forward, 100, dropped->velocity);
-	dropped->velocity[2] = 300;
+		VectorScale (forward, 100, dropped->velocity);
+		dropped->velocity[2] = 300;
 	}
 	else
 	{
@@ -1188,6 +1490,17 @@ edict_t *Drop_Item (edict_t *ent, gitem_t *item)
 		dropped->velocity[2] = 200;		
 	}
 	// END JOSEPH
+
+	if (ent->client && ent->health > 0)
+	{
+		dropped->velocity[0] += ent->velocity[0];
+		dropped->velocity[1] += ent->velocity[1];
+	}
+	dropped->s.angles[YAW] = rand() % 360;
+
+	dropped->watertype = gi.pointcontents (dropped->s.origin);
+	if (dropped->watertype & MASK_WATER)
+		dropped->waterlevel = 1;
 
 	dropped->think = drop_make_touchable;
 	dropped->nextthink = level.time + 1;
@@ -1447,14 +1760,12 @@ void PrecacheItem (gitem_t *it)
 		// RAFAEL
 		// weapon mdx
 		else if (!strcmp (data+len-3, "mdx"))
-		{
 			gi.modelindex (data);
-		}
 		else if (!strcmp(data+len-3, "sp2"))
 			gi.modelindex (data);
 		else if (!strcmp(data+len-3, "wav"))
 			gi.soundindex (data);
-		if (!strcmp(data+len-3, "pcx"))
+		else if (!strcmp(data+len-3, "pcx"))
 			gi.imageindex (data);
 	}
 }
@@ -1513,8 +1824,18 @@ void SpawnItem (edict_t *ent, gitem_t *item)
 			}
 		}
 
+		// instagib mode has no pickups
+		if (dm_realmode->value == 3)
+		{
+			if ((item->flags & IT_WEAPON) || (item->flags & IT_AMMO) || item->pickup == Pickup_Pistol_Mods || item->pickup == Pickup_Pack || item->pickup == Pickup_Armor
+				|| !strcmp(item->classname, "item_health_sm") || !strcmp(item->classname, "item_health_lg") || !strcmp(item->classname, "item_adrenaline"))
+			{
+				G_FreeEdict (ent);
+				return;
+			}
+		}
 		// rocketmode has no weapon/mod pickups and only rocket ammo
-		if (dm_realmode->value == 2)
+		else if (dm_realmode->value == 2)
 		{
 			if ((item->flags & IT_WEAPON) || item->pickup == Pickup_Pistol_Mods || item->pickup == Pickup_Pack)
 			{
@@ -1593,7 +1914,8 @@ void SpawnItem (edict_t *ent, gitem_t *item)
 	ent->think = droptofloor;
 	ent->s.effects = item->world_model_flags;
 	ent->s.renderfx = RF_GLOW;
-	ent->s.renderfx2 = RF2_NOSHADOW; 
+	if (!shadows->value || (ent->model && Q_stricmp(item->pickup_name, "Pistol_Mods")))
+		ent->s.renderfx2 = RF2_NOSHADOW; 
 	// END JOSEPH
 	
 	if (ent->model)
@@ -1604,6 +1926,7 @@ void SpawnItem (edict_t *ent, gitem_t *item)
 	// END:		Xatrix/Ridah/Navigator/17-mar-1998
 
 }
+
 
 // JOSEPH 13-FEB-99
 void Use_Null (edict_t *ent, gitem_t *item)
@@ -1856,7 +2179,7 @@ model="models/weapons/silencer_mdx/pistol.mdx"
 		"misc/w_pkup.wav",
 		// note to Jason 
 		// we need a pistol pickup icon
-		"models/weapons/silencer_mdx/pistol.mdx", EF_REFL,
+		"models/pu_icon/silencer/tris.md2", EF_REFL,
 		"models/weapons/silencer_mdx/pistol.mdx",
 /* icon */		"/pics/h_silencer.tga",
 /* pickup */	"SPistol",
@@ -1984,7 +2307,7 @@ model="models/weapons/g_rocket_launcher/tris.md2"
 		IT_WEAPON|IT_STAY_COOP,
 		NULL,
 		0,
-/* precache */ "models/props/glass/glass2.md2"
+/* precache */ ""
 	},
 // END JOSEPH
 

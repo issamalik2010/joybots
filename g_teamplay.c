@@ -3,6 +3,7 @@
 
 #include "g_local.h"
 #include "bot/jb_bot.h"
+#include "kpx_balance.h"
 
 
 #define	CASH_ROLL			10
@@ -146,11 +147,12 @@ void cashspawn_think( edict_t *self )
 	// randomize the velocity a bit
 	VectorAdd( cash->velocity, tv( crandom()*self->speed*0.3, crandom()*self->speed*0.3, crandom()*self->speed*0.15 ), cash->velocity );
 
-	cash->s.renderfx2 |= RF2_NOSHADOW;
+	if (!shadows->value)
+		cash->s.renderfx2 |= RF2_NOSHADOW;
 
 	// FIXME: doh this doesn't work, need to spawn actual item's, so the HUD is updated automatically when picking up
 
-	if (!strcmp(self->type, "cashroll"))
+	if (self->type && !strcmp(self->type, "cashroll"))
 	{	// small dollar notes
 		cash->s.modelindex = gi.modelindex( "models/pu_icon/cash/tris.md2" );
 		cash->gravity = 0.1 + random()*0.5;
@@ -206,17 +208,22 @@ Spawn location for cash during "Grab da Loot" games
 void SP_dm_cashspawn( edict_t *self )
 {
 	if ((int)teamplay->value != 1)
+	{
+		G_FreeEdict(self);
 		return;
+	}
 
 	num_cash_items = 0;
 
-	if (!strcmp(self->type, "cashroll"))
+	if (self->type && !strcmp(self->type, "cashroll"))
 	{
 		self->delay = (float)g_cashspawndelay->value;
+		gi.modelindex("models/pu_icon/cash/tris.md2");
 	}
 	else	// bag, so longer delay
 	{
 		self->delay = (float)g_cashspawndelay->value * (CASH_BAG / CASH_ROLL);
+		gi.modelindex("models/pu_icon/money/money_sm.md2");
 	}
 
 	if (!self->speed)
@@ -231,47 +238,42 @@ void SP_dm_cashspawn( edict_t *self )
 
 void safebag_touch( edict_t *self, edict_t *other, cplane_t *plane, csurface_t *surf)
 {
-	static float	last_touch_time;
-	static edict_t	*last_touch_ent;
-	static int		last_touch_count = 0;
+	static float	last_touch_time[3];
+	static edict_t	*last_touch_ent[3];
+	static int		last_touch_count[3];
 
 	if (!other->client)
 		return;
 
-	if ((level.time < last_touch_time) || (last_touch_time && (last_touch_time < (level.time - 2.0))) || (last_touch_ent && (last_touch_ent != other)))
+	if (level.time < last_touch_time[self->style] || (last_touch_time[self->style] && (last_touch_time[self->style] < (level.time - 2.0)))
+		|| (last_touch_ent[self->style] && last_touch_ent[self->style] != other))
 	{	// reset
-		last_touch_time = 0;
-		last_touch_ent = NULL;
-		last_touch_count = 0;
+		last_touch_time[self->style] = 0;
+		last_touch_ent[self->style] = NULL;
+		last_touch_count[self->style] = 0;
 	}
-	else if (last_touch_time > (level.time - 0.1))
+	else if (last_touch_time[self->style] == level.time)
 	{
 		return;
 	}
 	else
 	{
-		last_touch_count++;
-		last_touch_time = level.time;
+		last_touch_count[self->style]++;
+		last_touch_time[self->style] = level.time;
 
-		if (last_touch_count > (int)(50.0 * (1.0 + (0.5*(other->client->pers.team == self->style)))))
+		if (last_touch_count[self->style] > (int)(framerate * (other->client->pers.team == self->style ? 7.5 : 5)))
 		{
 			// let them go away on their own terms
 			T_Damage( other, other, other, vec3_origin, other->s.origin, vec3_origin, 9999, 0, 0, MOD_SAFECAMPER );
-			last_touch_count = 0;
+			last_touch_count[self->style] = 0;
+			return;
 		}
 	}
 
-	last_touch_ent = other;
+	last_touch_ent[self->style] = other;
 
-	if (other->client->pers.team == self->style)
-	{
-		if (self->timestamp > (level.time - 0.5))
-			return;
-	}
-	else if (self->timestamp > (level.time - 1.0))
+	if (other->client->pers.team != self->style && level.time < last_safe_withdrawal[self->style] + 1.0)
 		return;
-
-	self->timestamp = level.time;
 
 	// depositing, or withdrawing?
 
@@ -293,6 +295,7 @@ void safebag_touch( edict_t *self, edict_t *other, cplane_t *plane, csurface_t *
 
 			other->client->pers.currentcash = 0;
 			other->client->pers.bagcash = 0;
+			other->client->kpx_bag_source_team = 0;
 
 			gi.sound(other, CHAN_ITEM, gi.soundindex("world/pickups/cash.wav"), 1, 3, 0);
 
@@ -303,8 +306,23 @@ void safebag_touch( edict_t *self, edict_t *other, cplane_t *plane, csurface_t *
 			amount = team_cash[self->style] - precash;
 			gi.bprintf( PRINT_MEDIUM, "%s deposited $%i\n", other->client->pers.netname, amount );
 			if (!JB_IsBot(other))
-				gi.centerprintf( other, "You deposited $%i\n", amount );
-			other->client->fakeThief = 0;
+			{
+				char	kpx_tot[32];
+				int		tot = team_cash[self->style];
+				if (tot >= 1000)
+					Com_sprintf (kpx_tot, sizeof(kpx_tot), "%i,%03i", tot / 1000, tot % 1000);
+				else
+					Com_sprintf (kpx_tot, sizeof(kpx_tot), "%i", tot);
+				gi.centerprintf (other, "You deposited $%i\n%s: $%s\n", amount, team_names[self->style], kpx_tot);
+			}
+			other->client->stolen = 0;
+
+			if (!other->client->showscores)
+			{
+				other->client->message_count = amount;
+				other->client->message_time = level.time + 2;
+				other->client->resp.scoreboard_time = 0;
+			}
 
 			last_safe_deposit[self->style] = level.time;
 			JB_OnSafeDeposit (other, self->style, amount);
@@ -336,14 +354,22 @@ void safebag_touch( edict_t *self, edict_t *other, cplane_t *plane, csurface_t *
 			gi.positioned_sound(self->s.origin, self, CHAN_ITEM, gi.soundindex("misc/cashmatch_alarm.wav"), 1, 1, 0);
 
 			// let everyone know how much was stolen
-			other->client->fakeThief = amount = precash - team_cash[self->style];
+			other->client->stolen = amount = precash - team_cash[self->style];
 			gi.bprintf( PRINT_MEDIUM, "%s stole $%i from %s's safe!\n", other->client->pers.netname, amount, team_names[self->style] );
 			if (!JB_IsBot(other))
 				gi.centerprintf( other, "You stole $%i from %s's safe!\n", amount, team_names[self->style] );
 
+			if (!other->client->showscores)
+			{
+				other->client->message_count = -amount;
+				other->client->message_time = level.time + 2;
+				other->client->resp.scoreboard_time = 0;
+			}
+
 			last_safe_withdrawal[self->style] = level.time;
 
 			other->client->resp.stole += amount;
+			other->client->kpx_bag_source_team = self->style;
 			JB_OnSafeSteal (other, self->style, amount);
 		}
 
@@ -436,7 +462,7 @@ Bag that holds the money in the safe.
 */
 void SP_dm_safebag( edict_t *self )
 {
-	if (!teamplay->value)
+	if ((int)teamplay->value != 1)
 	{
 		G_FreeEdict( self );
 		return;
@@ -463,6 +489,11 @@ void SP_dm_safebag( edict_t *self )
 
 	self->think = safebag_think;
 	self->nextthink = level.time + 2;
+
+	// precache sounds
+	gi.soundindex("world/pickups/cash.wav");
+	gi.soundindex("world/doors/dr1_end.wav");
+	gi.soundindex("misc/cashmatch_alarm.wav");
 }
 
 
@@ -638,6 +669,11 @@ qboolean Teamplay_ValidateJoinTeam( edict_t *self, int teamindex )
 	if ((level.modeset != MATCHSPAWN) && (level.modeset != PUBLICSPAWN))
 	{
 		gi.bprintf( PRINT_HIGH, "%s joined %s\n", self->client->pers.netname, team_names[teamindex] );
+		if (level.modeset == PREGAME || level.modeset == MATCHSETUP)
+		{
+			self->client->showscores = SCOREBOARD;
+			self->client->resp.scoreboard_time = 0;
+		}
 	}
 
 	if ((level.modeset == PUBLIC) || (level.modeset == MATCH) || (level.modeset == MATCHSPAWN) || (level.modeset == PUBLICSPAWN))
@@ -651,16 +687,247 @@ qboolean Teamplay_ValidateJoinTeam( edict_t *self, int teamindex )
 		ClientUserinfoChanged ( self, str );
 	}
 */
-		if (self->client->resp.enterframe!=level.framenum)
+		if (self->client->resp.enterframe != level.framenum)
 			PutClientInServer( self );	// find a new spawn point
 	}
 	return true;
+}
+
+// KPX: Historical + last-round skill auto-balancer (sv_auto_balance)
+static kpx_bal_store_t	s_mm_bal;
+static qboolean			s_mm_recorded = false;
+
+void KPX_MMBal_Init (void)
+{
+	cvar_t		*game_dir, *write_dir, *base_dir;
+	const char	*dir, *root;
+	char		path[260];
+
+	game_dir = gi.cvar ("game", "", 0);
+	write_dir = gi.cvar ("kp_writedir", "", 0);
+	base_dir = gi.cvar ("basedir", "", 0);
+	dir = (game_dir && game_dir->string && game_dir->string[0]) ? game_dir->string : "main";
+	root = (write_dir && write_dir->string && write_dir->string[0]) ? write_dir->string
+		: ((base_dir && base_dir->string && base_dir->string[0] && strcmp (base_dir->string, ".") != 0) ? base_dir->string : "");
+	if (root[0])
+		Com_sprintf (path, sizeof(path), "%s/%s/kpx_balance.dat", root, dir);
+	else
+		Com_sprintf (path, sizeof(path), "%s/kpx_balance.dat", dir);
+	KPX_Bal_Init (&s_mm_bal, path);
+	KPX_Bal_Load (&s_mm_bal, path);
+	s_mm_recorded = false;
+}
+
+void KPX_MMBal_OnDisconnect (edict_t *ent)
+{
+	int slot;
+	if (!ent || !ent->client)
+		return;
+	slot = (int)(ent - g_edicts - 1);
+	KPX_Bal_ResetSlot (&s_mm_bal, slot);
+}
+
+void KPX_MMBal_NoteDeath (edict_t *ent)
+{
+	int slot;
+	if (!ent || !ent->client)
+		return;
+	slot = (int)(ent - g_edicts - 1);
+	KPX_Bal_NoteDeath (&s_mm_bal, slot, ent->client->pers.netname);
+}
+
+void KPX_MMBal_OnMatchEnd (void)
+{
+	edict_t	*ent;
+	int		i, winner = 0, recorded = 0;
+
+	if (!teamplay->value || level.modeset != PUBLIC || s_mm_recorded)
+		return;
+	if (level.modeframe < 15 * framerate)
+		return;
+
+	if (!s_mm_bal.loaded)
+		KPX_MMBal_Init ();
+
+	if (team_cash[1] > team_cash[2])
+		winner = 1;
+	else if (team_cash[2] > team_cash[1])
+		winner = 2;
+
+	for_each_player (ent, i)
+	{
+		int slot = (int)(ent - g_edicts - 1);
+		int team, frags, deaths, dep, stole, won;
+		float minutes, perf;
+
+		if (!ent->inuse || !ent->client || !ent->client->pers.connected)
+			continue;
+		if (ent->client->pers.spectator != PLAYING)
+			continue;
+		team = ent->client->pers.team;
+		if (team != 1 && team != 2)
+			continue;
+
+		frags = ent->client->resp.score;
+		if ((int)teamplay->value == 1)
+		{
+			deaths = (slot >= 0 && slot < KPX_BAL_MAX_SLOTS) ? s_mm_bal.slots[slot].deaths_accum : 0;
+			dep = ent->client->resp.deposited;
+			stole = ent->client->resp.stole;
+		}
+		else
+		{
+			deaths = ent->client->resp.deposited;
+			if (slot >= 0 && slot < KPX_BAL_MAX_SLOTS && s_mm_bal.slots[slot].deaths_accum > deaths)
+				deaths = s_mm_bal.slots[slot].deaths_accum;
+			dep = 0;
+			stole = 0;
+		}
+
+		if (ent->client->resp.time > 0)
+			minutes = (float)ent->client->resp.time / (60.0f * framerate);
+		else
+			minutes = (float)(level.framenum - ent->client->resp.enterframe) / (60.0f * framerate);
+		if (minutes < 0.5f && frags == 0 && deaths == 0 && dep == 0 && stole == 0)
+			continue;
+		if (minutes < 0.5f)
+			minutes = 0.5f;
+
+		won = (winner == 0) ? 0 : ((team == winner) ? 1 : -1);
+		if ((int)teamplay->value == 1)
+			perf = KPX_Bal_ComputePerfBagman (frags, deaths, dep, stole, minutes, won);
+		else
+			perf = KPX_Bal_ComputePerfTDM (frags, deaths, minutes, won);
+
+		KPX_Bal_RecordPerformance (&s_mm_bal, slot, ent->client->pers.netname,
+								   JB_IsBot(ent) ? 1 : 0, perf, frags, deaths, dep + stole, won, 0);
+		recorded++;
+	}
+
+	s_mm_recorded = true;
+	if (recorded > 0)
+		KPX_Bal_Save (&s_mm_bal);
+}
+
+int KPX_MMBal_BetweenMatches (edict_t *swapped_out[], int max_out)
+{
+	kpx_bal_player_t	list[KPX_BAL_MAX_SLOTS];
+	edict_t				*ents[KPX_BAL_MAX_SLOTS];
+	kpx_bal_result_t	res;
+	edict_t				*ent;
+	int					i, n = 0, swaps, out_n = 0;
+
+	s_mm_recorded = false;
+	for (i = 0; i < KPX_BAL_MAX_SLOTS; i++)
+		s_mm_bal.slots[i].deaths_accum = 0;
+
+	if (!teamplay->value || !sv_auto_balance || (int)sv_auto_balance->value <= 0)
+		return 0;
+
+	if (!s_mm_bal.loaded)
+		KPX_MMBal_Init ();
+
+	for_each_player (ent, i)
+	{
+		int slot = (int)(ent - g_edicts - 1);
+		if (!ent->inuse || !ent->client || !ent->client->pers.connected)
+			continue;
+		if (ent->client->pers.spectator != PLAYING)
+			continue;
+		if (ent->client->pers.team != 1 && ent->client->pers.team != 2)
+			continue;
+		if (n >= KPX_BAL_MAX_SLOTS)
+			break;
+
+		memset (&list[n], 0, sizeof(list[n]));
+		list[n].slot = slot;
+		list[n].name = ent->client->pers.netname;
+		list[n].team = ent->client->pers.team;
+		list[n].is_bot = (JB_IsBot(ent) || KPX_Bal_IsBotName (ent->client->pers.netname)) ? 1 : 0;
+		ents[n] = ent;
+		n++;
+	}
+
+	if (n < 2)
+		return 0;
+
+	swaps = KPX_Bal_ComputeBalance (&s_mm_bal, list, n, &res);
+	if (swaps <= 0)
+		return 0;
+
+	for (i = 0; i < n; i++)
+	{
+		if (!list[i].swapped)
+			continue;
+		ent = ents[i];
+		ent->client->pers.team = list[i].team;
+		if (JB_IsBot(ent))
+		{
+			jb_bot_t *jb = JB_GetBot(ent);
+			if (jb)
+			{
+				const char *skin = JB_GetPersonaSkin(&jb->profile, list[i].team);
+				jb->desired_team = list[i].team;
+				if (skin && skin[0])
+					Info_SetValueForKey(ent->client->pers.userinfo, "skin", (char *)skin);
+			}
+			ent->client->team = list[i].team;
+		}
+		ClientUserinfoChanged (ent, ent->client->pers.userinfo);
+		gi.bprintf (PRINT_HIGH, "Auto-balance: moved %s to %s\n",
+					ent->client->pers.netname, team_names[list[i].team]);
+		if (!list[i].is_bot)
+			KPX_SendPatchCmd (ent, va ("autobal %d %s\n", list[i].team, team_names[list[i].team]));
+		if (swapped_out && out_n < max_out)
+			swapped_out[out_n++] = ent;
+	}
+	return out_n;
+}
+
+int KPX_MMBal_PickJoinTeam (edict_t *self)
+{
+	kpx_bal_player_t	existing[KPX_BAL_MAX_SLOTS];
+	edict_t				*ent;
+	int					i, n = 0;
+
+	if (!s_mm_bal.loaded)
+		KPX_MMBal_Init ();
+
+	for (i = 1; i <= (int)maxclients->value && n < KPX_BAL_MAX_SLOTS; i++)
+	{
+		ent = &g_edicts[i];
+		if (!ent->inuse || !ent->client || ent == self)
+			continue;
+		if (ent->client->pers.spectator != PLAYING)
+			continue;
+		if (ent->client->pers.team != 1 && ent->client->pers.team != 2)
+			continue;
+
+		memset (&existing[n], 0, sizeof(existing[n]));
+		existing[n].slot = i - 1;
+		existing[n].name = ent->client->pers.netname;
+		existing[n].team = ent->client->pers.team;
+		existing[n].is_bot = (JB_IsBot(ent) || KPX_Bal_IsBotName (ent->client->pers.netname)) ? 1 : 0;
+		n++;
+	}
+
+	return KPX_Bal_PickJoinTeam (&s_mm_bal, existing, n,
+								 self->client->pers.netname,
+								 (JB_IsBot(self) || KPX_Bal_IsBotName (self->client->pers.netname)) ? 1 : 0);
 }
 
 void Teamplay_AutoJoinTeam( edict_t *self )
 {
 	int	team_count[2];
 	int	i;
+
+	if (sv_auto_balance && (int)sv_auto_balance->value > 0)
+	{
+		self->client->pers.team = KPX_MMBal_PickJoinTeam (self);
+		self->client->pers.spectator = PLAYING;
+		Teamplay_ValidateJoinTeam (self, self->client->pers.team);
+		return;
+	}
 
 	// count number of players on each team, assign the team with least players
 
@@ -686,11 +953,10 @@ void Teamplay_AutoJoinTeam( edict_t *self )
 void Teamplay_InitTeamplay (void)
 {
 	num_cash_items = 0;
-	memset( team_cash, 0, sizeof(int) * 3 );
-	memset( last_safe_withdrawal, 0, sizeof(float) * 3 );
-	memset( last_safe_deposit, 0, sizeof(float) * 3 );
+	memset( team_cash, 0, sizeof(team_cash) );
+	memset( last_safe_withdrawal, 0, sizeof(last_safe_withdrawal) );
+	memset( last_safe_deposit, 0, sizeof(last_safe_deposit) );
 
-	last_safe_deposit[0] = last_safe_deposit[1] = 0;
-	last_safe_withdrawal[0] = last_safe_withdrawal[1] = 0;
-	if (teamplay->value) UpdateScore();
+	if (teamplay->value)
+		UpdateScore();
 }
