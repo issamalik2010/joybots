@@ -3964,22 +3964,19 @@ void Cmd_Yes_f (edict_t *ent)
 		gi.cprintf(ent, PRINT_HIGH, "You have already voted\n");
 	else
 	{
-		nop = Crash_CountVoteEligible(&active_only);
-		if (active_only && Crash_IsVoteSpectator(ent))
-		{
-			gi.cprintf(ent, PRINT_HIGH, "Spectators are excluded from active-game votes\n");
-			return;
-		}
+		Crash_CountVoteEligible(&active_only);
 		ent->client->resp.vote = YES;
+		nop = 0;
 		novy = 0;
 		for_each_player(dude,i)
 		{
 			if (JB_IsBot(dude))
 				continue;
-			if (active_only && Crash_IsVoteSpectator(dude))
+			if (active_only && Crash_IsVoteSpectator(dude) && dude->client->resp.vote == HASNT_VOTED)
 				continue;
 			if ((dude->client->resp.vote == YES) || (dude->client->resp.vote == CALLED_VOTE))
 				novy++;
+			nop++;
 		}
 		if (nop < 1)
 			nop = 1;
@@ -4038,22 +4035,19 @@ void Cmd_No_f (edict_t *ent)
 		gi.cprintf(ent, PRINT_HIGH, "You have already voted\n");
 	else
 	{
-		nop = Crash_CountVoteEligible(&active_only);
-		if (active_only && Crash_IsVoteSpectator(ent))
-		{
-			gi.cprintf(ent, PRINT_HIGH, "Spectators are excluded from active-game votes\n");
-			return;
-		}
+		Crash_CountVoteEligible(&active_only);
 		ent->client->resp.vote = NO;
+		nop = 0;
 		novn = 0;
 		for_each_player(dude,i)
 		{
 			if (JB_IsBot(dude))
 				continue;
-			if (active_only && Crash_IsVoteSpectator(dude))
+			if (active_only && Crash_IsVoteSpectator(dude) && dude->client->resp.vote == HASNT_VOTED)
 				continue;
 			if (dude->client->resp.vote == NO)
 				novn++;
+			nop++;
 		}
 		if (nop < 1)
 			nop = 1;

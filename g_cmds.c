@@ -2345,11 +2345,6 @@ void Cmd_Yes_f (edict_t *ent)
 	{
 		ent->client->pers.idle = 0;
 		MM_CountVoteEligible(&active_only);
-		if (active_only && MM_IsVoteSpectator(ent))
-		{
-			gi.cprintf(ent, PRINT_HIGH, "Spectators are excluded from active-game votes\n");
-			return;
-		}
 		ent->client->resp.vote = YES;
 		total = 0;
 		yes = 0;
@@ -2357,7 +2352,7 @@ void Cmd_Yes_f (edict_t *ent)
 		{
 			if (JB_IsBot(dude))
 				continue;
-			if (active_only && MM_IsVoteSpectator(dude))
+			if (active_only && MM_IsVoteSpectator(dude) && dude->client->resp.vote == HASNT_VOTED)
 				continue;
 			if (dude->client->resp.vote == YES || dude->client->resp.vote == CALLED_VOTE)
 				yes++;
@@ -2414,11 +2409,6 @@ void Cmd_No_f (edict_t *ent)
 	{
 		ent->client->pers.idle = 0;
 		MM_CountVoteEligible(&active_only);
-		if (active_only && MM_IsVoteSpectator(ent))
-		{
-			gi.cprintf(ent, PRINT_HIGH, "Spectators are excluded from active-game votes\n");
-			return;
-		}
 		ent->client->resp.vote = NO;
 		total = 0;
 		nos = 0;
@@ -2426,7 +2416,7 @@ void Cmd_No_f (edict_t *ent)
 		{
 			if (JB_IsBot(dude))
 				continue;
-			if (active_only && MM_IsVoteSpectator(dude))
+			if (active_only && MM_IsVoteSpectator(dude) && dude->client->resp.vote == HASNT_VOTED)
 				continue;
 			if (dude->client->resp.vote == NO)
 				nos++;

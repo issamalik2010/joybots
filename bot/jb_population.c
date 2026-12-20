@@ -1106,9 +1106,14 @@ qboolean JB_VoteStart(edict_t *ent, const char *subcmd, const char *arg)
         return true;
     }
 
-    /* Count eligible human voters (bots NEVER count or vote; match Crash/MM active-only rule) */
+    /* Count eligible human voters (bots NEVER count or vote).
+     * Spectators may call votes; when active players exist, include the calling
+     * spectator in the required voter pool alongside active humans (matching KPX). */
     {
         int active_humans = 0;
+#ifdef JB_MOD_MMOD21
+        ent->client->pers.idle = 0;
+#endif
 #ifdef JB_MOD_CRASH
         /* In Crash, dead teammates waiting for next round have pers.spectator==SPECTATING
          * while still assigned to team 1 or 2; true spectators always have pers.team == 0. */
@@ -1140,13 +1145,8 @@ qboolean JB_VoteStart(edict_t *ent, const char *subcmd, const char *arg)
             if (!is_spec)
                 active_humans++;
         }
-        if (active_humans > 0 && caller_spec)
-        {
-            cprintf(ent, PRINT_HIGH, "Spectators are excluded from active-game votes\n");
-            return true;
-        }
         if (active_humans > 0)
-            human_voters = active_humans;
+            human_voters = active_humans + (caller_spec ? 1 : 0);
     }
 
     if (human_voters <= 1)
