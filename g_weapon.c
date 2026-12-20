@@ -1286,16 +1286,82 @@ void rocket_touch (edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *su
 	gi.WriteDir( vec );
 	gi.WriteByte( (int)(ent->dmg / 2) );
 	gi.multicast (ent->s.origin, MULTICAST_PHS);
-/*
-	gi.WriteByte (svc_temp_entity);
-	if (ent->waterlevel)
-		gi.WriteByte (TE_ROCKET_EXPLOSION_WATER);
-	else
-		gi.WriteByte (TE_ROCKET_EXPLOSION);
-	gi.WritePosition (origin);
-	gi.multicast (ent->s.origin, MULTICAST_PHS);
-*/
+
+	if (sv_xmas && sv_xmas->value)
+		gi.positioned_sound (ent->s.origin, ent, CHAN_AUTO, gi.soundindex ("weapons/fairy_hit.wav"), 1, ATTN_NORM, 0);
+
 	G_FreeEdict (ent);
+}
+
+static void fairy_think (edict_t *ent)
+{
+	edict_t		*best = NULL;
+	float		best_dist = 1024.0f;
+	vec3_t		cur_dir, to_targ, new_dir, targ_pos;
+	float		spd;
+	int			i;
+
+	if (level.time >= ent->timestamp)
+	{
+		ent->movetype = MOVETYPE_TOSS;
+		ent->s.sound = 0;
+		ent->think = G_FreeEdict;
+		ent->nextthink = level.time + 3.0f;
+		return;
+	}
+
+	VectorCopy (ent->velocity, cur_dir);
+	spd = VectorNormalize (cur_dir);
+	if (spd < 100.0f)
+		spd = (ent->speed > 0.0f) ? ent->speed : 900.0f;
+
+	for (i = 1; i <= (int)maxclients->value; i++)
+	{
+		edict_t *cand = &g_edicts[i];
+		float dist;
+		trace_t tr;
+
+		if (!cand->inuse || !cand->client || cand == ent->owner)
+			continue;
+		if (cand->health <= 0 || cand->client->pers.spectator != PLAYING)
+			continue;
+		if (teamplay->value && ent->owner && OnSameTeam (ent->owner, cand))
+			continue;
+
+		VectorCopy (cand->s.origin, targ_pos);
+		targ_pos[2] += 16.0f;
+		VectorSubtract (targ_pos, ent->s.origin, to_targ);
+		dist = VectorNormalize (to_targ);
+		if (dist >= best_dist)
+			continue;
+		if (DotProduct (cur_dir, to_targ) < 0.25f)
+			continue;
+
+		tr = gi.trace (ent->s.origin, NULL, NULL, targ_pos, ent, MASK_OPAQUE);
+		if (tr.fraction < 1.0f && tr.ent != cand)
+			continue;
+
+		best_dist = dist;
+		best = cand;
+	}
+
+	if (best)
+	{
+		VectorCopy (best->s.origin, targ_pos);
+		targ_pos[2] += 16.0f;
+		VectorSubtract (targ_pos, ent->s.origin, to_targ);
+		VectorNormalize (to_targ);
+
+		new_dir[0] = cur_dir[0] * 0.85f + to_targ[0] * 0.15f;
+		new_dir[1] = cur_dir[1] * 0.85f + to_targ[1] * 0.15f;
+		new_dir[2] = cur_dir[2] * 0.85f + to_targ[2] * 0.15f;
+		VectorNormalize (new_dir);
+		VectorCopy (new_dir, ent->movedir);
+		VectorScale (new_dir, spd, ent->velocity);
+		vectoangles (new_dir, ent->s.angles);
+	}
+
+	ent->nextthink = level.time + 0.1f;
 }
 
 void rocket_die (edict_t *self, edict_t *inflictor, edict_t *attacker, int damage, vec3_t point, int mdx_part, int mdx_subobject)
@@ -1326,17 +1392,33 @@ void fire_rocket (edict_t *self, vec3_t start, vec3_t dir, int damage, int speed
 	VectorClear (rocket->mins);
 	VectorClear (rocket->maxs);
 	// JOSEPH 24-FEB-99
-	rocket->s.modelindex = gi.modelindex ("models/weapons/shella/tris.md2");
+	if (sv_xmas && sv_xmas->value)
+		rocket->s.modelindex = gi.modelindex ("models/weapons/fairy/tris.md2");
+	else
+		rocket->s.modelindex = gi.modelindex ("models/weapons/shella/tris.md2");
 	rocket->s.renderfx2 |= RF2_NOSHADOW;	
 	// END JOSEPH
 	rocket->owner = self;
 	rocket->touch = rocket_touch;
-	rocket->nextthink = level.time + 8000/speed;
-	rocket->think = G_FreeEdict;
+	rocket->speed = (float)speed;
+	if (sv_xmas && sv_xmas->value && fairytime && fairytime->value > 0.0f)
+	{
+		rocket->timestamp = level.time + fairytime->value;
+		rocket->think = fairy_think;
+		rocket->nextthink = level.time + 0.2f;
+	}
+	else
+	{
+		rocket->nextthink = level.time + 8000/speed;
+		rocket->think = G_FreeEdict;
+	}
 	rocket->dmg = damage;
 	rocket->radius_dmg = radius_damage;
 	rocket->dmg_radius = damage_radius;
-	rocket->s.sound = gi.soundindex ("weapons/rocket_launcher/rl_rocket.wav");
+	if (sv_xmas && sv_xmas->value)
+		rocket->s.sound = gi.soundindex ("weapons/fairy_fly.wav");
+	else
+		rocket->s.sound = gi.soundindex ("weapons/rocket_launcher/rl_rocket.wav");
 	rocket->classname = "rocket";
 
 	rocket->health = 10;

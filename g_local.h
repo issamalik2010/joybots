@@ -834,6 +834,10 @@ extern	cvar_t	*bm_bag_return_auto;
 extern	cvar_t	*cl_bm_winner;
 extern	cvar_t	*bm_team_softcoll;
 extern	cvar_t	*sv_team_outline;
+extern	cvar_t	*sv_xmas;
+extern	cvar_t	*fairytime;
+
+void KPX_ApplyXmasMode (void);
 
 extern	cvar_t	*showlights;
 

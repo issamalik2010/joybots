@@ -478,7 +478,10 @@ void ChangeWeapon (edict_t *ent)
 			if (dm_realmode->value != 3)
 			{
 				ent->client->ps.num_parts++;
-				ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex("models/weapons/v_rocket_launcher/shell_a.mdx");
+				ent->client->ps.model_parts[PART_LEGS].modelindex = gi.modelindex(
+					(sv_xmas && sv_xmas->value)
+						? "models/weapons/v_rocket_launcher/shell_fairy.mdx"
+						: "models/weapons/v_rocket_launcher/shell_a.mdx");
 				for (i=0; i<MAX_MODELPART_OBJECTS; i++)
 					ent->client->ps.model_parts[PART_LEGS].skinnum[i] = 0; // will we have more than one skin???		
 

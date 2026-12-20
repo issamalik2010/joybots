@@ -298,7 +298,16 @@ void ClientObituary (edict_t *self, edict_t *inflictor, edict_t *attacker)
 				break;
 			case MOD_HG_SPLASH:
 			case MOD_G_SPLASH:
-				if (IsNeutral(self))
+				if (sv_xmas && sv_xmas->value)
+				{
+					if (IsNeutral(self))
+						message = "ate its own snowball";
+					else if (IsFemale(self))
+						message = "ate her own snowball";
+					else
+						message = "ate his own snowball";
+				}
+				else if (IsNeutral(self))
 					message = "tripped on its own grenade";
 				else if (IsFemale(self))
 					message = "tripped on her own grenade";
@@ -326,7 +335,16 @@ void ClientObituary (edict_t *self, edict_t *inflictor, edict_t *attacker)
 				if (self->client->stolen > 0)
 					cashreturn = self->client->stolen;
 			case MOD_FLAMETHROWER:
-				if (IsNeutral(self))
+				if (sv_xmas && sv_xmas->value)
+				{
+					if (IsNeutral(self))
+						message = "froze itself";
+					else if (IsFemale(self))
+						message = "froze herself";
+					else
+						message = "froze himself";
+				}
+				else if (IsNeutral(self))
 					message = "roasted itself";
 				else if (IsFemale(self))
 					message = "roasted herself";
@@ -400,23 +418,31 @@ void ClientObituary (edict_t *self, edict_t *inflictor, edict_t *attacker)
 			attacker->client->resp.fav[3]++;
 			break;
 		case MOD_FLAMETHROWER:
-			message = "roasted in";
-			message2 = "'s torch";
+			if (sv_xmas && sv_xmas->value)
+			{
+				message = "was frozen by";
+				message2 = "'s freezer";
+			}
+			else
+			{
+				message = "roasted in";
+				message2 = "'s torch";
+			}
 			attacker->client->resp.fav[7]++;
 			break;
 		case MOD_GRENADE:
 			message = "fumbled";
-			message2 = "'s grenade";
+			message2 = (sv_xmas && sv_xmas->value) ? "'s snowball" : "'s grenade";
 			attacker->client->resp.fav[5]++;
 			break;
 		case MOD_G_SPLASH:
 			message = "was mortally wounded by";
-			message2 = "'s shrapnel";
+			message2 = (sv_xmas && sv_xmas->value) ? "'s snowball" : "'s shrapnel";
 			attacker->client->resp.fav[5]++;
 			break;
 		case MOD_ROCKET:
 			message = "was minced by";
-			message2 = "'s rocket";
+			message2 = (sv_xmas && sv_xmas->value) ? "'s fairy" : "'s rocket";
 			attacker->client->resp.fav[6]++;
 			break;
 		case MOD_R_SPLASH:
@@ -1822,6 +1848,12 @@ void ClientBegin (edict_t *ent)
 			think_new_first_raincloud_client(cloud, ent);
 		while (cloud = G_Find(cloud, FOFS(classname), "elements_snowcloud"))
 			think_new_first_snowcloud_client(cloud, ent);
+		if (sv_xmas && sv_xmas->value && ent->client->pers.connected == -1)
+		{
+			gi.WriteByte(svc_stufftext);
+			gi.WriteString("play xmas/begin.wav\n");
+			gi.unicast(ent, true);
+		}
 	}
 
 	InitClientResp (ent->client);
@@ -2094,14 +2126,30 @@ void ClientUserinfoChanged (edict_t *ent, char *userinfo)
 		legs = &skin[8];
 
 		i = (ent->client->pers.team ? ent->client->pers.team - 1 : rand() & 1);
-		strcpy( body, valid_skinsets[model_index][i][1] );
-		strcpy( legs, valid_skinsets[model_index][i][0] );
+		if (sv_xmas && sv_xmas->value)
+		{
+			static char *xmas_skinsets[3][2] = {
+				{ "slh", "elf" },	// Bitch
+				{ "snt", "elt" },	// Thug
+				{ "snt", "elt" }	// Runt
+			};
+			Com_sprintf( tempstr, sizeof(tempstr), "%s/%s %s %s",
+				valid_models[model_index],
+				xmas_skinsets[model_index][i],
+				xmas_skinsets[model_index][i],
+				xmas_skinsets[model_index][i] );
+		}
+		else
+		{
+			strcpy( body, valid_skinsets[model_index][i][1] );
+			strcpy( legs, valid_skinsets[model_index][i][0] );
 
-		skin[3] = skin[7] = ' ';
+			skin[3] = skin[7] = ' ';
 
-		// paste the skin into the tempstr
-		strcat( tempstr, "/" );
-		strcat( tempstr, skin );
+			// paste the skin into the tempstr
+			strcat( tempstr, "/" );
+			strcat( tempstr, skin );
+		}
 
 		Info_SetValueForKey( userinfo, "skin", tempstr );
 		s = Info_ValueForKey (userinfo, "skin");

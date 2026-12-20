@@ -1456,6 +1456,11 @@ edict_t *Drop_Item (edict_t *ent, gitem_t *item)
 	VectorSet (dropped->mins, -15, -15, -15);
 	VectorSet (dropped->maxs, 15, 15, 15);
 	gi.setmodel (dropped, dropped->item->world_model);
+	if (sv_xmas && sv_xmas->value && item->classname &&
+		(!strcmp(item->classname, "item_cashroll") || !strcmp(item->classname, "item_cashbagsmall")))
+	{
+		dropped->s.skinnum = rand() % 6;
+	}
 	dropped->solid = SOLID_TRIGGER;
 	dropped->movetype = MOVETYPE_TOSS;  
 	dropped->touch = drop_temp_touch;
@@ -1555,6 +1560,11 @@ edict_t *Shot_Drop_Item (edict_t *ent, gitem_t *item, char* modeloverride)
 	else
 	{	
 		gi.setmodel (dropped, dropped->item->world_model);
+		if (sv_xmas && sv_xmas->value && item->classname &&
+			(!strcmp(item->classname, "item_cashroll") || !strcmp(item->classname, "item_cashbagsmall")))
+		{
+			dropped->s.skinnum = rand() % 6;
+		}
     }
 
 	dropped->solid = SOLID_TRIGGER;
@@ -1804,6 +1814,13 @@ void SpawnItem (edict_t *ent, gitem_t *item)
 				G_FreeEdict (ent);
 				return;
 			}
+		}
+
+		if ( ((int)dmflags->value & DF_NO_FREEZETHROWER) && item->classname &&
+			!strncmp(item->classname, "weapon_flamethrower", 19) )
+		{
+			G_FreeEdict (ent);
+			return;
 		}
 
 		if ( (int)dmflags->value & DF_NO_HEALTH )

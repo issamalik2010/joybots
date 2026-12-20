@@ -344,6 +344,8 @@ void InitGame (void)
 	cl_bm_winner = gi.cvar ("cl_bm_winner", "1", 0);
 	bm_team_softcoll = gi.cvar ("bm_team_softcoll", "1", 0);
 	sv_team_outline = gi.cvar ("sv_team_outline", "0", 0);
+	sv_xmas = gi.cvar ("sv_xmas", "0", CVAR_LATCH);
+	fairytime = gi.cvar ("fairytime", "6", 0);
 
 	showlights =  gi.cvar ("showlights", "0", 0);
 
@@ -375,6 +377,7 @@ void InitGame (void)
 
 	// items
 	InitItems ();
+	KPX_ApplyXmasMode ();
 
 	// initialize all entities for this game
 	game.maxentities = maxentities->value;

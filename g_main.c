@@ -127,6 +127,8 @@ cvar_t	*bm_bag_return_auto;
 cvar_t	*cl_bm_winner;
 cvar_t	*bm_team_softcoll;
 cvar_t	*sv_team_outline;
+cvar_t	*sv_xmas;
+cvar_t	*fairytime;
 
 cvar_t	*showlights;
 
@@ -545,6 +547,12 @@ void EndDMLevel (void)
 
 done:
 	BeginIntermission (ent);
+	if (sv_xmas && sv_xmas->value)
+	{
+		gi.WriteByte (svc_stufftext);
+		gi.WriteString (va ("play xmas/endmusic%d.wav\n", 1 + (rand () % 8)));
+		gi.multicast (vec3_origin, MULTICAST_ALL);
+	}
 }
 
 /*

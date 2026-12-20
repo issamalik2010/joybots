@@ -130,8 +130,8 @@ qboolean ResetServer (qboolean ifneeded)
 	if (manual_tagset)
 	{
 		manual_tagset = 0;
-		setTeamName(1, "Dragons");
-		setTeamName(2, "Nikki's Boyz");
+		setTeamName(1, (sv_xmas && sv_xmas->value) ? "Santas" : "Dragons");
+		setTeamName(2, (sv_xmas && sv_xmas->value) ? "Elves" : "Nikki's Boyz");
 	}
 
 	// these do need a restart
@@ -217,7 +217,7 @@ void Start_Match ()
 	gi.dprintf("The match has begun!\n");
 
 	gi.WriteByte(svc_stufftext);
-	gi.WriteString("play world/pawnbuzz_out\n");
+	gi.WriteString((sv_xmas && sv_xmas->value) ? "play xmas/dingdong.wav\n" : "play world/pawnbuzz_out\n");
 	gi.multicast(vec3_origin, MULTICAST_ALL);
 }
 
@@ -252,7 +252,7 @@ void Start_Pub ()
 	gi.dprintf("Let the fun begin!\n");
 
 	gi.WriteByte(svc_stufftext);
-	gi.WriteString("play world/pawnbuzz_out\n");
+	gi.WriteString((sv_xmas && sv_xmas->value) ? "play xmas/dingdong.wav\n" : "play world/pawnbuzz_out\n");
 	gi.multicast(vec3_origin, MULTICAST_ALL);
 }
 
@@ -344,7 +344,7 @@ void CheckStartMatch ()
 	if (level.modeframe / framerate > 10 && !(level.modeframe % framerate))
 	{
 		gi.WriteByte(svc_stufftext);
-		gi.WriteString("play world/pawnomatic/menubuzz\n");
+		gi.WriteString((sv_xmas && sv_xmas->value) ? "play xmas/ticktock.wav\n" : "play world/pawnomatic/menubuzz\n");
 		gi.multicast(vec3_origin, MULTICAST_ALL);
 	}
 }
@@ -391,7 +391,7 @@ void CheckStartPub ()
 	if (level.pregameframes <= 4 * framerate && !(level.pregameframes % framerate))
 	{
 		gi.WriteByte(svc_stufftext);
-		gi.WriteString("play world/pawnomatic/menubuzz\n");
+		gi.WriteString((sv_xmas && sv_xmas->value) ? "play xmas/ticktock.wav\n" : "play world/pawnomatic/menubuzz\n");
 		gi.multicast(vec3_origin, MULTICAST_ALL);
 	}
 }
@@ -715,8 +715,8 @@ void getTeamTags()
 		}
 	}
 
-	setTeamName(1, teamTagsFound[0] == TRUE ? teamTag[0] : "Dragons");
-	setTeamName(2, teamTagsFound[1] == TRUE ? teamTag[1] : "Nikki's Boyz");
+	setTeamName(1, teamTagsFound[0] == TRUE ? teamTag[0] : ((sv_xmas && sv_xmas->value) ? "Santas" : "Dragons"));
+	setTeamName(2, teamTagsFound[1] == TRUE ? teamTag[1] : ((sv_xmas && sv_xmas->value) ? "Elves" : "Nikki's Boyz"));
 	UpdateTeams();
 }
 

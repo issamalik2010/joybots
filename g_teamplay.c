@@ -19,6 +19,37 @@ char *team_names[] = {
 	NULL
 };
 
+void KPX_ApplyXmasMode (void)
+{
+	extern int manual_tagset;
+	qboolean xmas = (sv_xmas && sv_xmas->value) ? true : false;
+	gitem_t *rockets = FindItemByClassname ("ammo_rockets");
+
+	if (!manual_tagset)
+	{
+		setTeamName (1, xmas ? "Santas" : "Dragons");
+		setTeamName (2, xmas ? "Elves" : "Nikki's Boyz");
+	}
+	if (xmas)
+	{
+		if (rockets)
+		{
+			rockets->pickup_sound = "world/pickups/fairy.wav";
+			rockets->world_model = "models/pu_icon/fairy/tris.md2";
+			rockets->icon = "/pics/h_fairy.tga";
+		}
+	}
+	else
+	{
+		if (rockets)
+		{
+			rockets->pickup_sound = "world/pickups/ammo.wav";
+			rockets->world_model = "models/pu_icon/rocket/tris.md2";
+			rockets->icon = "/pics/h_missle.tga";
+		}
+	}
+}
+
 
 int	team_cash[3];	// cash per team, 0 is neutral so just ignore
 
@@ -155,6 +186,8 @@ void cashspawn_think( edict_t *self )
 	if (self->type && !strcmp(self->type, "cashroll"))
 	{	// small dollar notes
 		cash->s.modelindex = gi.modelindex( "models/pu_icon/cash/tris.md2" );
+		if (sv_xmas && sv_xmas->value)
+			cash->s.skinnum = rand() % 6;
 		cash->gravity = 0.1 + random()*0.5;
 
 		cash->think = cashroll_animate;
@@ -178,6 +211,8 @@ void cashspawn_think( edict_t *self )
 	else
 	{
 		cash->s.modelindex = gi.modelindex( "models/pu_icon/money/money_sm.md2" );
+		if (sv_xmas && sv_xmas->value)
+			cash->s.skinnum = rand() % 6;
 		cash->gravity = 1.0;
 
 		VectorSet( cash->mins, -12, -12, -15 );
@@ -476,6 +511,8 @@ void SP_dm_safebag( edict_t *self )
 	}
 
 	self->s.modelindex = gi.modelindex("models/pu_icon/money/money_lg.md2");
+	if (sv_xmas && sv_xmas->value)
+		self->s.skinnum = self->style;
 	VectorSet( self->mins, -12, -12, -16 );
 	VectorSet( self->maxs,  12,  12,  12 );
 

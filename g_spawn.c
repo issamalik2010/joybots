@@ -177,6 +177,8 @@ void SP_cast_buma (edict_t *self);
 void SP_cast_bumb (edict_t *self);
 void SP_elements_raincloud (edict_t *self);
 void SP_elements_snowcloud (edict_t *self);
+void SP_christmas_snowman_thug (edict_t *self);
+void SP_christmas_snowman_runt (edict_t *self);
 void SP_misc_cutscene_trigger (edict_t *self);
 void SP_misc_cutscene_camera (edict_t *self);
 //void SP_props_crate (edict_t *self);
@@ -575,6 +577,8 @@ spawn_t	spawns[] = {
 	{"cast_bumb", SP_cast_bumb},
 	{"elements_raincloud", SP_elements_raincloud},
 	{"elements_snowcloud", SP_elements_snowcloud},
+	{"christmas_snowman_thug", SP_christmas_snowman_thug},
+	{"christmas_snowman_runt", SP_christmas_snowman_runt},
 	{"misc_cutscene_trigger", SP_misc_cutscene_trigger},
 	{"misc_cutscene_camera", SP_misc_cutscene_camera},
 	//{"props_crate", SP_props_crate},
@@ -1113,6 +1117,7 @@ void SpawnEntities (char *mapname, char *entities, char *spawnpoint)
 
 	// refresh config
 	LoadConfig();
+	KPX_ApplyXmasMode();
 
 	// random weapons
 	if (atof(dm_realmode->string) < 0)
@@ -1134,8 +1139,16 @@ void SpawnEntities (char *mapname, char *entities, char *spawnpoint)
 		if (teamplay->value)
 		{
 			// and the team indicators
-			dlindex("pics/mm/team1.tga");
-			dlindex("pics/mm/team2.tga");
+			if (sv_xmas && sv_xmas->value)
+			{
+				dlindex("pics/team1.tga");
+				dlindex("pics/team2.tga");
+			}
+			else
+			{
+				dlindex("pics/mm/team1.tga");
+				dlindex("pics/mm/team2.tga");
+			}
 		}
 	}
 
@@ -1652,6 +1665,77 @@ char *teamplayDM_statusbar =
 "teams "
 ;
 
+char *xmas_teamplay_statusbar =
+
+"xr -20 "
+"if 24 "
+"picn /pics/team1.tga "
+"hnum "
+"cnum "
+"bagcash "
+"endif "
+"if 25 "
+"picn /pics/team2.tga "
+"hnum "
+"cnum "
+"bagcash "
+"endif "
+"if 2 "
+"anum 2 "
+"wanum "
+"endif "
+"if 17 "
+"stat_string 8 7 "
+"endif "
+"if 10 "
+"yt 100 "
+"xr -75 "
+"string \"Time Left\" "
+"yt 115 "
+"xr -52 "
+"num 2 10 "
+"endif "
+"if 23 "
+"yb -45 "
+"xm -46 "
+"string \"CA$H\" "
+"yb -35 "
+"xm -58 "
+"num 3 23 "
+"endif "
+"teams "
+;
+
+char *xmas_teamplayDM_statusbar =
+
+"xr -20 "
+"if 24 "
+"picn /pics/team1.tga "
+"hnum "
+"endif "
+"if 25 "
+"picn /pics/team2.tga "
+"hnum "
+"endif "
+"if 2 "
+"anum 2 "
+"wanum "
+"endif "
+"frags "
+"if 17 "
+"stat_string 8 7 "
+"endif "
+"if 10 "
+"yt 65 "
+"xr -75 "
+"string \"Time Left\" "
+"yt 80 "
+"xr -52 "
+"num 2 10 "
+"endif "
+"teams "
+;
+
 
 /*QUAKED worldspawn (0 0 0) ?
 
@@ -1730,7 +1814,12 @@ void SP_worldspawn (edict_t *ent)
 		char str[1024];
 		int length;
 		if (teamplay->value)
-			strcpy(str, va("%s\"%s\" \"%s\"", teamplay->value == TM_GANGBANG ? teamplayDM_statusbar : teamplay_statusbar, team_names[1], team_names[2]));
+		{
+			char *sb = (sv_xmas && sv_xmas->value)
+				? (teamplay->value == TM_GANGBANG ? xmas_teamplayDM_statusbar : xmas_teamplay_statusbar)
+				: (teamplay->value == TM_GANGBANG ? teamplayDM_statusbar : teamplay_statusbar);
+			strcpy(str, va("%s\"%s\" \"%s\"", sb, team_names[1], team_names[2]));
+		}
 		else
 			strcpy(str, dm_realmode->value == 3 ? insta_statusbar : dm_statusbar);
 		length = strlen(str);
@@ -1746,7 +1835,12 @@ void SP_worldspawn (edict_t *ent)
 	}
 #else
 	if (teamplay->value)
-		gi.configstring(CS_STATUSBAR, va("%s\"%s\" \"%s\"", teamplay->value == TM_GANGBANG ? teamplayDM_statusbar : teamplay_statusbar, team_names[1], team_names[2]));
+	{
+		char *sb = (sv_xmas && sv_xmas->value)
+			? (teamplay->value == TM_GANGBANG ? xmas_teamplayDM_statusbar : xmas_teamplay_statusbar)
+			: (teamplay->value == TM_GANGBANG ? teamplayDM_statusbar : teamplay_statusbar);
+		gi.configstring(CS_STATUSBAR, va("%s\"%s\" \"%s\"", sb, team_names[1], team_names[2]));
+	}
 	else
 		gi.configstring(CS_STATUSBAR, dm_realmode->value == 3 ? insta_statusbar : dm_statusbar);
 #endif
@@ -1761,6 +1855,15 @@ void SP_worldspawn (edict_t *ent)
 	// JOSEPH 29-MAR-99
 	snd_fry = gi.soundindex ("actors/player/male/fry.wav");	// standing in lava / slime
 	// END JOSEPH
+
+	if (sv_xmas && sv_xmas->value)
+	{
+		gi.modelindex ("models/weapons/fairy/tris.md2");
+		gi.modelindex ("models/weapons/v_rocket_launcher/shell_fairy.mdx");
+		gi.soundindex ("weapons/fairy_fly.wav");
+		gi.soundindex ("weapons/fairy_hit.wav");
+		gi.soundindex ("world/pickups/fairy.wav");
+	}
 
 	// sexed sounds
 

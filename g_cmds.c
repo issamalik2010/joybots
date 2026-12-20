@@ -100,10 +100,17 @@ void Cmd_Join_f (edict_t *self, char *teamcmd)
 		kp_strlwr(varteam);
 		for (i=1; team_names[i]; i++)
 		{
+			qboolean matched;
 			strcpy(str1, team_names[i]);
 			kp_strlwr(str1);
 
-			if (strstr( str1, varteam ) == str1)
+			matched = (strstr( str1, varteam ) == str1);
+			if (!matched && i == 1 && (!strcmp(varteam, "1") || !strncmp("dragons", varteam, strlen(varteam))))
+				matched = true;
+			else if (!matched && i == 2 && (!strcmp(varteam, "2") || !strncmp("nikki's boyz", varteam, strlen(varteam))))
+				matched = true;
+
+			if (matched)
 			{	// found a match
 
 				if (self->client->pers.team == i)
